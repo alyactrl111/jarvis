@@ -9,12 +9,14 @@ Sage's personal voice assistant web app (iPhone home-screen app).
 Hosted with GitHub Pages from the `gh-pages` branch. No secrets live in this code:
 Spotify login uses PKCE (no client secret), and the Apex API key is pasted once in the app and stays on the phone.
 
-## Shop (Gumroad)
+## Shop tab (Gumroad + Etsy)
 
-Jarvis can check your Gumroad planner sales.
+Jarvis has a **Shop** tab (the $ button) for your planner business.
 
-- **Lab tab → Shop panel:** your products, plus sales for today, 7 days, 30 days and all time.
-- **Say:** "How are my sales?", "Any sales today?", "Last sale", "Check my shop".
-- **Setup (once):** Gumroad → Settings → Advanced → Applications → create an app → Generate access token. Paste it in the Shop panel. It is saved only on your phone.
-- **Products** are listed in `shop.js`. Covers and the listing text are in `shop/`.
-- **Never put the planner PDFs in this repo.** It is public, so anyone could download them for free. They live only on Gumroad.
+- **Money boxes:** sales for today, 7 days, 30 days and all time (from Gumroad).
+- **My products:** your planners, with cover, price and links.
+- **My shops:** Gumroad (live sales) and Etsy (links for now; live Etsy sales come later).
+- **Say:** "How are my sales?", "Any sales today?", "Last sale", "Open my shop".
+- **Setup (once):** Gumroad → Settings → Advanced → Applications → create an app → Generate access token. Paste it in the Shop tab. It is saved only on your phone.
+- **Products and shop links** live in `shop.js`. Covers and the listing text are in `shop/`.
+- **Never put the planner PDFs in this repo.** It is public, so anyone could download them for free. They live only on Gumroad/Etsy.

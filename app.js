@@ -57,6 +57,7 @@
     if (name === "today") loadToday();
     if (name === "lists") switchListPane(listPane);
     if (name === "lab") renderLab();
+    if (name === "shop") renderShop();
   }
 
   let cachedVoice = null;
@@ -317,6 +318,7 @@
     if (/^(stop focus|end focus|cancel focus)$/.test(t)) return { type: "focus", mins: 0 };
     if (/^(weekly report|my week|how was my week|week in review)$/.test(t)) return { type: "weekly" };
     if (/^(open (the )?lab|the lab|lab)$/.test(t)) return { type: "lab" };
+    if (/^(open|show|go to) (my |the )?(shop|store)( tab)?$/.test(t)) return { type: "shop", kind: "open" };
     if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
     if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
     if (/^(how much (money )?(did i|have i) (make|made)|did i (make|get) (any )?(money|sales))( today)?$/.test(t)) return { type: "shop", kind: "sum" };
@@ -2314,12 +2316,18 @@
   }
 
   function showShopKeyForm(box) {
-    box.innerHTML +=
+    box.insertAdjacentHTML("beforeend",
       '<form class="text-form" id="shop-key-form">' +
-        '<input id="shop-key-input" type="password" placeholder="Paste your Gumroad access token" autocomplete="off">' +
+        '<input id="shop-key-input" type="password" placeholder="Paste Gumroad token here" autocomplete="off">' +
         '<button type="submit" aria-label="Save">✓</button>' +
       '</form>' +
-      '<p class="shop-steps">Get it once: Gumroad → <b>Settings</b> → <b>Advanced</b> → <b>Applications</b> → create an app → <b>Generate access token</b>. Saved only on this phone.</p>';
+      '<ol class="shop-steps">' +
+        '<li>Open Gumroad and go to <b>Settings</b>.</li>' +
+        '<li>Tap <b>Advanced</b>, then <b>Applications</b>.</li>' +
+        '<li>Create an app (any name, like "Jarvis").</li>' +
+        '<li>Tap <b>Generate access token</b> and copy it.</li>' +
+        '<li>Paste it in the box above and tap ✓.</li>' +
+      '</ol><p class="shop-note">It stays only on this phone. Never share it with anyone.</p>');
     $("shop-key-form").onsubmit = (e) => {
       e.preventDefault();
       const key = $("shop-key-input").value.trim();
@@ -2331,39 +2339,88 @@
     };
   }
 
-  async function renderShop(force) {
-    const box = $("shop-box");
-    if (!box) return;
+  function renderShopProducts() {
     const products = window.SHOP_PRODUCTS || [];
-    const cards = products.map((p) =>
-      '<div class="shop-prod">' +
-        (p.cover ? '<img src="' + esc(p.cover) + '" alt="" class="shop-cover">' : "") +
-        '<div><b>' + esc(p.short || p.name) + '</b><span>$' + esc(p.price) + '</span>' +
-        (p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">Open listing ↗</a>' : '<small>Add your Gumroad link in shop.js</small>') +
-        '</div></div>').join("");
-    box.innerHTML = cards + '<div id="shop-stats" class="shop-stats"></div>' +
-      '<a class="row-link" href="' + GUMROAD_DASH + '" target="_blank" rel="noopener">📈 Open Gumroad dashboard <span>↗</span></a>';
-    const stats = $("shop-stats");
-    if (!DEMO && !GUMROAD_TOKEN) { showShopKeyForm(stats); return; }
-    stats.innerHTML = '<p class="hint">Checking sales…</p>';
+    $("shop-products").innerHTML = products.length ? products.map((p) => {
+      const links = [p.gumroad && '<a href="' + esc(p.gumroad) + '" target="_blank" rel="noopener">Gumroad ↗</a>', p.etsy && '<a href="' + esc(p.etsy) + '" target="_blank" rel="noopener">Etsy ↗</a>'].filter(Boolean);
+      return '<div class="shop-prod">' +
+        (p.cover ? '<img src="' + esc(p.cover) + '" alt="" class="shop-cover" loading="lazy" width="72" height="93">' : "") +
+        '<div><b>' + esc(p.short || p.name) + '</b><span class="shop-price">$' + esc(p.price) + '</span>' +
+        (links.length ? '<span class="shop-links">' + links.join(" · ") + '</span>' : '<small>No shop link yet (add it in shop.js)</small>') +
+        (p.pages ? '<a class="shop-btn ghost" href="' + esc(p.pages) + '" target="_blank" rel="noopener">See all pages ↗</a>' : "") +
+        '</div></div>';
+    }).join("") : '<p class="hint">No products yet. Add them in shop.js.</p>';
+  }
+
+  function renderShopStores(state, err) {
+    const st = window.SHOP_STORES || {};
+    const dot = (on) => '<i class="shop-dot ' + (on ? "on" : "") + '"></i>';
+    const gStatus = state === "ok" ? "Connected · sales show above" : state === "nokey" ? (err ? esc(err) : "Not connected yet · follow the 5 steps below") : state === "err" ? esc(err) : "Checking…";
+    $("shop-stores").innerHTML =
+      '<div class="shop-store" id="shop-gumroad">' +
+        '<p class="shop-store-h">' + dot(state === "ok") + '<b>Gumroad</b></p>' +
+        '<p class="shop-store-s">' + gStatus + '</p>' +
+        '<div class="shop-store-links">' +
+          '<a class="shop-btn" href="' + GUMROAD_DASH + '" target="_blank" rel="noopener">Dashboard ↗</a>' +
+          (st.gumroad ? '<a class="shop-btn ghost" href="' + esc(st.gumroad) + '" target="_blank" rel="noopener">My shop page ↗</a>' : "") +
+          (state === "ok" && !DEMO ? '<button id="shop-forget" class="shop-btn ghost">Disconnect</button>' : "") +
+        '</div>' +
+      '</div>' +
+      '<div class="shop-store">' +
+        '<p class="shop-store-h">' + dot(false) + '<b>Etsy</b></p>' +
+        '<p class="shop-store-s">' + (st.etsy ? "Shop link saved. Live Etsy sales are coming in a later update." : "Not set up yet. When your Etsy shop is open, paste its link into shop.js.") + '</p>' +
+        '<div class="shop-store-links">' +
+          '<a class="shop-btn" href="https://www.etsy.com/your/shops/me/dashboard" target="_blank" rel="noopener">Shop Manager ↗</a>' +
+          (st.etsy ? '<a class="shop-btn ghost" href="' + esc(st.etsy) + '" target="_blank" rel="noopener">My shop page ↗</a>' : "") +
+        '</div>' +
+      '</div>';
+    if (state === "nokey") showShopKeyForm($("shop-gumroad"));
+    const f = $("shop-forget");
+    if (f) f.onclick = () => { localStorage.removeItem("gumroad_token"); GUMROAD_TOKEN = ""; shopCache = null; renderShop(); };
+  }
+
+  let shopWired = false;
+  async function renderShop(force) {
+    if (!$("tab-shop")) return;
+    if (!shopWired) {
+      shopWired = true;
+      $("shop-refresh").onclick = () => renderShop(true);
+      $("shop-help-x").onclick = () => { localStorage.setItem("shop_help_seen", "1"); $("shop-help").hidden = true; };
+    }
+    $("shop-help").hidden = localStorage.getItem("shop_help_seen") === "1";
+    renderShopProducts();
+    const summary = $("shop-summary"), stats = $("shop-stats");
+    if (!DEMO && !GUMROAD_TOKEN) {
+      summary.textContent = "Connect Gumroad below to see your sales here.";
+      stats.innerHTML = "";
+      renderShopStores("nokey");
+      return;
+    }
+    summary.textContent = "Checking your sales…";
+    renderShopStores("loading");
     try {
       const s = await loadShop(force);
-      const tile = (label, v) => '<div class="shop-tile"><small>' + label + '</small><b>' + usd(v.cents) + '</b><span>' + v.n + (v.n === 1 ? " sale" : " sales") + '</span></div>';
-      stats.innerHTML = '<div class="shop-tiles">' + tile("TODAY", s.today) + tile("7 DAYS", s.week) + tile("30 DAYS", s.month) + tile("ALL TIME", s.allTime) + '</div>' +
-        '<p class="shop-last">' + (s.last ? "Last sale: <b>" + esc(s.last.name) + "</b> · " + usd(s.last.cents) + " · " + ago(s.last.at) : "No sales in the last 30 days yet.") + '</p>' +
-        '<button id="shop-refresh" class="shop-btn">↻ Refresh</button> <button id="shop-forget" class="shop-btn ghost">Remove token</button>';
-      $("shop-refresh").onclick = () => renderShop(true);
-      $("shop-forget").onclick = () => { localStorage.removeItem("gumroad_token"); GUMROAD_TOKEN = ""; shopCache = null; renderShop(); };
+      const sales = (v) => v.n + (v.n === 1 ? " sale" : " sales");
+      summary.innerHTML = s.today.n
+        ? "🎉 Today you made <b>" + usd(s.today.cents) + "</b> from " + sales(s.today) + "."
+        : "No sales yet today. This week: <b>" + usd(s.week.cents) + "</b>.";
+      const tile = (label, v) => '<div class="shop-tile' + (v.n ? " up" : "") + '"><small>' + label + '</small><b>' + usd(v.cents) + '</b><span>' + sales(v) + '</span></div>';
+      stats.innerHTML = '<div class="shop-tiles">' + tile("Today", s.today) + tile("Last 7 days", s.week) + tile("Last 30 days", s.month) + tile("All time", s.allTime) + '</div>' +
+        '<p class="shop-last">' + (s.last ? "🕒 Last sale: <b>" + esc(s.last.name) + "</b>, " + usd(s.last.cents) + ", " + ago(s.last.at) + "." : "No sales in the last 30 days yet.") + '</p>' +
+        '<p class="shop-note">Money is before Gumroad\'s fees. Updated ' + new Date(s.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + '.</p>';
+      renderShopStores("ok");
     } catch (e) {
-      stats.innerHTML = '<p class="hint">' + esc(e.message) + '</p>';
-      if (!GUMROAD_TOKEN) showShopKeyForm(stats);
+      summary.textContent = "I couldn't get your sales right now.";
+      stats.innerHTML = "";
+      renderShopStores(GUMROAD_TOKEN ? "err" : "nokey", e.message);
     }
   }
 
   async function answerShop(kind) {
+    if (kind === "open") { switchTab("shop"); say(quip("Opening your shop.", ["Opening the shop. Let's see the empire.", "Your shop, as requested."])); return; }
     if (!DEMO && !GUMROAD_TOKEN) {
-      switchTab("lab");
-      say("I need your Gumroad access token first. Paste it in the Shop panel in the Lab.");
+      switchTab("shop");
+      say("I need your Gumroad access token first. Follow the steps in the Shop tab.");
       return;
     }
     let s;
@@ -2377,10 +2434,10 @@
     if (currentTab === "jarvis") holo({ kicker: "SHOP · GUMROAD", img: ((window.SHOP_PRODUCTS || [])[0] || {}).cover || "", big: usd(s.today.cents) + " TODAY", sub: sales(s.today),
       rows: [["7 DAYS", usd(s.week.cents) + " · " + s.week.n], ["30 DAYS", usd(s.month.cents) + " · " + s.month.n], ["ALL TIME", usd(s.allTime.cents) + " · " + s.allTime.n]]
         .concat(s.last ? [["LAST SALE", ago(s.last.at)]] : []),
-      open: () => switchTab("lab"), openLabel: "SHOP" });
+      open: () => switchTab("shop"), openLabel: "SHOP" });
   }
 
-  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); renderShop(); }
+  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
 
   // Focus timer (app must stay open, like the sleep timer)
   let focusMins = 25, focusTimer = null;
