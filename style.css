@@ -1013,3 +1013,23 @@ body.mood-late .core { fill: #cfe9f5; }
 .nb-fact { margin: 0; font-size: 15px; color: #e9fbff; }
 .nb-quip { margin: 2px 0 0; font-size: 13px; font-style: italic; color: var(--muted); }
 .nb-quip:empty { display: none; }
+
+/* ===== Shop (Gumroad) ===== */
+.shop-prod { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.shop-cover { width: 64px; height: 84px; object-fit: cover; border: 1px solid var(--hud-dim); flex: none; }
+.shop-prod div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.shop-prod b { color: #e9fbff; font-size: 16px; }
+.shop-prod span { color: var(--hud); font-family: "Share Tech Mono", monospace; }
+.shop-prod a, .shop-prod small { color: var(--muted); font-size: 12px; }
+.shop-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.shop-tile { padding: 10px; border: 1px solid var(--hud-dim); background: rgba(95,225,255,0.05); display: flex; flex-direction: column; gap: 2px; }
+.shop-tile small { font-family: "Share Tech Mono", monospace; letter-spacing: 0.2em; color: var(--hud); font-size: 10px; }
+.shop-tile b { color: #e9fbff; font-size: 22px; font-family: "Share Tech Mono", monospace; }
+.shop-tile span { color: var(--muted); font-size: 12px; }
+.shop-last { color: var(--muted); font-size: 13px; margin: 10px 0; }
+.shop-last b { color: #e9fbff; }
+.shop-steps { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 8px 0; }
+.shop-steps b { color: #e9fbff; }
+.shop-btn { background: transparent; border: 1px solid var(--hud-dim); color: var(--hud); padding: 6px 12px; font-family: "Share Tech Mono", monospace; font-size: 12px; }
+.shop-btn.ghost { color: var(--muted); }
+.shop-card .row-link { margin-top: 10px; }

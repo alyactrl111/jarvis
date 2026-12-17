@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 16;</script>
-  <link rel="stylesheet" href="style.css?v=16">
+  <script>window.JARVIS_VERSION = 17;</script>
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 16</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 17</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -163,6 +163,9 @@
         <p>"What's my Apex rank?" · "Are the Apex servers up?"</p>
         <p>"Game time" · "Set my game playlist to <b>Hype</b>"</p>
         <p>"Apex news" · "Mission briefing" (before ranked)</p>
+        <p class="help-h">🛍 Shop</p>
+        <p>"How are my sales?" · "Any sales today?" · "Last sale"</p>
+        <p>"Check my shop" (fresh numbers from Gumroad)</p>
         <p class="help-h">🛰 Jarvis</p>
         <p>"Status report" · "Run diagnostics"</p>
         <p>"Tell me a joke" · "Who are you?" · "Thank you" · "Good night"</p>
@@ -373,6 +376,11 @@
         <button id="lab-week" class="icon-btn" aria-label="Weekly report" title="Weekly report">⌁</button>
       </div>
 
+      <div class="lab-card shop-card">
+        <p class="lab-h">SHOP <small>your Gumroad sales · say "how are my sales?"</small></p>
+        <div id="shop-box"></div>
+      </div>
+
       <div class="lab-card vitals">
         <p class="lab-h">VITALS <small>habit rings · tap a habit to log today</small></p>
         <div class="vitals-row">
@@ -444,8 +452,9 @@
     <button class="tabbtn" data-tab="lab"><span class="ti">⬡</span>Lab</button>
   </nav>
 
-  <script src="config.js?v=16"></script>
-  <script src="meta.js?v=16"></script>
-  <script src="app.js?v=16"></script>
+  <script src="config.js?v=17"></script>
+  <script src="meta.js?v=17"></script>
+  <script src="shop.js?v=17"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

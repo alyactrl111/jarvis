@@ -317,6 +317,9 @@
     if (/^(stop focus|end focus|cancel focus)$/.test(t)) return { type: "focus", mins: 0 };
     if (/^(weekly report|my week|how was my week|week in review)$/.test(t)) return { type: "weekly" };
     if (/^(open (the )?lab|the lab|lab)$/.test(t)) return { type: "lab" };
+    if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
+    if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
+    if (/^(how much (money )?(did i|have i) (make|made)|did i (make|get) (any )?(money|sales))( today)?$/.test(t)) return { type: "shop", kind: "sum" };
     if (/^(what have you learned|what did you learn|what do you know about me|what have you learnt)( about me)?$/.test(t)) return { type: "learned" };
     if (/^(forget (everything|what you learned|what youve learned|me)|reset (your )?(memory|learning))$/.test(t)) return { type: "forget" };
     const cm = t.match(/^(?:call me|my name is|my names) (.+)$/);
@@ -402,7 +405,7 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -513,6 +516,9 @@
           break;
         case "weekly":
           weeklyReport();
+          break;
+        case "shop":
+          await answerShop(cmd.kind);
           break;
         case "lab":
           switchTab("lab"); say(quip("Opening the Lab.", ["Welcome to the Lab. Mind the wiring.", "The Lab is open. Try not to blow anything up."]));
@@ -2235,7 +2241,146 @@
     });
     if (getHabits().length > 4) { const li = document.createElement("li"); li.className = "hint"; li.textContent = "+" + (getHabits().length - 4) + " more (rings show the first 4)"; leg.appendChild(li); }
   }
-  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
+  // ---------- shop (Gumroad) ----------
+  // The token is pasted once in the Lab tab and stays on this phone (never in the code).
+  let GUMROAD_TOKEN = localStorage.getItem("gumroad_token") || "";
+  const GUMROAD_DASH = "https://app.gumroad.com/dashboard";
+  const usd = (cents) => "$" + (Math.round(cents) / 100).toFixed(cents % 100 ? 2 : 0);
+  let shopCache = null; // { at, today, week, month, allTime, last, products }
+
+  async function gumroad(path) {
+    let res;
+    try {
+      res = await fetch("https://api.gumroad.com/v2" + path + (path.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(GUMROAD_TOKEN));
+    } catch (_) {
+      throw new Error("I couldn't reach Gumroad from this phone. Check the dashboard instead.");
+    }
+    let body = null;
+    try { body = await res.json(); } catch (_) {}
+    if (res.status === 401 || res.status === 403 || (body && body.success === false && /token|auth/i.test(body.message || ""))) {
+      localStorage.removeItem("gumroad_token"); GUMROAD_TOKEN = "";
+      throw new Error("Gumroad didn't accept that token. Paste a new one in the Lab.");
+    }
+    if (!res.ok || !body || body.success === false) throw new Error("Gumroad said: " + ((body && body.message) || "error " + res.status));
+    return body;
+  }
+
+  function demoShop() {
+    const now = Date.now();
+    return { at: now, today: { n: 2, cents: 1400 }, week: { n: 9, cents: 6300 }, month: { n: 31, cents: 21700 }, allTime: { n: 48, cents: 33600 },
+      last: { name: "2027 Planner", cents: 700, at: now - 42 * 60e3 }, products: [{ name: "2027 Planner", n: 48, cents: 33600 }] };
+  }
+
+  async function loadShop(force) {
+    if (DEMO) return (shopCache = demoShop());
+    if (!GUMROAD_TOKEN) return null;
+    if (!force && shopCache && Date.now() - shopCache.at < 5 * 60e3) return shopCache;
+    const now = new Date();
+    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const weekStart = dayStart - 6 * 86400e3, monthStart = dayStart - 29 * 86400e3;
+    const after = new Date(monthStart - 86400e3).toISOString().slice(0, 10);
+    // Last 30 days of sales (10 per page; stop after 20 pages so it stays quick).
+    const sales = [];
+    let key = "";
+    for (let i = 0; i < 20; i++) {
+      const b = await gumroad("/sales?after=" + after + (key ? "&page_key=" + encodeURIComponent(key) : ""));
+      sales.push(...(b.sales || []));
+      if (!b.next_page_key) break;
+      key = b.next_page_key;
+    }
+    const sum = (from) => sales.reduce((a, s) => {
+      const t = Date.parse(s.created_at);
+      if (s.refunded || !(t >= from)) return a;
+      return { n: a.n + 1, cents: a.cents + (Number(s.price) || 0) };
+    }, { n: 0, cents: 0 });
+    const prods = await gumroad("/products");
+    const products = (prods.products || []).map((p) => ({ name: p.name, n: Number(p.sales_count) || 0, cents: Number(p.sales_usd_cents) || 0 }));
+    const allTime = products.reduce((a, p) => ({ n: a.n + p.n, cents: a.cents + p.cents }), { n: 0, cents: 0 });
+    const lastSale = sales.filter((s) => !s.refunded).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+    shopCache = {
+      at: Date.now(), today: sum(dayStart), week: sum(weekStart), month: sum(monthStart), allTime, products,
+      last: lastSale ? { name: lastSale.product_name, cents: Number(lastSale.price) || 0, at: Date.parse(lastSale.created_at) } : null,
+    };
+    return shopCache;
+  }
+
+  function ago(t) {
+    const m = Math.round((Date.now() - t) / 60e3);
+    if (m < 60) return m <= 1 ? "just now" : m + " minutes ago";
+    const h = Math.round(m / 60);
+    if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
+    const d = Math.round(h / 24);
+    return d + (d === 1 ? " day ago" : " days ago");
+  }
+
+  function showShopKeyForm(box) {
+    box.innerHTML +=
+      '<form class="text-form" id="shop-key-form">' +
+        '<input id="shop-key-input" type="password" placeholder="Paste your Gumroad access token" autocomplete="off">' +
+        '<button type="submit" aria-label="Save">✓</button>' +
+      '</form>' +
+      '<p class="shop-steps">Get it once: Gumroad → <b>Settings</b> → <b>Advanced</b> → <b>Applications</b> → create an app → <b>Generate access token</b>. Saved only on this phone.</p>';
+    $("shop-key-form").onsubmit = (e) => {
+      e.preventDefault();
+      const key = $("shop-key-input").value.trim();
+      if (!key) return;
+      localStorage.setItem("gumroad_token", key);
+      GUMROAD_TOKEN = key;
+      shopCache = null;
+      renderShop(true);
+    };
+  }
+
+  async function renderShop(force) {
+    const box = $("shop-box");
+    if (!box) return;
+    const products = window.SHOP_PRODUCTS || [];
+    const cards = products.map((p) =>
+      '<div class="shop-prod">' +
+        (p.cover ? '<img src="' + esc(p.cover) + '" alt="" class="shop-cover">' : "") +
+        '<div><b>' + esc(p.short || p.name) + '</b><span>$' + esc(p.price) + '</span>' +
+        (p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">Open listing ↗</a>' : '<small>Add your Gumroad link in shop.js</small>') +
+        '</div></div>').join("");
+    box.innerHTML = cards + '<div id="shop-stats" class="shop-stats"></div>' +
+      '<a class="row-link" href="' + GUMROAD_DASH + '" target="_blank" rel="noopener">📈 Open Gumroad dashboard <span>↗</span></a>';
+    const stats = $("shop-stats");
+    if (!DEMO && !GUMROAD_TOKEN) { showShopKeyForm(stats); return; }
+    stats.innerHTML = '<p class="hint">Checking sales…</p>';
+    try {
+      const s = await loadShop(force);
+      const tile = (label, v) => '<div class="shop-tile"><small>' + label + '</small><b>' + usd(v.cents) + '</b><span>' + v.n + (v.n === 1 ? " sale" : " sales") + '</span></div>';
+      stats.innerHTML = '<div class="shop-tiles">' + tile("TODAY", s.today) + tile("7 DAYS", s.week) + tile("30 DAYS", s.month) + tile("ALL TIME", s.allTime) + '</div>' +
+        '<p class="shop-last">' + (s.last ? "Last sale: <b>" + esc(s.last.name) + "</b> · " + usd(s.last.cents) + " · " + ago(s.last.at) : "No sales in the last 30 days yet.") + '</p>' +
+        '<button id="shop-refresh" class="shop-btn">↻ Refresh</button> <button id="shop-forget" class="shop-btn ghost">Remove token</button>';
+      $("shop-refresh").onclick = () => renderShop(true);
+      $("shop-forget").onclick = () => { localStorage.removeItem("gumroad_token"); GUMROAD_TOKEN = ""; shopCache = null; renderShop(); };
+    } catch (e) {
+      stats.innerHTML = '<p class="hint">' + esc(e.message) + '</p>';
+      if (!GUMROAD_TOKEN) showShopKeyForm(stats);
+    }
+  }
+
+  async function answerShop(kind) {
+    if (!DEMO && !GUMROAD_TOKEN) {
+      switchTab("lab");
+      say("I need your Gumroad access token first. Paste it in the Shop panel in the Lab.");
+      return;
+    }
+    let s;
+    try { s = await loadShop(kind === "refresh"); } catch (e) { say(e.message); return; }
+    const sales = (v) => v.n + (v.n === 1 ? " sale" : " sales");
+    const spoken = kind === "last"
+      ? (s.last ? "Your last sale was " + s.last.name + " for " + usd(s.last.cents) + ", " + ago(s.last.at) + "." : "No sales in the last 30 days yet. Early days.")
+      : "Today you've made " + sales(s.today) + " for " + usd(s.today.cents) + ". This week, " + sales(s.week) + " for " + usd(s.week.cents) + ". All time, " + usd(s.allTime.cents) + "." +
+        (s.today.n ? quip("", ["", " The planner empire grows.", " Splendid work."]) : "");
+    say(spoken);
+    if (currentTab === "jarvis") holo({ kicker: "SHOP · GUMROAD", img: ((window.SHOP_PRODUCTS || [])[0] || {}).cover || "", big: usd(s.today.cents) + " TODAY", sub: sales(s.today),
+      rows: [["7 DAYS", usd(s.week.cents) + " · " + s.week.n], ["30 DAYS", usd(s.month.cents) + " · " + s.month.n], ["ALL TIME", usd(s.allTime.cents) + " · " + s.allTime.n]]
+        .concat(s.last ? [["LAST SALE", ago(s.last.at)]] : []),
+      open: () => switchTab("lab"), openLabel: "SHOP" });
+  }
+
+  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); renderShop(); }
 
   // Focus timer (app must stay open, like the sleep timer)
   let focusMins = 25, focusTimer = null;
