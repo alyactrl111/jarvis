@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 19;</script>
-  <link rel="stylesheet" href="style.css?v=19">
+  <script>window.JARVIS_VERSION = 20;</script>
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 19</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 20</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -162,7 +162,7 @@
         <p>"What's the Apex map?" · "What's the ranked map?"</p>
         <p>"What's my Apex rank?" · "Are the Apex servers up?"</p>
         <p>"Game time" · "Set my game playlist to <b>Hype</b>"</p>
-        <p>"Apex news" · "Mission briefing" (before ranked)</p>
+        <p>"Apex news" · "Mission briefing" (before ranked) · "Any new patch notes?"</p>
         <p class="help-h">🛍 Shop</p>
         <p>"How are my sales?" · "Any sales today?" · "Last sale"</p>
         <p>"Check my shop" (fresh numbers) · "Open my shop"</p>
@@ -185,7 +185,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v16</p>
+      <p class="version">Jarvis v20</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -364,6 +364,9 @@
 
       <!-- News -->
       <div class="apex-pane" id="apex-pane-news">
+        <h3 class="sub-title">Patch notes <small class="tl-hint">official, from Steam</small></h3>
+        <div id="steam-box" class="steam-box"><p class="hint">Loading…</p></div>
+        <h3 class="sub-title">More Apex news</h3>
         <div id="news-box" class="news-box"><p class="hint">Loading…</p></div>
       </div>
 
@@ -475,9 +478,9 @@
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
   </nav>
 
-  <script src="config.js?v=19"></script>
-  <script src="meta.js?v=19"></script>
-  <script src="shop.js?v=19"></script>
-  <script src="app.js?v=19"></script>
+  <script src="config.js?v=20"></script>
+  <script src="meta.js?v=20"></script>
+  <script src="shop.js?v=20"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>
