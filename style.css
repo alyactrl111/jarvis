@@ -260,3 +260,110 @@ main {
 .news-desc { font-size: 12px; color: var(--muted); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .version { text-align: center; font-size: 11px; color: var(--muted); opacity: 0.6; margin-top: 6px; }
+
+/* ---------- Music tab v2 ---------- */
+.device-btn {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px;
+  background: rgba(29,185,84,0.12); border: 1px solid rgba(29,185,84,0.4); border-radius: 18px;
+  padding: 14px 16px; text-align: left;
+}
+.device-icon { font-size: 28px; width: 40px; text-align: center; }
+.device-text { flex: 1; display: flex; flex-direction: column; }
+.device-label { font-size: 11px; letter-spacing: 0.14em; color: var(--green); font-weight: 700; }
+.device-name { font-size: 18px; font-weight: 700; margin-top: 2px; }
+.device-switch { font-size: 14px; font-weight: 600; color: var(--green); background: rgba(29,185,84,0.16); padding: 8px 12px; border-radius: 999px; }
+.device-list { display: flex; flex-direction: column; gap: 8px; }
+.device-list[hidden] { display: none; }
+.dev-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+  font-size: 17px; text-align: left; min-height: 58px;
+}
+.dev-row .device-icon { font-size: 24px; width: 32px; }
+.dev-row .dev-name { flex: 1; font-weight: 600; }
+.dev-row .dev-tag { font-size: 12px; color: var(--green); font-weight: 700; }
+.dev-row.active { border-color: var(--green); background: rgba(29,185,84,0.1); }
+.dev-help { font-size: 13px; color: var(--muted); line-height: 1.4; padding: 4px 4px 0; }
+
+.np-big { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 6px; }
+.np-art-big {
+  width: 210px; height: 210px; border-radius: 18px;
+  background: linear-gradient(135deg, #1db954, #0f5f33) center/cover;
+  display: grid; place-items: center; font-size: 64px; color: rgba(255,255,255,0.7);
+  box-shadow: 0 18px 40px rgba(0,0,0,0.5);
+}
+.np-title-big { font-size: 22px; font-weight: 700; margin-top: 16px; }
+.np-artist-big { font-size: 16px; color: var(--muted); margin-top: 4px; }
+.controls { gap: 28px; }
+.controls button { width: 64px; height: 64px; font-size: 22px; }
+.controls button.big { width: 84px; height: 84px; font-size: 30px; }
+.vol { display: flex; align-items: center; gap: 12px; padding: 4px 6px; }
+.vol input { flex: 1; accent-color: var(--green); height: 32px; }
+.vol-note { font-size: 12px; color: var(--muted); text-align: center; }
+.vol-note[hidden] { display: none; }
+.playlist-grid .pl { min-height: 56px; }
+.pl-name { font-size: 14px; }
+
+/* ---------- album-color background (Music tab) ---------- */
+.art-bg { position: fixed; inset: 0; z-index: 0; opacity: 0; transition: opacity 0.6s ease; pointer-events: none; overflow: hidden; background: #0b2a18; }
+body.music-mode .art-bg { opacity: 1; }
+.art-bg-img {
+  position: absolute; inset: -20%;
+  background: linear-gradient(160deg, #1db954, #0f5f33) center/cover;
+  filter: blur(60px) saturate(1.5) brightness(0.8);
+  transform: scale(1.2);
+  transition: background-image 0.6s ease;
+}
+.art-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(5,7,13,0.15) 0%, rgba(5,7,13,0.55) 45%, rgba(5,7,13,0.96) 80%, var(--bg) 100%);
+}
+.topbar, main { position: relative; z-index: 1; }
+.topbar { position: sticky; }
+body.music-mode .topbar { background: transparent; }
+body.music-mode .device-btn { background: rgba(0,0,0,0.28); border-color: rgba(255,255,255,0.18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+body.music-mode .device-label, body.music-mode .device-switch { color: #fff; }
+body.music-mode .device-switch { background: rgba(255,255,255,0.16); }
+body.music-mode .np-artist-big { color: rgba(255,255,255,0.75); }
+body.music-mode .controls button:not(.big) { background: rgba(0,0,0,0.3); border-color: rgba(255,255,255,0.18); }
+
+/* Full-cover style (default): sharp cover filling the screen, slowly moving */
+body.bg-cover .art-bg-img {
+  inset: 0; filter: brightness(0.9) saturate(1.1); transform: none;
+  background-size: cover; background-position: center top;
+  animation: drift 28s ease-in-out infinite alternate;
+}
+body.bg-cover .art-bg::after {
+  background: linear-gradient(180deg, rgba(5,7,13,0.35) 0%, rgba(5,7,13,0) 18%, rgba(5,7,13,0) 38%, rgba(5,7,13,0.75) 58%, rgba(5,7,13,0.97) 78%, var(--bg) 100%);
+}
+body.bg-cover.music-mode .np-art-big { background: transparent !important; box-shadow: none; color: transparent; height: 240px; }
+@keyframes drift {
+  0%   { transform: scale(1.08) translate(0, 0); }
+  50%  { transform: scale(1.18) translate(-3%, 2%); }
+  100% { transform: scale(1.12) translate(3%, -1%); }
+}
+@media (prefers-reduced-motion: reduce) { body.bg-cover .art-bg-img { animation: none; } }
+body.bg-cover.music-mode .np-title-big { text-shadow: 0 2px 12px rgba(0,0,0,0.7); }
+
+.bg-style { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.bg-style button { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 12px; color: var(--muted); }
+.bg-style button.active { color: var(--text); border-color: var(--green); }
+/* cover mode: show the whole square cover across the top, then fade to black */
+body.bg-cover .art-bg { background: var(--bg); }
+body.bg-cover .art-bg-img {
+  inset: auto; top: 0; left: 0; right: 0;
+  height: min(100vw, 560px); width: 100%;
+  background-size: cover; background-position: center;
+  animation: drift2 24s ease-in-out infinite alternate;
+  transform-origin: 50% 40%;
+}
+body.bg-cover .art-bg::after {
+  background: linear-gradient(180deg, rgba(5,7,13,0.55) 0px, rgba(5,7,13,0) 110px, rgba(5,7,13,0) calc(min(100vw, 560px) * 0.62), var(--bg) min(100vw, 560px), var(--bg) 100%);
+}
+@keyframes drift2 {
+  0%   { transform: scale(1) translate(0, 0); }
+  50%  { transform: scale(1.07) translate(-1.5%, 1%); }
+  100% { transform: scale(1.04) translate(1.5%, -0.5%); }
+}
+@media (prefers-reduced-motion: reduce) { body.bg-cover .art-bg-img { animation: none; } }
+body.bg-cover.music-mode .np-art-big { height: 190px; }

@@ -52,6 +52,7 @@
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
     document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     window.scrollTo(0, 0);
+    document.body.classList.toggle("music-mode", name === "music");
     if (name === "music") refreshMusic();
   }
 
@@ -250,6 +251,10 @@
       return { type: "apex", mode: "pubs" };
     }
 
+    const dm = t.match(/^(?:switch|move|transfer|send|play|listen|put)(?: it| music| this| the music| spotify)? (?:on|to|over to) (?:my |the )?(.+)$/);
+    if (dm && /computer|pc|laptop|desktop|mac|windows|phone|iphone|mobile|ipad|tablet|tv|television|speaker|echo|alexa|sonos|homepod|xbox|playstation|ps5|console|car/.test(dm[1])) {
+      return { type: "device", target: dm[1] };
+    }
     const m = t.match(/^(play|start|put on|shuffle|launch)\s+(.+)$/);
     if (m) {
       const shuffle = m[1] === "shuffle" || / on shuffle$| shuffled$/.test(m[2]);
@@ -322,6 +327,9 @@
           break;
         case "apex":
           await answerApex(cmd.mode);
+          break;
+        case "device":
+          await switchDeviceByWords(cmd.target);
           break;
         case "apexrank":
           await answerRank();
@@ -878,23 +886,131 @@
 
   function renderNowPlaying(item) {
     $("np-title").textContent = item ? item.name : "Nothing playing";
-    $("np-artist").textContent = item ? (item.artists || []).map((a) => a.name).join(", ") : "Open Spotify and pick something";
+    $("np-artist").textContent = item ? (item.artists || []).map((a) => a.name).join(", ") : "Pick a playlist below";
     const art = $("np-art");
-    const img = item && item.album && item.album.images && item.album.images.length ? item.album.images[item.album.images.length > 1 ? 1 : 0].url : "";
+    const img = item && item.album && item.album.images && item.album.images.length ? item.album.images[0].url : "";
     art.style.backgroundImage = img ? "url('" + encodeURI(img) + "')" : "";
+    // Same cover, blurred, as the page background (like Spotify).
+    $("art-bg-img").style.backgroundImage = img ? "url('" + encodeURI(img) + "')" : "";
     art.textContent = img ? "" : "♫";
+  }
+
+  // ---------- devices (Spotify Connect) ----------
+  const DEVICE_ICONS = { Computer: "💻", Smartphone: "📱", Tablet: "📱", Speaker: "🔊", CastAudio: "🔊", AVR: "🔊", TV: "📺", CastVideo: "📺", GameConsole: "🎮", Automobile: "🚗" };
+  const devIcon = (t) => DEVICE_ICONS[t] || "🎧";
+  const DEVICE_WORDS = [
+    [/computer|pc|laptop|desktop|mac|windows/, "Computer"],
+    [/phone|iphone|mobile/, "Smartphone"],
+    [/ipad|tablet/, "Tablet"],
+    [/tv|television/, "TV"],
+    [/speaker|echo|alexa|sonos|google home|homepod/, "Speaker"],
+    [/xbox|playstation|ps5|console/, "GameConsole"],
+    [/car/, "Automobile"],
+  ];
+
+  let lastState = null;
+  const DEMO_DEVICES = [
+    { id: "1", name: "Sage's iPhone", type: "Smartphone", is_active: true, supports_volume: false },
+    { id: "2", name: "DESKTOP-PC", type: "Computer", is_active: false, supports_volume: true },
+  ];
+
+  function renderDeviceBtn(device) {
+    $("device-icon").textContent = device ? devIcon(device.type) : "🔈";
+    $("device-name").textContent = device ? device.name : "No device yet";
+  }
+
+  async function getDevices() {
+    if (DEMO) return DEMO_DEVICES;
+    const d = await spotify("GET", "/me/player/devices");
+    return (d && d.devices) || [];
+  }
+
+  async function showDeviceList(open) {
+    const list = $("device-list");
+    const btn = $("device-btn");
+    if (open === undefined) open = list.hidden;
+    list.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    list.innerHTML = '<p class="hint">Looking for your devices…</p>';
+    try {
+      const devices = await getDevices();
+      list.innerHTML = "";
+      for (const d of devices) {
+        const row = document.createElement("button");
+        row.className = "dev-row" + (d.is_active ? " active" : "");
+        row.innerHTML = '<span class="device-icon"></span><span class="dev-name"></span><span class="dev-tag"></span>';
+        row.children[0].textContent = devIcon(d.type);
+        row.children[1].textContent = d.name;
+        row.children[2].textContent = d.is_active ? "● Playing here" : "Tap to switch";
+        row.setAttribute("aria-label", (d.is_active ? "Playing on " : "Switch to ") + d.name);
+        row.onclick = () => transferTo(d);
+        list.appendChild(row);
+      }
+      const help = document.createElement("p");
+      help.className = "dev-help";
+      help.textContent = devices.length
+        ? "Don't see a device? Open the Spotify app on it once, then tap Switch again."
+        : "No devices found. Open the Spotify app on your phone or computer, then tap Switch again.";
+      list.appendChild(help);
+    } catch (e) {
+      list.innerHTML = '<p class="hint"></p>';
+      list.firstChild.textContent = friendlyError(e);
+    }
+  }
+
+  async function transferTo(device) {
+    if (DEMO) { DEMO_DEVICES.forEach((d) => (d.is_active = d.id === device.id)); renderDeviceBtn(device); showDeviceList(false); say("Playing on " + device.name + "."); return; }
+    try {
+      await spotify("PUT", "/me/player", { device_ids: [device.id], play: true });
+      renderDeviceBtn(device);
+      showDeviceList(false);
+      say("Playing on " + device.name + ".");
+      setTimeout(refreshMusic, 1200);
+    } catch (e) { say(friendlyError(e)); }
+  }
+
+  // "play on my computer" -> find the best device
+  async function switchDeviceByWords(target) {
+    const devices = await getDevices();
+    if (!devices.length) { say("I can't see any devices. Open Spotify on the one you want first."); return; }
+    let pick = null;
+    for (const [re, type] of DEVICE_WORDS) {
+      if (re.test(target)) { pick = devices.find((d) => d.type === type) || (type === "Smartphone" && devices.find((d) => d.type === "Tablet")); break; }
+    }
+    if (!pick) {
+      let best = null;
+      for (const d of devices) { const sc = similarity(target, d.name); if (!best || sc > best.sc) best = { d, sc }; }
+      if (best && best.sc >= 0.45) pick = best.d;
+    }
+    if (!pick) { say("I couldn't find " + target + ". Open Spotify on it, then try again."); switchTab("music"); showDeviceList(true); return; }
+    await transferTo(pick);
   }
 
   async function refreshMusic() {
     if (DEMO) {
-      renderNowPlaying({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }] });
+      renderNowPlaying({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }], album: { images: [{ url: "demo-cover.png" }] } });
+      renderDeviceBtn(DEMO_DEVICES.find((d) => d.is_active));
+      $("play-btn").textContent = "⏸";
       renderPlaylists([{ name: "Gym" }, { name: "Chill Vibes" }, { name: "Road Trip" }, { name: "Late Night" }]);
       return;
     }
     if (!connected) return;
     try {
-      const cur = await spotify("GET", "/me/player/currently-playing");
-      renderNowPlaying(cur && cur.item);
+      const st = await spotify("GET", "/me/player");
+      lastState = st;
+      renderNowPlaying(st && st.item);
+      renderDeviceBtn(st && st.device);
+      $("play-btn").textContent = st && st.is_playing ? "⏸" : "▶";
+      $("play-btn").setAttribute("aria-label", st && st.is_playing ? "Pause" : "Play");
+      const dev = st && st.device;
+      const slider = $("vol-slider");
+      if (dev && dev.supports_volume !== false && dev.volume_percent != null) {
+        slider.disabled = false; slider.value = dev.volume_percent; $("vol-note").hidden = true;
+      } else if (dev) {
+        slider.disabled = true; $("vol-note").hidden = false;
+        $("vol-note").textContent = "Use the buttons on your " + (dev.type === "Smartphone" ? "phone" : "device") + " for volume here.";
+      }
     } catch (_) {}
     try { renderPlaylists(await getPlaylists()); } catch (_) {}
   }
@@ -987,6 +1103,19 @@
     document.querySelectorAll(".tabbtn").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
     document.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => run(b.dataset.cmd); });
     document.querySelectorAll("[data-say]").forEach((b) => { b.onclick = () => run(b.dataset.say); });
+    // Music background style: "cover" (sharp, slowly moving) or "blur" (backup)
+    const applyBg = (style) => {
+      document.body.classList.toggle("bg-cover", style === "cover");
+      document.querySelectorAll("[data-bg]").forEach((b) => b.classList.toggle("active", b.dataset.bg === style));
+      localStorage.setItem("bg_style", style);
+    };
+    applyBg(new URLSearchParams(location.search).get("bg") || localStorage.getItem("bg_style") || "cover");
+    document.querySelectorAll("[data-bg]").forEach((b) => { b.onclick = () => applyBg(b.dataset.bg); });
+    $("device-btn").onclick = () => showDeviceList();
+    $("vol-slider").onchange = async (e) => {
+      if (DEMO || !connected) return;
+      try { await spotify("PUT", "/me/player/volume?volume_percent=" + e.target.value); } catch (err) { say(friendlyError(err)); }
+    };
     $("login-btn").onclick = login;
     $("logout-btn").onclick = logout;
     orb.onclick = startListening;
@@ -1009,6 +1138,7 @@
       setStatus("Preview", "ok");
       const h = location.hash.slice(1);
       if (h === "music" || h === "apex") switchTab(h);
+      if (h === "music-devices") { switchTab("music"); showDeviceList(true); }
       if (h.startsWith("apex-")) {
         if (!getAccounts().length) setAccounts([{ name: "Naviendha", platform: "PC" }, { name: "Account 2", platform: "PC" }]);
         switchTab("apex"); switchApexPane(h.slice(5));

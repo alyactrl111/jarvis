@@ -11,10 +11,12 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>Jarvis</title>
-  <script>window.JARVIS_VERSION = 5;</script>
-  <link rel="stylesheet" href="style.css?v=5">
+  <script>window.JARVIS_VERSION = 6;</script>
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
+  <!-- Album-color background (Music tab) -->
+  <div id="art-bg" class="art-bg" aria-hidden="true"><div class="art-bg-img" id="art-bg-img"></div></div>
   <header class="topbar">
     <div class="brand"><span class="brand-dot"></span>JARVIS</div>
     <div id="status" class="status"><span class="led"></span><span id="status-text">Starting…</span></div>
@@ -53,37 +55,52 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v5</p>
+      <p class="version">Jarvis v6</p>
     </section>
 
     <!-- ===== Tab 2: Music ===== -->
     <section id="tab-music" class="tab">
-      <h2 class="tab-title">Music</h2>
+      <!-- Where the music is playing: tap to switch -->
+      <button id="device-btn" class="device-btn" aria-expanded="false">
+        <span id="device-icon" class="device-icon">🔈</span>
+        <span class="device-text">
+          <span class="device-label">PLAYING ON</span>
+          <span id="device-name" class="device-name">No device yet</span>
+        </span>
+        <span class="device-switch">Switch ⇄</span>
+      </button>
+      <div id="device-list" class="device-list" hidden></div>
 
-      <div class="now-card">
-        <div id="np-art" class="np-art">♫</div>
-        <div class="np-info">
-          <p class="np-label">NOW PLAYING</p>
-          <p id="np-title" class="np-title">Nothing playing</p>
-          <p id="np-artist" class="np-artist">Open Spotify and pick something</p>
-        </div>
+      <!-- Now playing -->
+      <div class="np-big">
+        <div id="np-art" class="np-art-big">♫</div>
+        <p id="np-title" class="np-title-big">Nothing playing</p>
+        <p id="np-artist" class="np-artist-big">Pick a playlist below</p>
       </div>
 
       <div class="controls">
-        <button data-cmd="previous" aria-label="Previous">⏮</button>
-        <button data-cmd="toggle" class="big" aria-label="Play or pause">⏯</button>
-        <button data-cmd="next" aria-label="Next">⏭</button>
+        <button data-cmd="previous" aria-label="Previous song">⏮</button>
+        <button data-cmd="toggle" id="play-btn" class="big" aria-label="Play or pause">▶</button>
+        <button data-cmd="next" aria-label="Next song">⏭</button>
       </div>
-      <div class="controls small">
-        <button data-cmd="volume down" aria-label="Volume down">🔉 −</button>
-        <button data-cmd="volume up" aria-label="Volume up">🔊 +</button>
-      </div>
+
+      <label class="vol" aria-label="Volume">
+        <span>🔈</span>
+        <input id="vol-slider" type="range" min="0" max="100" value="50">
+        <span>🔊</span>
+      </label>
+      <p id="vol-note" class="vol-note" hidden></p>
 
       <h3 class="sub-title">Your playlists</h3>
       <div id="playlist-grid" class="playlist-grid">
         <p class="hint">Connect Spotify to see your playlists.</p>
       </div>
 
+      <div class="bg-style" role="group" aria-label="Background style">
+        <span>Background:</span>
+        <button data-bg="cover">Moving cover</button>
+        <button data-bg="blur">Blur</button>
+      </div>
       <button id="logout-btn" class="link">Disconnect Spotify</button>
     </section>
 
@@ -140,8 +157,8 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js?v=5"></script>
-  <script src="meta.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="meta.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
