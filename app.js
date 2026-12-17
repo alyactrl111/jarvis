@@ -58,14 +58,86 @@
     if (name === "lists") switchListPane(listPane);
   }
 
+  let cachedVoice = null;
+  function pickVoice() {
+    if (cachedVoice) return cachedVoice;
+    const voices = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+    const gb = voices.filter((x) => /en[-_]GB/i.test(x.lang));
+    cachedVoice = gb.find((x) => /daniel|arthur|oliver|george|male/i.test(x.name)) || gb[0] || null;
+    return cachedVoice;
+  }
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { cachedVoice = null; pickVoice(); };
+
+  // ---------- Jarvis feel: sounds, typing, orb states ----------
+  // Small original UI sounds made in code (no recordings). Quiet, and the
+  // iPhone silent switch still mutes them.
+  let actx = null;
+  function blip(kind) {
+    if (localStorage.getItem("sounds") === "off") return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume();
+      const notes = { tap: [880], listen: [660, 990], done: [990, 1320], error: [440, 330] }[kind] || [880];
+      notes.forEach((f, i) => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        const t = actx.currentTime + i * 0.09;
+        o.type = "sine"; o.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.06, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.18);
+      });
+    } catch (_) {}
+  }
+
+  let typeTimer = null;
+  function typeOut(el, text) {
+    clearInterval(typeTimer);
+    el.textContent = "";
+    el.classList.add("typing");
+    let i = 0;
+    typeTimer = setInterval(() => {
+      i += 2;
+      el.textContent = text.slice(0, i);
+      if (i >= text.length) { clearInterval(typeTimer); el.classList.remove("typing"); }
+    }, 22);
+  }
+
+  function orbState(state) {
+    ["listening", "thinking", "speaking"].forEach((c) => orb.classList.toggle(c, c === state));
+    const label = { listening: "Listening…", thinking: "Working on it…", speaking: "Speaking" }[state] || "Tap to talk";
+    const el = $("orb-label"); if (el) el.textContent = label;
+  }
+
+  // A polite, varied opener for things Jarvis actually does.
+  let pendingAck = false;
+  const ACKS = ["Right away.", "Of course.", "Certainly.", "On it.", "Done."];
+  function withAck(text) {
+    if (!pendingAck) return text;
+    pendingAck = false;
+    if (/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which)/i.test(text)) return text;
+    return ACKS[Math.floor(Math.random() * ACKS.length)] + " " + text;
+  }
+
   function say(text) {
-    replyEl.textContent = text;
+    text = withAck(text);
+    typeOut(replyEl, text);
     if (currentTab !== "jarvis") toast(text);
+    blip(/^(sorry|something went wrong|voice didn|i couldn)/i.test(text) ? "error" : "done");
     try {
       if ("speechSynthesis" in window) {
         speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.rate = 1.05;
+        // Prefer a calm British voice built into the phone (e.g. "Daniel" on iPhone).
+        const v = pickVoice();
+        if (v) u.voice = v;
+        u.lang = v ? v.lang : "en-GB";
+        u.rate = 1.0;
+        u.pitch = 0.95;
+        u.onstart = () => orbState("speaking");
+        // the orb "pulses" on each word as it speaks
+        u.onboundary = () => { orb.classList.remove("word"); void orb.offsetWidth; orb.classList.add("word"); };
+        u.onend = u.onerror = () => { if (orb.classList.contains("speaking")) orbState(null); };
         speechSynthesis.speak(u);
       }
     } catch (_) { /* speaking out loud is optional */ }
@@ -296,9 +368,10 @@
     const text = (rawText || "").trim();
     if (!text) return;
     heardEl.textContent = "“" + text + "”";
-    orb.classList.add("thinking");
+    orbState("thinking");
     try {
       const cmd = parseCommand(text);
+      pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
       if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
@@ -396,7 +469,8 @@
     } catch (e) {
       say(friendlyError(e));
     } finally {
-      orb.classList.remove("thinking");
+      pendingAck = false;
+      if (orb.classList.contains("thinking")) orbState(null);
       if (connected) setTimeout(refreshMusic, 700);
     }
   }
@@ -459,8 +533,8 @@
     let finalText = "";
     recognizer.onstart = () => {
       listening = true;
-      orb.classList.add("listening");
-      $("orb-label").textContent = "Listening…";
+      orbState("listening");
+      blip("listen");
       heardEl.textContent = "";
       replyEl.textContent = "";
     };
@@ -482,8 +556,7 @@
     };
     recognizer.onend = () => {
       listening = false;
-      orb.classList.remove("listening");
-      $("orb-label").textContent = "Tap to talk";
+      if (orb.classList.contains("listening")) orbState(null);
       // iOS sometimes ends without marking the result final.
       const text = finalText || recognizer._lastInterim || "";
       if (text) run(text);
@@ -1618,7 +1691,29 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
 
   // ---------- start up ----------
+  // Short "boot" animation, once per app open.
+  function demoStates() {
+    if (!DEMO) return;
+    const m = location.hash.match(/^#state-(listening|thinking|speaking)$/);
+    if (!m) return;
+    heardEl.textContent = "“play my gym playlist”";
+    orbState(m[1]);
+    if (m[1] === "speaking") { replyEl.textContent = "Right away. Playing Gym on shuffle."; orb.classList.add("word"); }
+  }
+  function boot() {
+    const el = $("boot");
+    if (!el) return;
+    if (sessionStorage.getItem("booted") || (DEMO && location.hash !== "#boot")) { el.style.display = "none"; return; }
+    sessionStorage.setItem("booted", "1");
+    const steps = ["CONNECTING SYSTEMS", "AUDIO LINK READY", "WEATHER SENSORS ONLINE", "ALL SYSTEMS ONLINE"];
+    steps.forEach((t, k) => setTimeout(() => { const sub = $("boot-sub"); if (sub) sub.textContent = t; }, k * 350));
+    setTimeout(() => el.classList.add("done"), 1500);
+    setTimeout(() => { el.style.display = "none"; }, 2200);
+  }
+
   async function init() {
+    boot();
+    demoStates();
     const hr = new Date().getHours();
     $("greet-time").textContent = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
 
@@ -1654,7 +1749,12 @@
     };
     $("login-btn").onclick = login;
     $("logout-btn").onclick = logout;
-    orb.onclick = startListening;
+    orb.onclick = () => {
+      // tapping while Jarvis is talking stops the speech (like interrupting)
+      if (orb.classList.contains("speaking")) { try { speechSynthesis.cancel(); } catch (_) {} orbState(null); return; }
+      blip("tap");
+      startListening();
+    };
     $("text-form").onsubmit = (e) => {
       e.preventDefault();
       const input = $("text-input");

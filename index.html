@@ -11,10 +11,21 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>Jarvis</title>
-  <script>window.JARVIS_VERSION = 8;</script>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <script>window.JARVIS_VERSION = 9;</script>
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
-<body>
+<body class="hud">
+  <div class="hud-bg" aria-hidden="true"></div>
+  <div id="boot" class="boot" aria-hidden="true">
+    <svg viewBox="0 0 200 200" class="boot-rings">
+      <circle cx="100" cy="100" r="80" class="b1"/><circle cx="100" cy="100" r="62" class="b2"/><circle cx="100" cy="100" r="44" class="b3"/>
+    </svg>
+    <p class="boot-text">INITIALIZING<span class="boot-dots"></span></p>
+    <p class="boot-sub" id="boot-sub">CONNECTING SYSTEMS</p>
+  </div>
   <!-- Album-color background (Music tab) -->
   <div id="art-bg" class="art-bg" aria-hidden="true"><div class="art-bg-img" id="art-bg-img"></div></div>
   <header class="topbar">
@@ -28,12 +39,44 @@
       <div class="greeting">
         <p id="greet-time" class="greet-small"></p>
         <p class="greet-big">How can I help?</p>
+        <p class="sys-line"><span class="blink">▮</span> ALL SYSTEMS ONLINE</p>
       </div>
 
       <button id="mic-btn" class="orb" aria-label="Tap and speak">
-        <span class="ring r1"></span><span class="ring r2"></span>
-        <span class="orb-core"></span>
+        <svg class="hud-orb" viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#e9fbff"/>
+              <stop offset="35%" stop-color="#7fe6ff"/>
+              <stop offset="70%" stop-color="#22b8e6" stop-opacity="0.7"/>
+              <stop offset="100%" stop-color="#22b8e6" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="sweepGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#4fd8ff" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#4fd8ff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <!-- outer tick ring -->
+          <g class="spin slow"><circle cx="100" cy="100" r="96" class="hud-line ticks"/></g>
+          <!-- segmented ring -->
+          <g class="spin rev"><circle cx="100" cy="100" r="86" class="hud-line seg"/></g>
+          <!-- sweeping arcs -->
+          <g class="spin fast"><circle cx="100" cy="100" r="76" class="hud-line arc"/></g>
+          <g class="spin rev slow2"><circle cx="100" cy="100" r="68" class="hud-line arc2"/></g>
+          <!-- inner ring with triangle-ish segments -->
+          <g class="spin"><circle cx="100" cy="100" r="54" class="hud-line inner"/></g>
+          <circle cx="100" cy="100" r="44" class="hud-line thin"/>
+          <!-- core -->
+          <circle cx="100" cy="100" r="40" fill="url(#coreGlow)" class="core-glow"/>
+          <circle cx="100" cy="100" r="22" class="core"/>
+          <!-- thinking: radar sweep -->
+          <g class="sweep"><path d="M100 100 L100 6 A94 94 0 0 1 166 33 Z" fill="url(#sweepGrad)"/></g>
+          <!-- speaking: expanding ripple -->
+          <circle cx="100" cy="100" r="30" class="ripple r1"/>
+          <circle cx="100" cy="100" r="30" class="ripple r2"/>
+        </svg>
       </button>
+      <div class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <p id="orb-label" class="orb-label">Tap to talk</p>
 
       <div class="convo">
@@ -60,11 +103,11 @@
       </div>
 
       <div class="chips">
-        <button class="chip" data-say="Play my gym playlist">🎵 Play my gym playlist</button>
-        <button class="chip" data-say="What's the Apex map?">🗺️ Apex map?</button>
-        <button class="chip" data-say="Game time">🎮 Game time</button>
-        <button class="chip" data-say="What's my Apex rank?">🏆 My rank?</button>
-        <button class="chip" id="help-btn" aria-expanded="false">❔ What can I say?</button>
+        <button class="chip" data-say="Play my gym playlist">› Play gym playlist</button>
+        <button class="chip" data-say="What's the Apex map?">› Apex map</button>
+        <button class="chip" data-say="Game time">› Game time</button>
+        <button class="chip" data-say="What's my Apex rank?">› My rank</button>
+        <button class="chip" id="help-btn" aria-expanded="false">? Commands</button>
       </div>
       <div id="help-box" class="help-box" hidden>
         <p class="help-h">🎵 Music</p>
@@ -92,13 +135,13 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v8</p>
+      <p class="version">Jarvis v9</p>
     </section>
 
     <!-- ===== Today ===== -->
     <section id="tab-today" class="tab">
       <div class="tab-title-row">
-        <div><h2 class="tab-title">Today</h2><p id="today-date" class="today-date"></p></div>
+        <div><p class="tab-kicker">// 01 · DAILY OPS</p><h2 class="tab-title">Today</h2><p id="today-date" class="today-date"></p></div>
         <button id="today-refresh" class="icon-btn" aria-label="Refresh">↻</button>
       </div>
 
@@ -149,6 +192,7 @@
 
     <!-- ===== Lists ===== -->
     <section id="tab-lists" class="tab">
+      <p class="tab-kicker">// 03 · TASKS &amp; MEMORY</p>
       <h2 class="tab-title">Lists</h2>
       <div class="seg seg3" role="tablist">
         <button class="seg-btn active" data-list="todo">✅ To-do</button>
@@ -168,6 +212,7 @@
 
     <!-- ===== Tab 2: Music ===== -->
     <section id="tab-music" class="tab">
+      <p class="tab-kicker music-kicker">// 02 · AUDIO</p>
       <!-- Where the music is playing: tap to switch -->
       <button id="device-btn" class="device-btn" aria-expanded="false">
         <span id="device-icon" class="device-icon">🔈</span>
@@ -215,7 +260,7 @@
     <!-- ===== Tab 3: Apex ===== -->
     <section id="tab-apex" class="tab">
       <div class="tab-title-row">
-        <h2 class="tab-title apex-title">Apex Legends</h2>
+        <div><p class="tab-kicker">// 04 · COMBAT INTEL</p><h2 class="tab-title apex-title">Apex Legends</h2></div>
         <button id="apex-refresh" class="icon-btn" aria-label="Refresh">↻</button>
       </div>
 
@@ -267,8 +312,8 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js?v=8"></script>
-  <script src="meta.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="config.js?v=9"></script>
+  <script src="meta.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
