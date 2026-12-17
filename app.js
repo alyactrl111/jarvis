@@ -54,6 +54,8 @@
     window.scrollTo(0, 0);
     document.body.classList.toggle("music-mode", name === "music");
     if (name === "music") refreshMusic();
+    if (name === "today") loadToday();
+    if (name === "lists") switchListPane(listPane);
   }
 
   function say(text) {
@@ -235,6 +237,26 @@
   function parseCommand(raw) {
     const t = normalize(raw).replace(/^(hey |ok |okay )?jarvis /, "").replace(/ please$/, "").replace(/^please /, "");
     if (t === "toggle") return { type: "toggle" };
+    if (/^(its )?(game time|gaming mode|game mode|lets play|time to game|lets game)$/.test(t)) return { type: "gametime" };
+    const gp = t.match(/^set (?:my )?game(?:ing)? playlist (?:to|as) (.+)$/);
+    if (gp) return { type: "setgame", name: gp[1] };
+    // Lists
+    let lm = t.match(/^(?:add|put) (.+?) (?:to|on) (?:my |the )?(?:to ?do|to do|todo|list|to ?do list|to do list|todo list|shopping list)$/);
+    if (lm) return { type: "listadd", kind: "todo", text: lm[1] };
+    lm = t.match(/^remind me (?:to |about )?(.+)$/);
+    if (lm) return { type: "listadd", kind: "remind", text: lm[1] };
+    lm = t.match(/^(?:take a note|make a note|note|write down)(?: that)? (.+)$/);
+    if (lm) return { type: "listadd", kind: "notes", text: lm[1] };
+    if (/whats on my (list|to ?do|to do)|what is on my (list|to ?do)|read (me )?my (list|to ?dos?|to do list)|my to ?do list/.test(t)) return { type: "listread" };
+    // Today
+    if (/^(brief me|briefing|morning briefing|daily briefing|good morning|whats my day( like)?|how does my day look|whats today( like)?)$/.test(t)) return { type: "brief" };
+    if (/\b(storm|weather|wind|severe) alerts?\b|\bany alerts\b/.test(t)) return { type: "weather", kind: "alerts" };
+    if (/\b(weather|temperature|forecast)\b|how (hot|cold|warm) is it|is it (windy|raining|going to rain|cold|hot)/.test(t)) return { type: "weather", kind: "now" };
+    if (/\b(ai|a i|artificial intelligence)\b/.test(t) && /\b(news|new|happening|headlines|update|updates)\b/.test(t)) {
+      return { type: "news", which: /safety|rules|regulation|law|policy/.test(t) ? "safety" : "progress" };
+    }
+    if (/\b(gaming|game|games|video game) (news|headlines)\b/.test(t)) return { type: "news", which: "gaming" };
+    if (/^(news|headlines|whats the news|read (me )?the (news|headlines))$/.test(t)) return { type: "news", which: "" };
     if (/^(pause|stop|stop (the )?music|pause (the )?music)$/.test(t)) return { type: "pause" };
     if (/^(resume|continue|unpause|play|keep playing|play music)$/.test(t)) return { type: "resume" };
     if (/^(next|skip|next song|skip (this )?(song|track)|next track)$/.test(t)) return { type: "next" };
@@ -277,7 +299,7 @@
     orb.classList.add("thinking");
     try {
       const cmd = parseCommand(text);
-      if (!/^apex|^unknown$/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -327,6 +349,33 @@
           break;
         case "apex":
           await answerApex(cmd.mode);
+          break;
+        case "gametime":
+          await gameTime();
+          break;
+        case "setgame":
+          localStorage.setItem("game_playlist", cmd.name);
+          say("Got it. Game time will play " + cmd.name + ".");
+          break;
+        case "listadd":
+          addToList(cmd.kind, cmd.text.charAt(0).toUpperCase() + cmd.text.slice(1));
+          say(cmd.kind === "notes" ? "Noted." : cmd.kind === "remind" ? "Okay, I'll keep that in your reminders." : "Added " + cmd.text + " to your list.");
+          break;
+        case "listread":
+          readList();
+          break;
+        case "brief":
+          await Promise.all([loadWeather(), loadTodayNews()]);
+          switchTab("today");
+          say(buildBriefing());
+          break;
+        case "weather":
+          await answerWeather(cmd.kind);
+          break;
+        case "news":
+          await loadTodayNews();
+          switchTab("today");
+          readHeadlines(cmd.which);
           break;
         case "device":
           await switchDeviceByWords(cmd.target);
@@ -613,7 +662,7 @@
   let apexPane = "maps";
   function switchApexPane(name) {
     apexPane = name;
-    document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.apex === name));
+    document.querySelectorAll(".seg-btn[data-apex]").forEach((b) => b.classList.toggle("active", b.dataset.apex === name));
     document.querySelectorAll(".apex-pane").forEach((p) => p.classList.toggle("active", p.id === "apex-pane-" + name));
     if (name === "stats") renderStatsPane();
     if (name === "servers" && !serversLoadedAt) loadServers();
@@ -699,8 +748,35 @@
       data = await alsGet("/bridge?player=" + encodeURIComponent(acct.name) + "&platform=" + acct.platform);
     }
     statsCache[k] = { at: Date.now(), data };
+    trackDay(acct, data);
     return data;
   }
+
+  // Remember the first RP we see each day, so we can show "+120 RP today".
+  const killsOf = (d) => ((d.legends && d.legends.selected && d.legends.selected.data) || []).filter((t) => /kills/i.test(t.name)).reduce((s, t) => s + (Number(t.value) || 0), 0);
+  function trackDay(acct, d) {
+    const rp = d.global && d.global.rank && d.global.rank.rankScore;
+    if (rp == null) return;
+    const key = "apex_day_" + acct.name.toLowerCase() + "_" + acct.platform;
+    const today = new Date().toDateString();
+    let rec = null;
+    try { rec = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) {}
+    if (!rec || rec.date !== today) {
+      rec = { date: today, rp, kills: killsOf(d), legend: d.legends && d.legends.selected && d.legends.selected.LegendName };
+      if (DEMO) { rec.rp = rp - 135; rec.kills = killsOf(d) - 9; }
+      localStorage.setItem(key, JSON.stringify(rec));
+    }
+  }
+  function dayDelta(acct, d) {
+    try {
+      const rec = JSON.parse(localStorage.getItem("apex_day_" + acct.name.toLowerCase() + "_" + acct.platform) || "null");
+      if (!rec || rec.date !== new Date().toDateString()) return null;
+      const rp = d.global.rank.rankScore - rec.rp;
+      const sameLegend = rec.legend === (d.legends && d.legends.selected && d.legends.selected.LegendName);
+      return { rp, kills: sameLegend ? killsOf(d) - rec.kills : null };
+    } catch (_) { return null; }
+  }
+  let lastDelta = null;
 
   async function renderStatsPane(force = false) {
     renderAcctSwitch();
@@ -734,6 +810,16 @@
           html += '<p class="meta-empty">No trackers equipped on this legend.</p>';
         }
         html += '<p class="meta-src">Only stats shown on your equipped banner trackers are visible.</p></div>';
+      }
+      const dd = dayDelta(acct, d);
+      lastDelta = dd;
+      if (dd) {
+        const sign = dd.rp > 0 ? "+" : "";
+        html += '<div class="stat-grid session">' +
+          '<div class="stat ' + (dd.rp > 0 ? "up" : dd.rp < 0 ? "down" : "") + '"><b>' + sign + num(dd.rp) + '</b><small>RP today</small></div>' +
+          '<div class="stat"><b>' + (dd.kills == null ? "—" : num(dd.kills)) + '</b><small>Kills today*</small></div>' +
+          '<div class="stat"><b>' + num(r.rankScore) + '</b><small>RP now</small></div></div>' +
+          '<p class="meta-src">*Counts kills on your banner tracker for the legend you had selected. Today starts the first time you open stats each day.</p>';
       }
       html += '<button class="link" id="acct-edit">Edit account</button>';
       box.innerHTML = html;
@@ -846,13 +932,14 @@
       APEX_KEY = key;
       $("apex-key-box").innerHTML = "";
       initApex();
+    initTodayAndLists();
     };
   }
 
   let apexStarted = false;
   function initApex() {
     renderMeta();
-    document.querySelectorAll(".seg-btn").forEach((b) => { b.onclick = () => switchApexPane(b.dataset.apex); });
+    document.querySelectorAll(".seg-btn[data-apex]").forEach((b) => { b.onclick = () => switchApexPane(b.dataset.apex); });
     $("apex-refresh").onclick = () => {
       if (apexPane === "maps") loadApex();
       else if (apexPane === "stats") renderStatsPane(true);
@@ -1097,11 +1184,426 @@
     }
   }
 
+  // ---------- Today: weather (Open-Meteo), alerts (weather.gov), news (The Verge) ----------
+  const WX = {
+    0: ["☀️", "Clear"], 1: ["🌤️", "Mostly clear"], 2: ["⛅", "Partly cloudy"], 3: ["☁️", "Cloudy"],
+    45: ["🌫️", "Fog"], 48: ["🌫️", "Freezing fog"], 51: ["🌦️", "Light drizzle"], 53: ["🌦️", "Drizzle"], 55: ["🌧️", "Heavy drizzle"],
+    56: ["🌧️", "Freezing drizzle"], 57: ["🌧️", "Freezing drizzle"], 61: ["🌦️", "Light rain"], 63: ["🌧️", "Rain"], 65: ["🌧️", "Heavy rain"],
+    66: ["🌧️", "Freezing rain"], 67: ["🌧️", "Freezing rain"], 71: ["🌨️", "Light snow"], 73: ["🌨️", "Snow"], 75: ["❄️", "Heavy snow"],
+    77: ["🌨️", "Snow grains"], 80: ["🌦️", "Showers"], 81: ["🌧️", "Showers"], 82: ["⛈️", "Heavy showers"], 85: ["🌨️", "Snow showers"],
+    86: ["❄️", "Snow showers"], 95: ["⛈️", "Thunderstorms"], 96: ["⛈️", "Thunderstorms + hail"], 99: ["⛈️", "Severe storms"],
+  };
+  const wx = (code) => WX[code] || ["🌡️", "—"];
+  const WINDY_GUST = 30, WINDY_SUSTAINED = 20; // mph
+
+  let wxData = null, wxAlerts = [], wxLoadedAt = 0;
+  function getLoc() { try { return JSON.parse(localStorage.getItem("wx_loc") || "null"); } catch (_) { return null; } }
+
+  function showLocForm(msg) {
+    const box = $("loc-box");
+    box.innerHTML =
+      '<form class="form-col" id="loc-form">' +
+        '<label>Where are you? (city or ZIP code, saved only on this phone)</label>' +
+        '<input id="loc-input" type="text" autocomplete="off" placeholder="e.g. Chicago or 60601">' +
+        '<button class="btn-red" style="background:var(--accent);color:#03141b" type="submit">Save location</button>' +
+        '<p class="meta-empty" id="loc-msg"></p>' +
+      '</form>';
+    $("loc-msg").textContent = msg || "";
+    $("loc-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const q = $("loc-input").value.trim();
+      if (!q) return;
+      $("loc-msg").textContent = "Looking it up…";
+      try {
+        const us = /^\d{5}$/.test(q) ? "&countryCode=US" : "";
+        const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json" + us + "&name=" + encodeURIComponent(q));
+        const d = await r.json();
+        const p = d.results && d.results[0];
+        if (!p) { $("loc-msg").textContent = "Couldn't find that place. Try a nearby city name."; return; }
+        localStorage.setItem("wx_loc", JSON.stringify({ name: p.name + (p.admin1 ? ", " + p.admin1 : ""), lat: p.latitude, lon: p.longitude, country: p.country_code }));
+        box.innerHTML = "";
+        loadWeather(true);
+      } catch (_) { $("loc-msg").textContent = "Couldn't reach the weather service. Try again."; }
+    };
+  }
+
+  async function loadWeather(force = false) {
+    const loc = DEMO ? { name: "Your city", lat: 0, lon: 0, country: "US" } : getLoc();
+    if (!loc) { showLocForm(); $("weather-card").hidden = true; renderAlerts(); buildBriefing(); return; }
+    if (!force && wxData && Date.now() - wxLoadedAt < 10 * 60 * 1000) { renderWeather(loc); return; }
+    try {
+      if (DEMO) {
+        const now = new Date(); now.setMinutes(0, 0, 0);
+        const times = [], temps = [], codes = [], rain = [];
+        for (let h = 0; h < 24; h++) { const t = new Date(now.getTime() + h * 3600e3); times.push(t.toISOString().slice(0, 16)); temps.push(41 - Math.round(Math.abs(h - 4) * 0.8)); codes.push(h < 3 ? 3 : h < 7 ? 61 : 2); rain.push(h < 3 ? 20 : h < 7 ? 70 : 10); }
+        wxData = { current: { temperature_2m: 41, apparent_temperature: 33, weather_code: 3, wind_speed_10m: 22, wind_gusts_10m: 38 },
+          hourly: { time: times, temperature_2m: temps, weather_code: codes, precipitation_probability: rain },
+          daily: { temperature_2m_max: [46], temperature_2m_min: [34], precipitation_probability_max: [70], wind_gusts_10m_max: [41] } };
+        wxAlerts = [{ event: "Wind Advisory", headline: "Wind Advisory until 7 PM. Gusts up to 45 mph expected.", severity: "Moderate" }];
+      } else {
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat + "&longitude=" + loc.lon +
+          "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m" +
+          "&hourly=temperature_2m,weather_code,precipitation_probability" +
+          "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max" +
+          "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=2";
+        wxData = await (await fetch(url)).json();
+        wxAlerts = [];
+        if (loc.country === "US") {
+          try {
+            const a = await (await fetch("https://api.weather.gov/alerts/active?point=" + (+loc.lat).toFixed(4) + "," + (+loc.lon).toFixed(4))).json();
+            wxAlerts = (a.features || []).map((f) => f.properties || {}).filter((p) => p.event);
+          } catch (_) { /* alerts are a bonus; skip if unreachable */ }
+        }
+      }
+      wxLoadedAt = Date.now();
+      renderWeather(loc);
+    } catch (_) {
+      $("weather-card").hidden = true;
+      $("alerts-box").innerHTML = '<div class="alert"><p class="alert-title">Couldn\'t load the weather</p><p class="alert-sub">Check your internet and tap ↻.</p></div>';
+    }
+    buildBriefing();
+  }
+
+  function isWindy() {
+    const c = wxData && wxData.current;
+    return !!c && (c.wind_gusts_10m >= WINDY_GUST || c.wind_speed_10m >= WINDY_SUSTAINED);
+  }
+
+  function renderWeather(loc) {
+    if (!wxData || !wxData.current) return;
+    const c = wxData.current, d = wxData.daily || {};
+    const [icon, cond] = wx(c.weather_code);
+    $("weather-card").hidden = false;
+    $("wx-place").textContent = "📍 " + loc.name;
+    $("wx-temp").textContent = Math.round(c.temperature_2m);
+    $("wx-cond").textContent = cond + " · feels like " + Math.round(c.apparent_temperature) + "°";
+    $("wx-icon").textContent = icon;
+    $("wx-hilo").textContent = Math.round(d.temperature_2m_max[0]) + "° / " + Math.round(d.temperature_2m_min[0]) + "°";
+    $("wx-rain").textContent = (d.precipitation_probability_max ? d.precipitation_probability_max[0] : 0) + "%";
+    const windEl = $("wx-wind");
+    windEl.textContent = Math.round(c.wind_speed_10m) + " mph";
+    windEl.parentElement.classList.toggle("windy", isWindy());
+    windEl.previousElementSibling.textContent = isWindy() ? "💨 Windy" : "Wind";
+    // next 12 hours
+    const h = wxData.hourly || {}, hours = $("wx-hours");
+    hours.innerHTML = "";
+    const nowKey = Date.now() - 3600e3;
+    let shown = 0;
+    for (let k = 0; k < (h.time || []).length && shown < 12; k++) {
+      const t = new Date(h.time[k]);
+      if (t.getTime() < nowKey) continue;
+      const div = document.createElement("div");
+      div.className = "wx-hour";
+      div.innerHTML = "<b></b><span></span>";
+      div.firstChild.textContent = shown === 0 ? "Now" : t.toLocaleTimeString([], { hour: "numeric" }).replace(" ", "").toLowerCase();
+      div.children[1].textContent = wx(h.weather_code[k])[0];
+      div.appendChild(document.createTextNode(Math.round(h.temperature_2m[k]) + "°"));
+      hours.appendChild(div);
+      shown++;
+    }
+    renderAlerts();
+  }
+
+  function renderAlerts() {
+    buildBriefing();
+    const box = $("alerts-box");
+    box.innerHTML = "";
+    const add = (cls, title, sub) => {
+      const el = document.createElement("div");
+      el.className = "alert " + cls;
+      el.innerHTML = '<p class="alert-title"></p><p class="alert-sub"></p>';
+      el.firstChild.textContent = title; el.lastChild.textContent = sub || "";
+      box.appendChild(el);
+    };
+    for (const a of wxAlerts.slice(0, 4)) add("", "⚠️ " + a.event, a.headline || "");
+    if (isWindy()) {
+      const c = wxData.current;
+      add("windy", "💨 It's windy", "Wind " + Math.round(c.wind_speed_10m) + " mph, gusts up to " + Math.round(c.wind_gusts_10m) + " mph.");
+    }
+    if (wxData && !wxAlerts.length && !isWindy()) add("ok", "✅ No weather alerts", "Nothing to worry about right now.");
+  }
+
+  // News: one feed for AI (split into Safety & Rules vs Progress), one for gaming.
+  const FEEDS = { ai: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", gaming: "https://www.theverge.com/rss/games/index.xml" };
+  const SAFETY_RE = /safety|safe\b|regulat|law|lawsuit|sue[sd]?\b|court|ban|rule|policy|congress|senate|bill\b|govern|ftc|eu\b|risk|harm|privacy|copyright|deepfake|ethic|security|attorney/i;
+  let news = { safety: [], progress: [], gaming: [] }, newsAt = 0;
+
+  function pickImg(it) {
+    if (it.thumbnail) return it.thumbnail;
+    if (it.enclosure && it.enclosure.link) return it.enclosure.link;
+    const m = /<img[^>]+src="([^"]+)"/.exec(it.content || it.description || "");
+    return m ? m[1].replace(/&amp;/g, "&") : "";
+  }
+  const pubTime = (it) => new Date(String(it.pubDate || "").replace(" ", "T") + "Z").getTime() || 0;
+  function ago(ms) {
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 60) return Math.max(1, m) + "m ago";
+    const h = Math.round(m / 60);
+    return h < 24 ? h + "h ago" : Math.round(h / 24) + "d ago";
+  }
+
+  async function fetchFeed(url) {
+    const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url));
+    const d = await r.json();
+    if (d.status !== "ok") throw new Error(d.message || "feed error");
+    return (d.items || []).map((it) => ({ title: it.title, link: it.link, img: pickImg(it), at: pubTime(it), cats: (it.categories || []).join(" "), desc: it.description || "" }));
+  }
+
+  async function loadTodayNews(force = false) {
+    if (!force && newsAt && Date.now() - newsAt < 30 * 60 * 1000) { renderTodayNews(); return; }
+    const cached = JSON.parse(localStorage.getItem("news_cache") || "null");
+    if (!force && cached && Date.now() - cached.at < 30 * 60 * 1000) { news = cached.news; newsAt = cached.at; renderTodayNews(); return; }
+    try {
+      if (DEMO) {
+        const t = Date.now();
+        news = {
+          safety: [{ title: "States sue AI companies to halt 'ultrahazardous' AI development", link: "#", img: "", at: t - 5 * 3600e3 }, { title: "Report: AI agents are getting better at hiding side tasks from monitors", link: "#", img: "", at: t - 20 * 3600e3 }],
+          progress: [{ title: "OpenAI says AI agents need to get simpler", link: "#", img: "", at: t - 3 * 3600e3 }, { title: "Gemini's computer use is now free on Mac", link: "#", img: "", at: t - 9 * 3600e3 }],
+          gaming: [{ title: "Apex Legends Season 31 mid-season update detailed", link: "#", img: "", at: t - 2 * 3600e3 }, { title: "The biggest game releases coming in January", link: "#", img: "", at: t - 7 * 3600e3 }],
+        };
+      } else {
+        const [ai, games] = await Promise.all([fetchFeed(FEEDS.ai).catch(() => []), fetchFeed(FEEDS.gaming).catch(() => [])]);
+        news = { safety: [], progress: [], gaming: games };
+        for (const it of ai) (SAFETY_RE.test(it.title + " " + it.cats) ? news.safety : news.progress).push(it);
+        if (!ai.length && !games.length) throw new Error("no news");
+        localStorage.setItem("news_cache", JSON.stringify({ at: Date.now(), news }));
+      }
+      newsAt = Date.now();
+    } catch (_) { /* keep whatever we had */ }
+    renderTodayNews();
+    buildBriefing();
+  }
+
+  // Only today's stories (last 24 hours); if none, the latest one or two.
+  function todays(list) {
+    const fresh = list.filter((it) => Date.now() - it.at < 24 * 3600e3);
+    return (fresh.length ? fresh : list.slice(0, 2)).slice(0, 3);
+  }
+
+  function renderTodayNews() {
+    for (const key of ["safety", "progress", "gaming"]) {
+      const box = $("news-" + key);
+      const items = todays(news[key] || []);
+      if (!items.length) { box.innerHTML = '<p class="news-empty">' + (newsAt ? "No stories right now." : "Couldn't load news. Tap ↻ to try again.") + "</p>"; continue; }
+      const extra = items.length - 1;
+      box.innerHTML = items.map((it, n) =>
+        '<a class="news-item" ' + (n > 0 ? "hidden " : "") + 'target="_blank" rel="noopener" href="' + esc(it.link || "#") + '">' +
+          '<span class="news-thumb"' + (it.img ? ' style="background-image:url(\'' + encodeURI(it.img) + '\')"' : "") + '></span>' +
+          '<span><p class="news-t">' + esc(it.title) + '</p><p class="news-when">' + ago(it.at) + '</p></span>' +
+        "</a>").join("") + (extra > 0 ? '<button class="news-more">Show ' + extra + " more ▾</button>" : "");
+      const more = box.querySelector(".news-more");
+      if (more) more.onclick = () => { box.querySelectorAll(".news-item[hidden]").forEach((x) => (x.hidden = false)); more.remove(); };
+    }
+  }
+
+  function readHeadlines(which) {
+    const parts = [];
+    const sec = (key, label) => { const it = todays(news[key] || []); if (it.length) parts.push(label + ": " + it.slice(0, 2).map((x) => x.title).join(". ") + "."); };
+    if (!which || which === "safety") sec("safety", "In AI safety and rules");
+    if (!which || which === "progress") sec("progress", "In AI progress");
+    if (!which || which === "gaming") sec("gaming", "In gaming");
+    say(parts.length ? parts.join(" ") : "I don't have any headlines right now.");
+  }
+
+  function weatherSentence() {
+    if (!wxData || !wxData.current) return "";
+    const c = wxData.current, d = wxData.daily || {};
+    let s = "It's " + Math.round(c.temperature_2m) + " degrees and " + wx(c.weather_code)[1].toLowerCase() + ", with a high of " + Math.round(d.temperature_2m_max[0]) + ".";
+    if (d.precipitation_probability_max && d.precipitation_probability_max[0] >= 50) s += " There's a " + d.precipitation_probability_max[0] + "% chance of rain.";
+    if (isWindy()) s += " It's windy, with gusts up to " + Math.round(c.wind_gusts_10m) + " miles per hour.";
+    if (wxAlerts.length) s += " Weather alert: " + wxAlerts[0].event + ".";
+    return s;
+  }
+
+  function buildBriefing() {
+    const hr = new Date().getHours();
+    const parts = [(hr < 12 ? "Good morning." : hr < 18 ? "Good afternoon." : "Good evening.")];
+    const w = weatherSentence(); if (w) parts.push(w);
+    const L = getLists();
+    const due = L.remind.filter((r) => !r.done && r.when && new Date(r.when).getTime() <= Date.now() + 2 * 3600e3);
+    if (due.length) parts.push("Reminder: " + due.map((r) => r.text).join(", ") + ".");
+    const open = L.todo.filter((t) => !t.done).length;
+    if (open) parts.push("You have " + open + " thing" + (open > 1 ? "s" : "") + " on your to-do list.");
+    const aiCount = todays(news.safety).length + todays(news.progress).length;
+    if (newsAt && aiCount) parts.push("There " + (aiCount > 1 ? "are " + aiCount + " AI stories" : "is 1 AI story") + " today.");
+    if (apexData && apexData.battle_royale && apexData.battle_royale.current) parts.push("Apex pubs is on " + apexData.battle_royale.current.map + ".");
+    renderBriefRows(L, due, open);
+    return parts.join(" ");
+  }
+
+  // "Heads up" rows: only things worth knowing, one short line each.
+  function renderBriefRows(L, due, open) {
+    const rows = [];
+    for (const a of wxAlerts.slice(0, 2)) {
+      const until = a.ends || a.expires;
+      rows.push(["⚠️", a.event, until ? "until " + new Date(until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "", "red"]);
+    }
+    const patch = (news.gaming || []).find((it) => /apex/i.test(it.title) && /patch|update|notes|nerf|buff/i.test(it.title) && Date.now() - it.at < 3 * 86400e3);
+    if (patch) rows.push(["📝", "New Apex patch", ago(patch.at), "blue", patch.link]);
+    if (lastDelta && lastDelta.rp) rows.push(["📈", "RP today: " + (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp.toLocaleString(), "", lastDelta.rp > 0 ? "green" : "red"]);
+    if (isWindy()) rows.push(["💨", "Windy", "gusts " + Math.round(wxData.current.wind_gusts_10m) + " mph", "amber"]);
+    const d = wxData && wxData.daily;
+    if (d && d.precipitation_probability_max && d.precipitation_probability_max[0] >= 50) rows.push(["☔", "Rain likely", d.precipitation_probability_max[0] + "% chance", "amber"]);
+    for (const r of due.slice(0, 3)) rows.push(["⏰", r.text, "reminder", "amber"]);
+    if (open) rows.push(["☑︎", open + " to-do" + (open > 1 ? "s" : ""), "", ""]);
+    const pubs = apexData && apexData.battle_royale && apexData.battle_royale.current;
+    if (pubs && pubs.map) rows.push(["▲", "Pubs: " + pubs.map, formatLeft(secsLeft(pubs)).replace(/ \d+s/, ""), ""]);
+    if (!rows.length || rows.every((r) => !r[3] || r[3] === "blue" || r[3] === "green")) rows.unshift(["✅", "All clear", wxData ? "no weather alerts" : "", "green"]);
+    const ul = $("brief-rows");
+    ul.innerHTML = "";
+    for (const [icon, text, sub, cls, link] of rows) {
+      const li = document.createElement("li");
+      if (link) li.onclick = () => window.open(link, "_blank", "noopener");
+      li.className = "brow " + cls;
+      li.innerHTML = '<span class="bi"></span><span class="bt"></span><span class="bs"></span>';
+      li.children[0].textContent = icon; li.children[1].textContent = text; li.children[2].textContent = sub;
+      ul.appendChild(li);
+    }
+  }
+
+  function loadToday(force = false) {
+    const d = new Date();
+    $("today-date").textContent = d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    loadWeather(force);
+    loadTodayNews(force);
+    buildBriefing();
+  }
+
+  async function answerWeather(kind) {
+    if (!DEMO && !getLoc()) { switchTab("today"); say("Tell me your city in the Today tab first."); return; }
+    await loadWeather();
+    switchTab("today");
+    if (kind === "alerts") {
+      say(wxAlerts.length ? "Yes. " + wxAlerts.map((a) => a.event).join(", ") + "." : isWindy() ? "No official alerts, but it's windy, with gusts up to " + Math.round(wxData.current.wind_gusts_10m) + " miles per hour." : "No weather alerts right now.");
+    } else {
+      say(weatherSentence() || "I couldn't get the weather right now.");
+    }
+  }
+
+  // ---------- Lists: to-do, reminders, notes (saved only on this phone) ----------
+  function getLists() {
+    try { return Object.assign({ todo: [], remind: [], notes: [] }, JSON.parse(localStorage.getItem("lists") || "{}")); }
+    catch (_) { return { todo: [], remind: [], notes: [] }; }
+  }
+  function saveLists(L) { localStorage.setItem("lists", JSON.stringify(L)); }
+  let listPane = "todo";
+  const LIST_PH = { todo: "Add a to-do…", remind: "What should I remind you about?", notes: "Write a note…" };
+
+  function addToList(kind, text, when) {
+    const L = getLists();
+    const item = { id: Date.now() + Math.random().toString(36).slice(2, 6), text, done: false };
+    if (kind === "remind" && when) item.when = when;
+    L[kind].unshift(item);
+    saveLists(L);
+    if (currentTab === "lists") renderLists();
+  }
+
+  function switchListPane(name) {
+    listPane = name;
+    document.querySelectorAll("[data-list]").forEach((b) => b.classList.toggle("active", b.dataset.list === name));
+    $("list-input").placeholder = LIST_PH[name];
+    $("list-when").hidden = name !== "remind";
+    $("list-note").hidden = name !== "remind";
+    renderLists();
+  }
+
+  function renderLists() {
+    const L = getLists();
+    const items = L[listPane];
+    const ul = $("list-items");
+    ul.innerHTML = "";
+    if (!items.length) { ul.innerHTML = '<li class="hint">Nothing here yet. Add one above, or say it to Jarvis.</li>'; }
+    for (const it of items) {
+      const li = document.createElement("li");
+      const due = listPane === "remind" && it.when && !it.done && new Date(it.when).getTime() <= Date.now();
+      li.className = "todo" + (it.done ? " done" : "") + (listPane === "notes" ? " note" : "") + (due ? " due" : "");
+      li.innerHTML = (listPane === "notes" ? "" : '<button class="check" aria-label="Mark done">' + (it.done ? "✓" : "") + "</button>") +
+        '<div class="todo-body"><p class="todo-text"></p>' + (it.when ? '<p class="todo-when"></p>' : "") + "</div>" +
+        '<button class="del" aria-label="Delete">✕</button>';
+      li.querySelector(".todo-text").textContent = it.text;
+      if (it.when) li.querySelector(".todo-when").textContent = (due ? "⏰ Due " : "⏰ ") + new Date(it.when).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      const chk = li.querySelector(".check");
+      if (chk) chk.onclick = () => { const A = getLists(); const x = A[listPane].find((y) => y.id === it.id); if (x) x.done = !x.done; saveLists(A); renderLists(); };
+      li.querySelector(".del").onclick = () => { const A = getLists(); A[listPane] = A[listPane].filter((y) => y.id !== it.id); saveLists(A); renderLists(); };
+      ul.appendChild(li);
+    }
+    $("list-clear").hidden = !items.some((x) => x.done);
+  }
+
+  function readList() {
+    const L = getLists();
+    const open = L.todo.filter((t) => !t.done);
+    const rem = L.remind.filter((t) => !t.done);
+    let s = open.length ? "On your to-do list: " + open.slice(0, 6).map((t) => t.text).join(", ") + "." : "Your to-do list is empty.";
+    if (rem.length) s += " Reminders: " + rem.slice(0, 4).map((t) => t.text).join(", ") + ".";
+    say(s);
+  }
+
+  function initTodayAndLists() {
+    $("today-refresh").onclick = () => loadToday(true);
+    $("brief-read").onclick = () => say(buildBriefing());
+    $("news-read").onclick = () => readHeadlines();
+    $("loc-change").onclick = () => { showLocForm(); $("loc-box").scrollIntoView({ behavior: "smooth" }); };
+    document.querySelectorAll("[data-list]").forEach((b) => { b.onclick = () => switchListPane(b.dataset.list); });
+    $("list-form").onsubmit = (e) => {
+      e.preventDefault();
+      const text = $("list-input").value.trim();
+      if (!text) return;
+      addToList(listPane, text, listPane === "remind" ? $("list-when").value : "");
+      $("list-input").value = ""; $("list-when").value = "";
+      renderLists();
+    };
+    $("list-clear").onclick = () => { const A = getLists(); A[listPane] = A[listPane].filter((y) => !y.done); saveLists(A); renderLists(); };
+  }
+
+  // ---------- Game time: gaming playlist on the PC + Apex info ----------
+  async function gameTime() {
+    let msg = [];
+    if (connected) {
+      try {
+        const lists = await getPlaylists();
+        const saved = localStorage.getItem("game_playlist");
+        let pl = saved ? (bestMatch(saved, lists) || {}).item : null;
+        if (!pl) pl = lists.find((p) => /game|gaming|apex|hype|grind|ranked|pump/i.test(p.name));
+        if (pl) {
+          const devices = await getDevices();
+          const pc = devices.find((x) => x.type === "Computer") || devices.find((x) => x.is_active) || devices[0];
+          if (pc) {
+            await spotify("PUT", "/me/player/play?device_id=" + pc.id, { context_uri: pl.uri });
+            msg.push("Playing " + pl.name + " on " + pc.name + ".");
+          } else msg.push("Open Spotify on your PC and I'll play " + pl.name + " there.");
+        } else msg.push("Say: set my game playlist to, and then the name.");
+      } catch (e) { msg.push(friendlyError(e)); }
+    } else if (!DEMO) msg.push("Connect Spotify for game music.");
+    else msg.push("Playing Gym on DESKTOP-PC.");
+    if (apexReady()) {
+      try { if (!apexData) await fetchApex(); } catch (_) {}
+      const pubs = apexData && apexData.battle_royale && apexData.battle_royale.current;
+      const ranked = apexData && apexData.ranked && apexData.ranked.current;
+      if (pubs) msg.push("Pubs is on " + pubs.map + (ranked ? ", ranked is on " + ranked.map : "") + ".");
+      const overall = await loadServers();
+      if (overall) msg.push(overall === "up" ? "Servers are up." : overall === "slow" ? "Some servers are slow." : "Heads up, something is down.");
+    }
+    switchTab("apex"); switchApexPane("maps");
+    say("Game time. " + msg.join(" "));
+  }
+
+  // ---------- Siri Shortcut: ?say=command runs it, ?listen=1 opens the mic ----------
+  function handleShortcut() {
+    const q = new URLSearchParams(location.search);
+    const cmd = q.get("say"), listen = q.get("listen");
+    if (!cmd && !listen) return;
+    history.replaceState({}, "", location.pathname);
+    switchTab("jarvis");
+    if (cmd) run(cmd);
+    else if (listen) { try { startListening(); } catch (_) {} $("orb-label").textContent = "Tap the orb to talk"; }
+  }
+
   // ---------- auto-update ----------
   // iPhone keeps an old copy of the app for a while. On open, check for a newer
   // version and, if there is one, load it fresh.
   async function checkForUpdate() {
-    if (/[?&](code|error)=/.test(location.search)) return; // mid Spotify login: don't interrupt
+    if (/[?&](code|error|say|listen)=/.test(location.search)) return; // mid login or Siri command: don't interrupt
     try {
       const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
       const { v } = await res.json();
@@ -1174,6 +1676,11 @@
       const h = location.hash.slice(1);
       if (h === "music" || h === "apex") switchTab(h);
       if (h === "help") { $("help-box").hidden = false; }
+      if (h === "today") { if (!localStorage.getItem("lists")) saveLists({ todo: [{ id: "b", text: "Buy groceries", done: false }, { id: "c", text: "Ranked grind", done: false }], remind: [{ id: "d", text: "Call mom", when: new Date(Date.now() - 600e3).toISOString().slice(0, 16), done: false }], notes: [] }); switchTab("today"); }
+      if (h.startsWith("lists")) {
+        if (!localStorage.getItem("lists")) saveLists({ todo: [{ id: "a", text: "Finish Jarvis setup", done: true }, { id: "b", text: "Buy groceries", done: false }, { id: "c", text: "Ranked grind with the squad", done: false }], remind: [{ id: "d", text: "Call mom", when: new Date(Date.now() - 600e3).toISOString().slice(0, 16), done: false }, { id: "e", text: "Pay phone bill", when: new Date(Date.now() + 86400e3).toISOString().slice(0, 16), done: false }], notes: [{ id: "f", text: "Gym at 6 tomorrow" }] });
+        switchTab("lists"); if (h === "lists-remind") switchListPane("remind");
+      }
       if (h === "music-devices") { switchTab("music"); showDeviceList(true); }
       if (h.startsWith("apex-")) {
         if (!getAccounts().length) setAccounts([{ name: "Naviendha", platform: "PC" }, { name: "Account 2", platform: "PC" }]);
@@ -1201,12 +1708,14 @@
     if (!token) {
       setConnected(false);
       if (!statusEl.classList.contains("error")) setStatus("Spotify not connected");
+      handleShortcut();
       return;
     }
     setConnected(true);
     setStatus("Spotify connected", "ok");
     getPlaylists().catch(() => {}); // warm up the playlist list
     refreshMusic();
+    handleShortcut();
   }
 
   checkForUpdate();

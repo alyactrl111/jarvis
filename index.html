@@ -11,8 +11,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>Jarvis</title>
-  <script>window.JARVIS_VERSION = 7;</script>
-  <link rel="stylesheet" href="style.css?v=7">
+  <script>window.JARVIS_VERSION = 8;</script>
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <!-- Album-color background (Music tab) -->
@@ -62,6 +62,7 @@
       <div class="chips">
         <button class="chip" data-say="Play my gym playlist">🎵 Play my gym playlist</button>
         <button class="chip" data-say="What's the Apex map?">🗺️ Apex map?</button>
+        <button class="chip" data-say="Game time">🎮 Game time</button>
         <button class="chip" data-say="What's my Apex rank?">🏆 My rank?</button>
         <button class="chip" id="help-btn" aria-expanded="false">❔ What can I say?</button>
       </div>
@@ -71,17 +72,98 @@
         <p>"Pause" · "Resume" · "Skip" · "Go back"</p>
         <p>"Volume up" · "Volume down" · "What's playing?"</p>
         <p>"Play on my <b>computer</b>" · "Switch to my <b>phone</b>"</p>
+        <p class="help-h">🌤 Today</p>
+        <p>"What's the weather?" · "Any storm alerts?" · "Brief me"</p>
+        <p>"What's new in AI?" · "AI safety news" · "Gaming news"</p>
+        <p class="help-h">☑︎ Lists</p>
+        <p>"Add <b>buy milk</b> to my list" · "What's on my list?"</p>
+        <p>"Remind me to <b>call mom</b>" · "Note: <b>gym at 6</b>"</p>
         <p class="help-h">🎮 Apex</p>
         <p>"What's the Apex map?" · "What's the ranked map?"</p>
         <p>"What's my Apex rank?" · "Are the Apex servers up?"</p>
+        <p>"Game time" · "Set my game playlist to <b>Hype</b>"</p>
         <p>"Apex news"</p>
+        <p class="help-h">🎙️ Hey Siri, Jarvis</p>
+        <p>Shortcuts app → <b>+</b> → add <b>Dictate Text</b> → add <b>URL Encode</b> → add <b>Open URLs</b> with<br><b>alyactrl111.github.io/jarvis/?say=</b> then the Encoded text → name it <b>Jarvis</b>.</p>
+        <p>Then say "Hey Siri, Jarvis", say your command, and Jarvis does it. (It opens in Safari, so connect Spotify there once too.)</p>
       </div>
 
       <form id="text-form" class="text-form">
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v7</p>
+      <p class="version">Jarvis v8</p>
+    </section>
+
+    <!-- ===== Today ===== -->
+    <section id="tab-today" class="tab">
+      <div class="tab-title-row">
+        <div><h2 class="tab-title">Today</h2><p id="today-date" class="today-date"></p></div>
+        <button id="today-refresh" class="icon-btn" aria-label="Refresh">↻</button>
+      </div>
+
+      <div class="brief-card">
+        <div class="brief-head"><span class="brief-dot"></span>HEADS UP</div>
+        <ul id="brief-rows" class="brief-rows"></ul>
+        <button id="brief-read" class="brief-read">🔊 Read my day</button>
+      </div>
+
+      <div id="loc-box"></div>
+
+      <div id="weather-card" class="weather-card" hidden>
+        <div class="wx-top">
+          <div>
+            <p id="wx-place" class="wx-place"></p>
+            <p class="wx-temp"><span id="wx-temp"></span>°</p>
+            <p id="wx-cond" class="wx-cond"></p>
+          </div>
+          <div id="wx-icon" class="wx-icon"></div>
+        </div>
+        <div class="wx-stats">
+          <div><small>High / Low</small><b id="wx-hilo"></b></div>
+          <div><small>Rain</small><b id="wx-rain"></b></div>
+          <div><small>Wind</small><b id="wx-wind"></b></div>
+        </div>
+        <div id="wx-hours" class="wx-hours"></div>
+      </div>
+
+      <div id="alerts-box" class="alerts-box" hidden></div>
+
+      <div class="tab-title-row"><h3 class="sub-title">Today's news</h3><button id="news-read" class="brief-read">🔊 Read</button></div>
+      <div class="news-sec">
+        <p class="news-sec-h"><span class="tagdot amber"></span>AI Safety &amp; Rules</p>
+        <div id="news-safety" class="news-list"><p class="hint">Loading…</p></div>
+      </div>
+      <div class="news-sec">
+        <p class="news-sec-h"><span class="tagdot blue"></span>AI Progress</p>
+        <div id="news-progress" class="news-list"><p class="hint">Loading…</p></div>
+      </div>
+      <div class="news-sec">
+        <p class="news-sec-h"><span class="tagdot red"></span>Gaming</p>
+        <div id="news-gaming" class="news-list"><p class="hint">Loading…</p></div>
+      </div>
+      <p class="credit">Headlines from <a href="https://www.theverge.com" target="_blank" rel="noopener">The Verge</a> · Weather from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> &amp; <a href="https://www.weather.gov" target="_blank" rel="noopener">weather.gov</a></p>
+
+      <button id="loc-change" class="link">Change weather location</button>
+    </section>
+
+    <!-- ===== Lists ===== -->
+    <section id="tab-lists" class="tab">
+      <h2 class="tab-title">Lists</h2>
+      <div class="seg seg3" role="tablist">
+        <button class="seg-btn active" data-list="todo">✅ To-do</button>
+        <button class="seg-btn" data-list="remind">⏰ Reminders</button>
+        <button class="seg-btn" data-list="notes">📝 Notes</button>
+      </div>
+
+      <form id="list-form" class="list-form">
+        <input id="list-input" type="text" placeholder="Add a to-do…" autocomplete="off" enterkeyhint="done">
+        <input id="list-when" type="datetime-local" hidden aria-label="When">
+        <button type="submit" class="btn-add" aria-label="Add">＋ Add</button>
+      </form>
+      <p id="list-note" class="dev-help" hidden>Reminders show here and on your Today briefing when they're due. iPhone web apps can't send pop-up alerts, so check Today.</p>
+      <ul id="list-items" class="todo-list"></ul>
+      <button id="list-clear" class="link" hidden>Clear finished</button>
     </section>
 
     <!-- ===== Tab 2: Music ===== -->
@@ -179,12 +261,14 @@
   <!-- Bottom tab bar -->
   <nav class="tabbar">
     <button class="tabbtn active" data-tab="jarvis"><span class="ti">◉</span>Jarvis</button>
+    <button class="tabbtn" data-tab="today"><span class="ti">☀︎</span>Today</button>
     <button class="tabbtn" data-tab="music"><span class="ti">♫</span>Music</button>
+    <button class="tabbtn" data-tab="lists"><span class="ti">☑︎</span>Lists</button>
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js?v=7"></script>
-  <script src="meta.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="config.js?v=8"></script>
+  <script src="meta.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
