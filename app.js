@@ -444,16 +444,26 @@
 
   async function fetchApex() {
     if (DEMO) { apexData = demoRotation(); apexFetchedAt = Date.now(); return apexData; }
-    const res = await fetch("https://api.apexlegendsstatus.com/maprotation?version=2", {
-      headers: { Authorization: APEX_KEY },
-    });
-    if (res.status === 401 || res.status === 403) {
-      localStorage.removeItem("apex_key"); APEX_KEY = "";
-      setTimeout(showApexKeyForm, 2500);
-      throw new Error("that key didn't work, please paste it again");
+    // The key goes in the address (the API's documented way). Sending it as a header
+    // makes the browser do an extra security check that this API doesn't answer.
+    let res;
+    try {
+      res = await fetch("https://api.apexlegendsstatus.com/maprotation?version=2&auth=" + encodeURIComponent(APEX_KEY));
+    } catch (_) {
+      throw new Error("couldn't reach the Apex server (check your internet)");
     }
-    if (!res.ok) throw new Error(res.status === 429 ? "Too many requests, try again in a moment" : "Apex data error " + res.status);
-    apexData = await res.json();
+    const bodyText = await res.text();
+    let body = null;
+    try { body = JSON.parse(bodyText); } catch (_) {}
+    const apiError = body && (body.Error || body.error);
+    if (res.status === 401 || res.status === 403 || (apiError && /key|auth/i.test(apiError))) {
+      localStorage.removeItem("apex_key"); APEX_KEY = "";
+      setTimeout(showApexKeyForm, 4000);
+      throw new Error("the Apex site says that key isn't valid" + (apiError ? " (" + apiError + ")" : "") + ". Paste your key again.");
+    }
+    if (res.status === 429) throw new Error("too many requests, try again in a moment");
+    if (!res.ok || apiError || !body) throw new Error((apiError || "error " + res.status));
+    apexData = body;
     apexFetchedAt = Date.now();
     return apexData;
   }
