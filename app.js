@@ -2258,15 +2258,22 @@
     try {
       res = await fetch("https://api.gumroad.com/v2" + path + (path.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(GUMROAD_TOKEN));
     } catch (_) {
-      throw new Error("I couldn't reach Gumroad from this phone. Check the dashboard instead.");
+      throw new Error(navigator.onLine ? "Your phone couldn't get an answer from Gumroad (network blocked). Your token was kept. Tap ↻ to try again."
+                                       : "You're offline. Connect to the internet and tap ↻.");
     }
     let body = null;
     try { body = await res.json(); } catch (_) {}
-    if (res.status === 401 || res.status === 403 || (body && body.success === false && /token|auth/i.test(body.message || ""))) {
+    const said = (body && (body.message || body.error_description || body.error)) || "";
+    const detail = " (Gumroad said: " + (said ? said.slice(0, 120) : "error " + res.status) + ")";
+    if (res.status === 401) {
       forgetShop();
-      throw new Error("Gumroad didn't accept that token. Paste a new one in the Shop tab.");
+      throw new Error("That code isn't a working access token. Copy the long code that shows up after you tap Generate access token, not the Application ID or Secret." + detail);
     }
-    if (!res.ok || !body || body.success === false) throw new Error("Gumroad said: " + ((body && body.message) || "error " + res.status));
+    if (res.status === 403 || (body && body.success === false && /not authorized|scope/i.test(said))) {
+      forgetShop();
+      throw new Error("That token isn't allowed to see sales. Make a new one on the same Gumroad page and paste it." + detail);
+    }
+    if (!res.ok || !body || body.success === false) throw new Error("Gumroad had a problem, so your token was kept. Tap ↻ to try again." + detail);
     return body;
   }
 
@@ -2332,19 +2339,21 @@
   function showShopKeyForm(box) {
     box.insertAdjacentHTML("beforeend",
       '<form class="text-form" id="shop-key-form">' +
-        '<input id="shop-key-input" type="password" placeholder="Paste Gumroad token here" autocomplete="off">' +
+        '<input id="shop-key-input" type="text" placeholder="Paste Gumroad token here" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">' +
         '<button type="submit" aria-label="Save">✓</button>' +
       '</form>' +
       '<ol class="shop-steps">' +
         '<li>Open Gumroad and go to <b>Settings</b>.</li>' +
         '<li>Tap <b>Advanced</b>, then <b>Applications</b>.</li>' +
-        '<li>Create an app (any name, like "Jarvis").</li>' +
-        '<li>Tap <b>Generate access token</b> and copy it.</li>' +
+        '<li>Create an app (any name, like "Jarvis"). Redirect URI can be <b>http://127.0.0.1</b>.</li>' +
+        '<li>Tap <b>Edit</b> on your app, then <b>Generate access token</b>.</li>' +
+        '<li>Copy the code in the <b>Access token</b> box. ⚠️ Not the Application ID or Application Secret.</li>' +
         '<li>Paste it in the box above and tap ✓.</li>' +
       '</ol><p class="shop-note">It stays only on this phone. Never share it with anyone.</p>');
     $("shop-key-form").onsubmit = (e) => {
       e.preventDefault();
-      const key = $("shop-key-input").value.trim();
+      // Clean up what was pasted: spaces, line breaks, quotes, or a leading "Bearer".
+      const key = $("shop-key-input").value.replace(/["'`]/g, "").trim().replace(/^bearer\s+/i, "").replace(/\s/g, "");
       if (!key) return;
       forgetShop();
       localStorage.setItem("gumroad_token", key);
@@ -2382,7 +2391,7 @@
   function renderShopStores(state, err) {
     const st = window.SHOP_STORES || {};
     const dot = (on) => '<i class="shop-dot ' + (on ? "on" : "") + '"></i>';
-    const gStatus = state === "ok" ? "Connected · sales show above" : state === "nokey" ? (err ? esc(err) : "Not connected yet · follow the 5 steps below") : state === "err" ? esc(err) : "Checking…";
+    const gStatus = state === "ok" ? "Connected · sales show above" : state === "nokey" ? (err ? esc(err) : "Not connected yet · follow the 6 steps below") : state === "err" ? esc(err) : "Checking…";
     $("shop-stores").innerHTML =
       '<div class="shop-store" id="shop-gumroad">' +
         '<p class="shop-store-h">' + dot(state === "ok") + '<b>Gumroad</b></p>' +
