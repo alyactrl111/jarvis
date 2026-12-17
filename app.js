@@ -322,6 +322,14 @@
     if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
     if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
     if (/^(how much (money )?(did i|have i) (make|made)|did i (make|get) (any )?(money|sales))( today)?$/.test(t)) return { type: "shop", kind: "sum" };
+    if (/^(whats|what is|show|read) (my |todays |the )?(daily )?challenge|^(daily )?challenge$|whats today'?s challenge/.test(t)) return { type: "challenge" };
+    if (/^(challenge (done|complete|completed)|i (did|finished|completed) (the |my |todays )?challenge|done with (the |my )?challenge)$/.test(t)) return { type: "challengedone" };
+    if (/^(what|which) chores|^(my |todays )?chores$|chores (today|for today)|what should i clean/.test(t)) return { type: "challenge" };
+    let chm = t.match(/^(?:i )?(?:did|finished|done with|cleaned|took out|made|wiped|emptied|watered|folded|swept|unloaded|loaded|fed|vacuumed|sorted|changed|put away|tidied|cleared|started|threw out) (?:the |my )?(.+)$/);
+    if (chm && choreByWords(t) >= 0) return { type: "choredone", text: t };
+    if (/ (done|finished)$/.test(t) && choreByWords(t.replace(/ (done|finished)$/, "")) >= 0) return { type: "choredone", text: t.replace(/ (done|finished)$/, "") };
+    if (/(rp|ranked) (trend|chart|tracker|progress|this week|history)|how(s| is) my (rp|ranked)|my rp (this week|trend)/.test(t)) return { type: "rptrend" };
+    if (/patch notes|new patch|latest patch|any (new )?(patch|update)s?|apex (patch|update)/.test(t)) return { type: "patch" };
     if (/^(what have you learned|what did you learn|what do you know about me|what have you learnt)( about me)?$/.test(t)) return { type: "learned" };
     if (/^(forget (everything|what you learned|what youve learned|me)|reset (your )?(memory|learning))$/.test(t)) return { type: "forget" };
     const cm = t.match(/^(?:call me|my name is|my names) (.+)$/);
@@ -407,7 +415,7 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -512,6 +520,30 @@
           say(r.h.name + " logged. " + (r.streak > 1 ? quip(r.streak + "-day streak.", [r.streak + "-day streak. I'm genuinely impressed.", r.streak + " days running. Don't stop now.", "That's " + r.streak + " in a row. Splendid."]) : quip("Day one.", ["Day one. Every streak starts somewhere.", "Logged. Day one of greatness."])));
           break;
         }
+        case "challenge":
+          answerChallenge();
+          break;
+        case "challengedone": {
+          const c = CHALLENGES[dailyState().ch];
+          say(completeChallenge() ? quip("Challenge done.", ["Challenge complete: " + c.t + ". That's " + challengeStreak() + " in a row. Splendid.", "Logged. " + c.t + ". Consider me impressed."]) : "Already done today. Overachiever.");
+          if (currentTab === "lab") renderDaily();
+          break;
+        }
+        case "choredone": {
+          const i = choreByWords(cmd.text), D = dailyState();
+          if (i < 0) { say("I couldn't match that to today's chores."); break; }
+          D.chores[i].done = true; saveDaily(D); logDay((x) => { x.chores = (x.chores || 0) + 1; }); checkAutoChallenge();
+          const left = D.chores.filter((x) => !x.done).length;
+          say(D.chores[i].t + ": done. " + (left ? left + " to go." : quip("All chores done.", ["All chores done. The house thanks you.", "That's the lot. Domestic excellence."])));
+          if (currentTab === "lab") renderDaily();
+          break;
+        }
+        case "rptrend":
+          await answerRpTrend();
+          break;
+        case "patch":
+          await answerPatch();
+          break;
         case "focus":
           if (cmd.mins) { startFocus(cmd.mins); say(quip("Focus mode for " + cmd.mins + " minutes.", ["Focus mode engaged for " + cmd.mins + " minutes. I'll hold your calls.", cmd.mins + " minutes on the clock. Distractions are now my problem."])); }
           else { stopFocus(false); say("Focus mode off."); }
@@ -839,6 +871,7 @@
     if (name === "stats") renderStatsPane();
     if (name === "servers" && !serversLoadedAt) loadServers();
     if (name === "news" && !newsLoadedAt) loadNews();
+    if (name === "news") { renderSteamNews(); loadSteamNews().then(renderSteamNews); }
     if (name === "squad") renderSquad();
   }
   function apexReady() { return DEMO || !!APEX_KEY; }
@@ -922,6 +955,7 @@
     }
     statsCache[k] = { at: Date.now(), data };
     trackDay(acct, data);
+    saveRpHist(acct, data);
     try { const dd = dayDelta(acct, data); if (dd && acct === (getAccounts()[activeAcct] || getAccounts()[0])) logDay((x) => { x.rp = dd.rp; }); } catch (_) {}
     return data;
   }
@@ -995,6 +1029,7 @@
           '<div class="stat"><b>' + num(r.rankScore) + '</b><small>RP now</small></div></div>' +
           '<p class="meta-src">*Counts kills on your banner tracker for the legend you had selected. Today starts the first time you open stats each day.</p>';
       }
+      html += rpChart(acct);
       html += '<button class="link" id="acct-edit">Edit account</button>';
       box.innerHTML = html;
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
@@ -1110,7 +1145,6 @@
       APEX_KEY = key;
       $("apex-key-box").innerHTML = "";
       initApex();
-    initTodayAndLists();
     };
   }
 
@@ -1123,6 +1157,7 @@
       else if (apexPane === "stats") renderStatsPane(true);
       else if (apexPane === "servers") loadServers();
       else if (apexPane === "squad") renderSquad();
+      else if (apexPane === "news") { loadNews(); loadSteamNews(true).then(renderSteamNews); }
       else loadNews();
     };
     if (!DEMO && !APEX_KEY) { showApexKeyForm(); needKey($("apex-modes")); return; }
@@ -1621,6 +1656,9 @@
     const patch = (news.gaming || []).find((it) => /apex/i.test(it.title) && /patch|update|notes|nerf|buff/i.test(it.title) && Date.now() - it.at < 3 * 86400e3);
     if (patch) rows.push(["📝", "New Apex patch", ago(patch.at), "blue", patch.link]);
     rows.push(...favHeadsUp());
+    try { const Dd = dailyState(), cc = CHALLENGES[Dd.ch], lf = Dd.chores.filter((x) => !x.done).length;
+      rows.push([Dd.done ? "✅" : "🎯", "Challenge: " + cc.t, Dd.done ? "done" : "", Dd.done ? "green" : "blue"]);
+      if (lf) rows.push(["🧹", lf + " quick chore" + (lf > 1 ? "s" : "") + " left", "", ""]); } catch (_) {}
     if (lastDelta && lastDelta.rp) rows.push(["📈", "RP today: " + (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp.toLocaleString(), "", lastDelta.rp > 0 ? "green" : "red"]);
     if (isWindy()) rows.push(["💨", "Windy", "gusts " + Math.round(wxData.current.wind_gusts_10m) + " mph", "amber"]);
     const d = wxData && wxData.daily;
@@ -2072,6 +2110,7 @@
     const H = getHabits();
     if (H.length) { const doneH = H.filter((h) => h.days[dayKey()]).length; rows.push(["HABITS TODAY", doneH + " / " + H.length, doneH === H.length ? "ok" : "warn"]); }
     if (lastDelta && lastDelta.rp) rows.push(["RP TODAY", (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp, lastDelta.rp > 0 ? "ok" : "bad"]);
+    try { const Dd = dailyState(); rows.push(["CHALLENGE", Dd.done ? "COMPLETE ✓" : "not done", Dd.done ? "ok" : "warn"]); const cd = Dd.chores.filter((x) => x.done).length; rows.push(["CHORES", cd + " / " + Dd.chores.length, cd === Dd.chores.length ? "ok" : "warn"]); } catch (_) {}
     rows.push(["MUSIC", connected || DEMO ? "PAUSED" : "—"]);
     document.body.classList.add("powerdown");
     const sysT = $("sys-text"), sysPrev = sysT ? sysT.textContent : "";
@@ -2195,6 +2234,8 @@
     if (d.habits && d.habits.length) bits.push(d.habits.join(", ") + " ✓");
     if (d.todos) bits.push(d.todos + " to-do" + (d.todos > 1 ? "s" : "") + " done");
     if (d.focus) bits.push(d.focus + " min focus");
+    if (d.challenge) bits.push("🎯 " + d.challenge);
+    if (d.chores) bits.push(d.chores + " chore" + (d.chores > 1 ? "s" : ""));
     if (d.music && d.music.length) bits.push("▶ " + d.music.slice(-2).join(", "));
     if (d.cmds) bits.push(d.cmds + " command" + (d.cmds > 1 ? "s" : ""));
     return bits.join(" · ");
@@ -2565,7 +2606,7 @@
       open: () => switchTab("shop"), openLabel: "SHOP" });
   }
 
-  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
+  function renderLab() { renderDaily(); renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
 
   // Focus timer (app must stay open, like the sleep timer)
   let focusMins = 25, focusTimer = null;
@@ -2699,6 +2740,7 @@
     for (const r of due.slice(0, 2)) rows.push(["REMINDER", r.text, "warn"]);
     const open = L.todo.filter((t) => !t.done).length;
     rows.push(["TO-DOS", open ? String(open) + " open" : "all clear", open ? "" : "ok"]);
+    try { const Dd = dailyState(); rows.push(["CHALLENGE", CHALLENGES[Dd.ch].t, "warn"]); rows.push(["CHORES", Dd.chores.map((x) => x.t).join(" · ")]); } catch (_) {}
     const H = getHabits(); if (H.length) rows.push(["HABITS", H.map((h) => h.name).slice(0, 3).join(", "), ""]);
     const pubs = apexData && apexData.ranked && apexData.ranked.current;
     if (pubs) rows.push(["RANKED MAP", pubs.map]);
@@ -2771,6 +2813,220 @@
     }
   }
 
+  // ---------- Apex patch notes from Steam (official news feed, free) ----------
+  const STEAM_FEED = "https://store.steampowered.com/feeds/news/app/1172470/";
+  const PATCH_RE = /patch|update|hotfix|notes|fixes|balance/i;
+  let steamNews = loadJ("steam_cache", { at: 0, items: [] });
+  async function loadSteamNews(force = false) {
+    if (!force && steamNews.items.length && Date.now() - steamNews.at < 30 * 60 * 1000) return steamNews.items;
+    if (DEMO) {
+      const t = Date.now();
+      steamNews = { at: t, items: [
+        { title: "Apex Legends: Mid-Season Patch Notes", link: "#", at: t - 5 * 3600e3, desc: "Legend balance: Wraith tactical cooldown up to 30s. Weapons: Nemesis damage reduced. Ranked: entry cost adjusted for Diamond and up. Bug fixes for audio and matchmaking." },
+        { title: "Hotfix: Server stability and crash fixes", link: "#", at: t - 3 * 86400e3, desc: "Fixed a crash when opening the inventory. Improved server stability in EU regions." },
+        { title: "Holiday Event starts next week", link: "#", at: t - 6 * 86400e3, desc: "Limited-time mode, cosmetics and rewards." } ] };
+      return steamNews.items;
+    }
+    try {
+      const items = await fetchFeed(STEAM_FEED);
+      steamNews = { at: Date.now(), items: items.slice(0, 10).map((it) => ({ title: it.title, link: it.link, at: it.at, desc: String(it.desc || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400) })) };
+      saveJ("steam_cache", steamNews);
+    } catch (_) { /* keep cached */ }
+    return steamNews.items;
+  }
+  const latestPatch = () => (steamNews.items || []).find((it) => PATCH_RE.test(it.title));
+  function renderSteamNews() {
+    const box = $("steam-box"); if (!box) return;
+    const items = steamNews.items || [];
+    if (!items.length) { box.innerHTML = '<p class="hint">Couldn\'t load Steam news right now. Tap ↻ to try again.</p>'; return; }
+    box.innerHTML = items.slice(0, 5).map((it, i) => {
+      const isPatch = PATCH_RE.test(it.title), fresh = Date.now() - it.at < 2 * 86400e3;
+      return '<details class="patch' + (isPatch ? " is-patch" : "") + '"' + (i === 0 && isPatch ? " open" : "") + '><summary><span class="patch-tag">' + (isPatch ? "PATCH" : "NEWS") + '</span><b>' + esc(it.title) + '</b><small>' + (fresh ? "🆕 " : "") + esc(ago(it.at)) + '</small></summary>' +
+        '<p>' + esc(it.desc || "") + '</p><a class="row-link" target="_blank" rel="noopener" href="' + esc(it.link || "#") + '">Read full notes on Steam <span>↗</span></a></details>';
+    }).join("");
+  }
+  async function answerPatch() {
+    await loadSteamNews();
+    const p = latestPatch();
+    if (!p) { say("I couldn't find any recent patch notes on Steam."); return; }
+    const fresh = Date.now() - p.at < 2 * 86400e3;
+    const spec = { kicker: "STEAM · APEX PATCH NOTES", big: p.title, sub: ago(p.at) + (fresh ? " · NEW" : ""), rows: [["SUMMARY", (p.desc || "").split(/(?<=\.)\s/)[0].slice(0, 90)]], openText: "OPEN NOTES", stay: 20000 };
+    showOrGo(Object.assign(spec, { open: () => { switchTab("apex"); switchApexPane("news"); } }), () => { switchTab("apex"); switchApexPane("news"); });
+    say((fresh ? quip("New patch: ", ["Fresh patch notes, hot off Steam. ", "There's a new patch. "]) : "The latest patch was " + ago(p.at).replace(" ago", "") + " ago. ") + p.title + ".");
+  }
+
+  // ---------- RP tracker over time ----------
+  const rpKey = (acct) => "rp_hist_" + acct.name.toLowerCase() + "_" + acct.platform;
+  function saveRpHist(acct, d) {
+    const rp = d && d.global && d.global.rank && d.global.rank.rankScore;
+    if (rp == null) return;
+    const H = loadJ(rpKey(acct), {});
+    H[dayKey()] = rp;
+    const ks = Object.keys(H).sort(); while (ks.length > 90) delete H[ks.shift()];
+    saveJ(rpKey(acct), H);
+  }
+  function rpSeries(acct, days = 14) {
+    const H = loadJ(rpKey(acct), {}), out = [];
+    for (let i = days - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const k = dayKey(d); if (H[k] != null) out.push({ d, k, rp: H[k] }); }
+    return out;
+  }
+  function rpChart(acct) {
+    const S = rpSeries(acct);
+    if (S.length < 2) return '<div class="rp-chart empty"><p class="lab-h">RP TRACKER <small>14 days</small></p><p class="hint">I\'ll draw your RP chart once I\'ve seen your stats on two different days.</p></div>';
+    const W = 320, Hh = 120, pad = 22;
+    const min = Math.min(...S.map((x) => x.rp)), max = Math.max(...S.map((x) => x.rp)), span = Math.max(1, max - min);
+    const t0 = S[0].d.getTime(), t1 = S[S.length - 1].d.getTime(), tspan = Math.max(1, t1 - t0);
+    const X = (x) => pad + ((x.d.getTime() - t0) / tspan) * (W - pad * 2), Y = (x) => Hh - pad - ((x.rp - min) / span) * (Hh - pad * 2);
+    const pts = S.map((x) => X(x).toFixed(1) + "," + Y(x).toFixed(1)).join(" ");
+    const area = "M" + X(S[0]).toFixed(1) + "," + (Hh - pad) + " L" + pts.replace(/ /g, " L") + " L" + X(S[S.length - 1]).toFixed(1) + "," + (Hh - pad) + " Z";
+    const net = S[S.length - 1].rp - S[0].rp;
+    let best = null; for (let i = 1; i < S.length; i++) { const g = S[i].rp - S[i - 1].rp; if (!best || g > best.g) best = { g, d: S[i].d }; }
+    return '<div class="rp-chart"><p class="lab-h">RP TRACKER <small>last ' + S.length + ' days seen</small></p>' +
+      '<svg viewBox="0 0 ' + W + ' ' + Hh + '" class="rp-svg" aria-label="RP over time">' +
+        '<line x1="' + pad + '" y1="' + (Hh - pad) + '" x2="' + (W - pad) + '" y2="' + (Hh - pad) + '" class="rp-axis"/>' +
+        '<path d="' + area + '" class="rp-area"/><polyline points="' + pts + '" class="rp-line"/>' +
+        S.map((x, i) => '<circle cx="' + X(x).toFixed(1) + '" cy="' + Y(x).toFixed(1) + '" r="' + (i === S.length - 1 ? 4 : 2.5) + '" class="rp-dot' + (i === S.length - 1 ? " last" : "") + '"/>').join("") +
+        '<text x="' + pad + '" y="12" class="rp-lbl">' + num(max) + '</text><text x="' + pad + '" y="' + (Hh - 6) + '" class="rp-lbl">' + num(min) + '</text>' +
+        '<text x="' + (W - pad) + '" y="' + (Hh - 6) + '" class="rp-lbl end">' + S[S.length - 1].d.toLocaleDateString([], { month: "short", day: "numeric" }) + '</text>' +
+      '</svg>' +
+      '<div class="stat-grid session"><div class="stat ' + (net > 0 ? "up" : net < 0 ? "down" : "") + '"><b>' + (net > 0 ? "+" : "") + num(net) + '</b><small>RP over period</small></div>' +
+      '<div class="stat up"><b>' + (best && best.g > 0 ? "+" + num(best.g) : "—") + '</b><small>Best day' + (best && best.g > 0 ? " · " + best.d.toLocaleDateString([], { weekday: "short" }) : "") + '</small></div>' +
+      '<div class="stat"><b>' + num(max) + '</b><small>Peak RP</small></div></div></div>';
+  }
+  async function answerRpTrend() {
+    if (!apexReady()) { say("I need your Apex key first."); return; }
+    const accts = getAccounts(); if (!accts.length) { say("Add your EA name in My stats first."); return; }
+    const acct = accts[activeAcct] || accts[0];
+    try { await fetchStats(acct); } catch (_) {}
+    const S = rpSeries(acct, 7);
+    if (S.length < 2) { say("I need a couple of days of data before I can show a trend. Check back tomorrow."); return; }
+    const net = S[S.length - 1].rp - S[0].rp;
+    showOrGo({ kicker: "RP TRACKER · " + acct.name.toUpperCase(), big: (net > 0 ? "+" : "") + net.toLocaleString() + " RP", sub: "over the last " + S.length + " days seen",
+      rows: S.slice(-5).map((x) => [x.d.toLocaleDateString([], { weekday: "short" }).toUpperCase(), x.rp.toLocaleString()]), openLabel: "STATS" }, () => { switchTab("apex"); switchApexPane("stats"); });
+    say(net > 0 ? quip("You're up " + net + " RP this week.", ["Up " + net + " RP this week. The climb continues.", "Plus " + net + " this week. Predator is trembling, surely."])
+      : net < 0 ? quip("You're down " + Math.abs(net) + " RP this week.", ["Down " + Math.abs(net) + " this week. Every legend has a slump.", "Minus " + Math.abs(net) + ". Let's call it strategic repositioning."]) : "Dead level this week.");
+  }
+
+  // ---------- Big gaming news pings ----------
+  const BIG_NEWS = /\b(announce[sd]?|reveal(s|ed)?|release date|launch(es|ed)?|delay(s|ed)?|shut(s|ting)? down|layoffs?|acquir(es|ed)|cancel(s|led|ed)?|trailer|free|game awards|switch 2|playstation|ps6|xbox|steam|gta|apex|respawn|ea\b)/i;
+  function bigGamingNews() {
+    return (news.gaming || []).filter((it) => Date.now() - it.at < 12 * 3600e3 && BIG_NEWS.test(it.title)).slice(0, 1)
+      .map((it) => ({ id: "gn:" + it.link, tone: "news", title: "GAMING NEWS", sub: it.title, go: () => window.open(it.link, "_blank", "noopener") }));
+  }
+
+  // ---------- Daily challenge + quick chores ----------
+  const CHALLENGES = [
+    { ic: "🏆", t: "Win one ranked match", q: "One win. I believe in you. Mostly." },
+    { ic: "💧", t: "Drink 4 glasses of water", q: "Hydration: the least glamorous superpower." },
+    { ic: "🚶", t: "Take a 10-minute walk", q: "Fresh air. It's free, apparently." },
+    { ic: "☑️", t: "Finish one to-do before 2 PM", q: "Just one. Pick the easiest. I won't tell." },
+    { ic: "💪", t: "Do 20 push-ups (any time, any split)", q: "Five sets of four counts. I checked." },
+    { ic: "🎯", t: "Get 5 kills with a legend you rarely play", q: "Broaden your horizons. Violently." },
+    { ic: "📵", t: "No phone for 30 minutes before bed", q: "Yes, including me. I'll survive." },
+    { ic: "🧘", t: "Stretch for 5 minutes", q: "Your back will send a thank-you note.", auto: null },
+    { ic: "◎", t: "Do one 25-minute focus session", q: "I'll hold your calls.", auto: (d) => (d.focus || 0) >= 25 },
+    { ic: "💬", t: "Message a friend you haven't talked to in a while", q: "They probably miss you. I would." },
+    { ic: "🎧", t: "Play one game with your squad", q: "Teamwork. Revives optional." },
+    { ic: "🧹", t: "Finish all 3 quick chores", q: "Small wins stack up.", auto: () => dailyState().chores.every((c) => c.done) },
+    { ic: "🌙", t: "Be in bed before midnight", q: "Bold. Ambitious. Let's see." },
+    { ic: "🔥", t: "Log every habit today", q: "A full set. Very satisfying.", auto: () => { const H = getHabits(); return H.length > 0 && H.every((h) => h.days[dayKey()]); } },
+  ];
+  const CHORES = ["Make your bed", "Wipe the kitchen counter", "Take out the trash", "Load or unload the dishwasher", "Put away 10 things",
+    "Wipe the bathroom sink", "Water the plants", "Empty one bin", "Quick vacuum one room", "Clear off your desk", "Start a load of laundry",
+    "Fold one basket of laundry", "Wipe the microwave", "Take dishes to the kitchen", "Wipe the mirror", "Sort the mail", "Throw out old food in the fridge",
+    "Tidy the couch / cushions", "Sweep the kitchen floor", "Change one towel"];
+  const CHORE_MIN = { "Quick vacuum one room": 5, "Start a load of laundry": 3, "Fold one basket of laundry": 5, "Sweep the kitchen floor": 4, "Throw out old food in the fridge": 4 };
+  function seeded(n, salt) { let h = 2166136261; const k = dayKey() + salt; for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h) % n; }
+  function chorePool() { return CHORES.concat(loadJ("my_chores", [])); }
+  function dailyState() {
+    let D = loadJ("daily", null);
+    if (!D || D.date !== dayKey()) {
+      const prev = D;
+      const pool = chorePool(), picks = [];
+      for (let i = 0; picks.length < 3 && i < 40; i++) { const c = pool[seeded(pool.length, "c" + i)]; if (!picks.includes(c)) picks.push(c); }
+      let streak = loadJ("challenge_streak", 0);
+      if (prev && !prev.done) { const y = new Date(); y.setDate(y.getDate() - 1); if (prev.date === dayKey(y)) streak = 0; }
+      if (prev && prev.date !== dayKey() && prev.done === false) streak = 0;
+      saveJ("challenge_streak", streak);
+      D = { date: dayKey(), ch: seeded(CHALLENGES.length, "ch"), done: false, swapped: 0, chores: picks.map((t) => ({ t, done: false })) };
+      saveJ("daily", D);
+    }
+    return D;
+  }
+  function saveDaily(D) { saveJ("daily", D); }
+  function challengeStreak() { return loadJ("challenge_streak", 0); }
+  function completeChallenge() {
+    const D = dailyState(); if (D.done) return false;
+    D.done = true; saveDaily(D);
+    saveJ("challenge_streak", challengeStreak() + 1);
+    logDay((x) => { x.challenge = CHALLENGES[D.ch].t; });
+    return true;
+  }
+  function checkAutoChallenge() {
+    const D = dailyState(), c = CHALLENGES[D.ch];
+    if (!D.done && c.auto && c.auto(loadJ("mission_log", {})[dayKey()] || {})) { completeChallenge(); toast("🎯 Challenge complete: " + c.t); }
+  }
+  function renderDaily() {
+    const D = dailyState(), c = CHALLENGES[D.ch], st = challengeStreak();
+    if (!$("ch-text")) return;
+    $("ch-ic").textContent = D.done ? "✅" : c.ic;
+    $("ch-text").textContent = c.t;
+    $("ch-quip").textContent = D.done ? quip("Done.", ["Done. Splendid work.", "Challenge complete. I've made a note of it.", "Done and dusted."]) : witOn() ? c.q : "";
+    $("ch-streak").textContent = st ? "🔥 " + st + "-day streak" : "new one every day";
+    $("daily-card").classList.toggle("done", D.done);
+    $("ch-done").textContent = D.done ? "↺ UNDO" : "✓ DONE";
+    $("ch-swap").hidden = D.done || D.swapped >= 2;
+    const ul = $("chore-list"); ul.innerHTML = "";
+    D.chores.forEach((ch, i) => {
+      const li = document.createElement("li"); li.className = "chore" + (ch.done ? " done" : "");
+      li.innerHTML = '<button class="check" aria-label="Done">' + (ch.done ? "✓" : "") + '</button><span class="ct"></span><small></small><button class="swap" aria-label="Swap chore">↻</button>';
+      li.querySelector(".ct").textContent = ch.t;
+      li.querySelector("small").textContent = (CHORE_MIN[ch.t] || 2) + " min";
+      li.querySelector(".check").onclick = () => { const D2 = dailyState(); D2.chores[i].done = !D2.chores[i].done; saveDaily(D2); if (D2.chores[i].done) { logDay((x) => { x.chores = (x.chores || 0) + 1; }); blip("done"); } checkAutoChallenge(); renderDaily();
+        if (D2.chores.every((x) => x.done)) toast(quip("All chores done.", ["All three chores done. The house thanks you.", "Chores complete. Domestic excellence achieved."])); };
+      li.querySelector(".swap").onclick = () => swapChore(i);
+      if (ch.done) li.querySelector(".swap").hidden = true;
+      ul.appendChild(li);
+    });
+  }
+  function swapChore(i) {
+    const D = dailyState(), pool = chorePool().filter((t) => !D.chores.some((c) => c.t === t));
+    if (!pool.length) return;
+    D.chores[i] = { t: pool[Math.floor(Math.random() * pool.length)], done: false }; saveDaily(D); renderDaily();
+  }
+  function initDaily() {
+    $("ch-done").onclick = () => {
+      const D = dailyState();
+      if (D.done) { D.done = false; saveDaily(D); saveJ("challenge_streak", Math.max(0, challengeStreak() - 1)); renderDaily(); return; }
+      completeChallenge(); blip("done"); renderDaily();
+      toast(quip("Challenge done.", ["Challenge complete. Rather impressive.", "Done. I'll add it to your legend."]));
+    };
+    $("ch-swap").onclick = () => {
+      const D = dailyState(); if (D.done || D.swapped >= 2) return;
+      let n = D.ch; while (n === D.ch) n = Math.floor(Math.random() * CHALLENGES.length);
+      D.ch = n; D.swapped++; saveDaily(D); renderDaily();
+    };
+    $("chore-form").onsubmit = (e) => {
+      e.preventDefault(); const v = $("chore-input").value.trim(); if (!v) return;
+      const mine = loadJ("my_chores", []); if (!mine.includes(v)) mine.push(v); saveJ("my_chores", mine.slice(-30));
+      const D = dailyState(); if (D.chores.length < 5) D.chores.push({ t: v, done: false }); saveDaily(D);
+      $("chore-input").value = ""; renderDaily(); toast("Added. It'll show up in future days too.");
+    };
+  }
+  function answerChallenge() {
+    const D = dailyState(), c = CHALLENGES[D.ch];
+    const left = D.chores.filter((x) => !x.done);
+    showOrGo({ kicker: "DAILY CHALLENGE", big: c.t.toUpperCase(), sub: D.done ? "COMPLETE ✓" : (witOn() ? c.q : ""), tone: D.done ? "" : "amber",
+      rows: D.chores.map((x) => [x.done ? "✓ DONE" : "CHORE", x.t, x.done ? "ok" : ""]).concat([["STREAK", challengeStreak() + " days"]]), openText: "OPEN THE LAB" }, () => switchTab("lab"));
+    say(D.done ? "You've already done today's challenge: " + c.t + ". " + (left.length ? left.length + " chore" + (left.length > 1 ? "s" : "") + " left." : "And all your chores. Show-off.")
+      : "Today's challenge: " + c.t + ". " + (left.length ? "Plus " + left.length + " quick chore" + (left.length > 1 ? "s" : "") + ": " + left.map((x) => x.t.toLowerCase()).join(", ") + "." : ""));
+  }
+  function choreByWords(text) {
+    const D = dailyState(); let best = null;
+    D.chores.forEach((c, i) => { const sc = similarity(text, c.t) + (normalize(c.t).split(" ").filter((w) => w.length > 3 && normalize(text).includes(w)).length * 0.4); if (!best || sc > best.sc) best = { i, sc }; });
+    return best && best.sc > 0.45 ? best.i : -1;
+  }
+
   // ---------- Holographic panels (answers pop out of the orb) ----------
   let holoTimer = null;
   const BOOT_TIME = Date.now();
@@ -2841,8 +3097,23 @@
   function threatList() {
     const out = [];
     for (const a of wxAlerts || []) out.push({ id: "wx:" + a.event + ":" + (a.expires || a.ends || ""), title: a.event.toUpperCase(), sub: a.headline || "Weather alert in your area", go: () => switchTab("today") });
-    const patch = (news.gaming || []).find((it) => /apex/i.test(it.title) && /patch|update|notes|nerf|buff/i.test(it.title) && Date.now() - it.at < 2 * 86400e3);
-    if (patch) out.push({ id: "patch:" + patch.link, title: "NEW APEX PATCH", sub: patch.title, go: () => window.open(patch.link, "_blank", "noopener") });
+    // stronger local weather warnings (from the forecast, even without an official alert)
+    if (wxData && wxData.current && !(wxAlerts || []).length) {
+      const c = wxData.current, hr = wxData.hourly || {}, now = Date.now();
+      const nextH = (hr.time || []).map((t, i) => ({ t: new Date(t).getTime(), code: hr.weather_code[i], rain: (hr.precipitation_probability || [])[i] || 0 })).filter((x) => x.t >= now - 3600e3 && x.t <= now + 6 * 3600e3);
+      const storm = nextH.find((x) => x.code >= 95);
+      const heavy = nextH.find((x) => x.rain >= 80 || [65, 82].includes(x.code));
+      if (storm) out.push({ id: "storm:" + dayKey() + ":" + new Date(storm.t).getHours(), title: "THUNDERSTORMS LIKELY", sub: "Storms expected around " + new Date(storm.t).toLocaleTimeString([], { hour: "numeric" }) + ". Lightning risk.", go: () => switchTab("today") });
+      if (c.wind_gusts_10m >= 40) out.push({ id: "wind:" + dayKey(), title: "HIGH WINDS", sub: "Gusts up to " + Math.round(c.wind_gusts_10m) + " mph right now.", go: () => switchTab("today") });
+      if (heavy && !storm) out.push({ id: "rain:" + dayKey() + ":" + new Date(heavy.t).getHours(), title: "HEAVY RAIN AHEAD", sub: heavy.rain + "% chance around " + new Date(heavy.t).toLocaleTimeString([], { hour: "numeric" }) + ".", go: () => switchTab("today") });
+    }
+    const sp = latestPatch();
+    if (sp && Date.now() - sp.at < 2 * 86400e3) out.push({ id: "steam:" + (sp.link || sp.title), title: "NEW APEX PATCH", sub: sp.title, go: () => { switchTab("apex"); switchApexPane("news"); } });
+    else {
+      const patch = (news.gaming || []).find((it) => /apex/i.test(it.title) && /patch|update|notes|nerf|buff/i.test(it.title) && Date.now() - it.at < 2 * 86400e3);
+      if (patch) out.push({ id: "patch:" + patch.link, title: "NEW APEX PATCH", sub: patch.title, go: () => window.open(patch.link, "_blank", "noopener") });
+    }
+    out.push(...bigGamingNews());
     return out;
   }
   function checkThreats() {
@@ -2850,11 +3121,14 @@
     const t = threatList().find((x) => DEMO || !seen.includes(x.id));
     const bar = $("threat");
     if (!t || !bar) return;
-    document.body.classList.add("threat");
+    const ping = t.tone === "news";
+    document.body.classList.toggle("threat", !ping);
+    bar.classList.toggle("ping", ping);
+    bar.querySelector(".threat-icon").textContent = ping ? "◉" : "⚠";
     bar.hidden = false;
-    $("threat-title").textContent = "ALERT · " + t.title;
+    $("threat-title").textContent = (ping ? "PING · " : "ALERT · ") + t.title;
     $("threat-sub").textContent = t.sub;
-    blip("error");
+    blip(ping ? "tap" : "error");
     const dismiss = () => {
       document.body.classList.remove("threat"); bar.hidden = true;
       if (!DEMO) { seen.push(t.id); localStorage.setItem("threats_seen", JSON.stringify(seen.slice(-30))); }
@@ -2931,6 +3205,20 @@
       else saveHabits([mk("Gym", [1,1,1,1,1,1,0]), mk("Water", [1,1,1,1,1,1,1])]);
       saveJ("mission_log", { [dayKey()]: { focus: 75, music: ["Gym"], rp: location.hash === "#mood-concern" ? -90 : 140 } });
       setTimeout(() => { applyMood(); if (location.hash === "#notebook") { switchTab("lab"); setTimeout(() => $("notebook").scrollIntoView({ block: "center" }), 100); } }, 300); return; }
+    if (location.hash === "#daily" || location.hash === "#daily-done" || location.hash === "#daily-holo") {
+      saveJ("challenge_streak", 4);
+      if (location.hash === "#daily-done") { const D = dailyState(); D.chores[0].done = true; D.chores[1].done = true; saveDaily(D); completeChallenge(); }
+      setTimeout(() => { if (location.hash === "#daily-holo") run("what's my challenge"); else { switchTab("lab"); } }, 300); return; }
+    if (location.hash === "#rp-chart" || location.hash === "#rp-holo") {
+      saveJ("apex_accounts", [{ name: "Naviendha", platform: "PC" }]);
+      const H = {}; const vals = [10480, 10620, 10590, 10710, 10900, 10850, 10980, 11105, 11060, 11240]; vals.forEach((v, i) => { const d = new Date(); d.setDate(d.getDate() - (vals.length - 1 - i)); H[dayKey(d)] = v; });
+      saveJ("rp_hist_naviendha_PC", H);
+      setTimeout(() => { if (location.hash === "#rp-holo") run("how's my rp this week"); else { switchTab("apex"); switchApexPane("stats"); setTimeout(() => document.querySelector(".rp-chart") && document.querySelector(".rp-chart").scrollIntoView({ block: "center" }), 900); } }, 300); return; }
+    if (location.hash === "#news-ping") { setTimeout(async () => { await loadTodayNews(); wxAlerts = []; wxData = null; steamNews = { at: Date.now(), items: [] }; news.gaming = [{ title: "The Game Awards 2026: every big announcement and trailer", link: "#", img: "", at: Date.now() - 2 * 3600e3 }]; checkThreats(); }, 300); return; }
+    if (location.hash === "#steam") { setTimeout(() => { switchTab("apex"); switchApexPane("news"); }, 300); return; }
+    if (location.hash === "#patch-holo") { setTimeout(() => run("any new patch notes"), 300); return; }
+    if (location.hash === "#threat-steam") { setTimeout(() => { wxAlerts = []; loadSteamNews().then(checkThreats); }, 300); return; }
+    if (location.hash === "#threat-storm") { setTimeout(async () => { await loadWeather(); wxAlerts = []; const h = wxData.hourly; const i = h.time.findIndex((t) => new Date(t).getTime() > Date.now()); if (i >= 0) h.weather_code[i + 1] = 95; checkThreats(); }, 300); return; }
     if (location.hash === "#teach") { setTimeout(() => run("fire up the hype stuff"), 300); return; }
     if (location.hash === "#goodnight") { setTimeout(() => run("goodnight jarvis"), 300); return; }
     if (location.hash === "#protocols") { setTimeout(() => { $("proto-btn").click(); }, 200); return; }
@@ -3094,7 +3382,7 @@
   async function init() {
     boot();
     demoStates();
-    if (!DEMO && getLoc()) setTimeout(() => loadWeather().then(checkThreats).catch(() => {}), 2500);
+    if (!DEMO) setTimeout(() => Promise.all([getLoc() ? loadWeather().catch(() => {}) : null, loadSteamNews().catch(() => {}), loadTodayNews().catch(() => {})]).then(checkThreats).catch(() => {}), 2500);
     const hr = new Date().getHours();
     $("greet-time").textContent = (hr < 5 && witOn()) ? "Still up?" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
     const sl = $("sys-text"); if (sl) sl.textContent = homeLine();
@@ -3131,6 +3419,7 @@
     };
     initProtocols();
     initLab();
+    initDaily();
     renderSuggestions();
     startWave();
     applyMood();
@@ -3162,6 +3451,7 @@
     };
 
     initApex();
+    initTodayAndLists();
 
     if (DEMO) {
       // Preview mode: sample data, no accounts needed. #music / #apex / #ask pick what to show.

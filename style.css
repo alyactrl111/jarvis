@@ -1066,3 +1066,59 @@ body.mood-late .core { fill: #cfe9f5; }
 .shop-goal-s b { color: #fff; }
 .shop-goal .text-form { margin-top: 6px; }
 .shop-prod-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+/* ---------- v17: Steam patch notes ---------- */
+.steam-box { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.patch { border: 1px solid var(--hud-dim); background: rgba(95,225,255,0.04); padding: 0; }
+.patch.is-patch { border-color: rgba(255,179,71,0.45); }
+.patch summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 12px; }
+.patch summary::-webkit-details-marker { display: none; }
+.patch-tag { grid-row: span 2; align-self: center; font-family: "Share Tech Mono", monospace; font-size: 10px; letter-spacing: 0.15em; padding: 4px 6px; border: 1px solid var(--hud-dim); color: var(--hud); }
+.patch.is-patch .patch-tag { color: #ffb347; border-color: rgba(255,179,71,0.6); }
+.patch summary b { font-size: 15px; font-weight: 600; }
+.patch summary small { color: var(--muted); font-size: 12px; }
+.patch p { margin: 0; padding: 0 12px 8px; font-size: 14px; color: #cfe3ee; line-height: 1.45; }
+.patch .row-link { margin: 0 12px 12px; }
+
+/* ---------- v17: RP chart + news ping ---------- */
+.rp-chart { margin-top: 12px; padding: 12px; border: 1px solid var(--hud-dim); background: rgba(95,225,255,0.04); }
+.rp-chart .hint { margin: 0; }
+.rp-svg { width: 100%; height: auto; display: block; margin: 4px 0 10px; }
+.rp-axis { stroke: rgba(95,225,255,0.25); stroke-width: 1; }
+.rp-area { fill: rgba(95,225,255,0.12); }
+.rp-line { fill: none; stroke: var(--hud); stroke-width: 2; filter: drop-shadow(0 0 4px var(--hud)); }
+.rp-dot { fill: #02060c; stroke: var(--hud); stroke-width: 1.5; }
+.rp-dot.last { fill: #ffb347; stroke: #ffb347; filter: drop-shadow(0 0 6px #ffb347); }
+.rp-lbl { fill: var(--muted); font-family: "Share Tech Mono", monospace; font-size: 9px; }
+.rp-lbl.end { text-anchor: end; }
+.threat-bar.ping { background: linear-gradient(90deg, rgba(10,50,80,0.9), rgba(5,25,45,0.9)); border-color: var(--hud); color: #e9fbff; box-shadow: 0 0 24px rgba(95,225,255,0.35); }
+.threat-bar.ping .threat-icon { color: var(--hud); animation: none; }
+.threat-bar.ping .threat-icon::before { content: ""; }
+.threat-bar.ping .threat-text b { color: var(--hud); }
+.threat-bar.ping .threat-x { color: var(--hud); }
+
+/* ---------- v21: daily challenge + quick chores ---------- */
+.lab-card.daily { border-color: rgba(255,179,71,0.5); }
+.lab-card.daily .lab-h { color: #ffb347; }
+.lab-card.daily.done { border-color: rgba(123,227,161,0.6); }
+.lab-card.daily.done .lab-h { color: #7be3a1; }
+.ch-box { display: flex; gap: 12px; align-items: center; }
+.ch-ic { font-size: 30px; width: 44px; text-align: center; filter: drop-shadow(0 0 8px rgba(255,179,71,0.5)); }
+.ch-body { flex: 1; }
+.ch-text { margin: 0; font-size: 19px; font-weight: 700; color: #fff; line-height: 1.2; }
+.lab-card.daily.done .ch-text { text-decoration: line-through; text-decoration-color: rgba(123,227,161,0.7); color: #cfeedd; }
+.ch-quip { margin: 4px 0 0; font-size: 13px; font-style: italic; color: var(--muted); }
+.ch-quip:empty { display: none; }
+.ch-btns { display: flex; gap: 8px; margin-top: 12px; }
+.ch-btns button { flex: 1; background: rgba(95,225,255,0.06); border: 1px solid var(--hud-dim); color: var(--hud); padding: 10px; font-family: "Share Tech Mono", monospace; letter-spacing: 0.1em; }
+.ch-btns #ch-done { border-color: #ffb347; color: #ffb347; background: rgba(255,179,71,0.08); }
+.lab-card.daily.done #ch-done { border-color: var(--hud-dim); color: var(--muted); background: none; }
+.ch-btns button[hidden] { display: none; }
+.chore-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chore { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid rgba(95,225,255,0.2); }
+.chore .check { width: 26px; height: 26px; flex: none; border: 2px solid var(--hud); background: none; color: #02060c; font-weight: 700; border-radius: 4px; }
+.chore.done .check { background: #7be3a1; border-color: #7be3a1; }
+.chore .ct { flex: 1; font-size: 15px; }
+.chore.done .ct { text-decoration: line-through; color: var(--muted); }
+.chore small { font-family: "Share Tech Mono", monospace; font-size: 11px; color: var(--muted); }
+.chore .swap { background: none; border: 0; color: var(--hud); font-size: 16px; padding: 2px 4px; }
+.chore .swap[hidden] { display: none; }
