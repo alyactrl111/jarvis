@@ -17,6 +17,7 @@ window.SHOP_PRODUCTS = [
     price: 7, // dollars
     cover: "shop/planner-2027-cover.jpg",
     pages: "shop/planner-2027-pages.jpg",
+    listing: "shop/planner-2027-listing.md", // title, description and tags, for the "Copy listing" button
     gumroad: "", // this product's Gumroad link
     etsy: "",    // this product's Etsy link
   },

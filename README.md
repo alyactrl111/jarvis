@@ -17,7 +17,7 @@ Jarvis has a **Shop** tab (the $ button) for your planner business.
 - **Bar chart:** one bar per day for the last 7 days.
 - **Monthly goal:** set a money goal and watch the bar fill up.
 - **New sale alert:** when you open Jarvis and there are new sales, it pops up "💰 New sale!".
-- **My products:** your planners, with cover, price and links.
+- **My products:** your planners, with cover, price, links and a **Copy listing** button (title, description and tags, ready to paste into Gumroad or Etsy).
 - **My shops:** Gumroad (live sales) and Etsy (links for now; live Etsy sales come later).
 - **Say:** "How are my sales?", "Any sales today?", "Last sale", "Open my shop".
 - **Setup (once):** Gumroad → Settings → Advanced → Applications → create an app → Generate access token. Paste it in the Shop tab. It is saved only on your phone.

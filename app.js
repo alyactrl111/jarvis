@@ -2361,9 +2361,22 @@
         (p.cover ? '<img src="' + esc(p.cover) + '" alt="" class="shop-cover" loading="lazy" width="72" height="93">' : "") +
         '<div><b>' + esc(p.short || p.name) + '</b><span class="shop-price">$' + esc(p.price) + '</span>' +
         (links.length ? '<span class="shop-links">' + links.join(" · ") + '</span>' : '<small>No shop link yet (add it in shop.js)</small>') +
-        (p.pages ? '<a class="shop-btn ghost" href="' + esc(p.pages) + '" target="_blank" rel="noopener">See all pages ↗</a>' : "") +
+        (p.pages || p.listing ? '<span class="shop-prod-btns">' +
+          (p.pages ? '<a class="shop-btn ghost" href="' + esc(p.pages) + '" target="_blank" rel="noopener">See all pages ↗</a>' : "") +
+          (p.listing ? '<button class="shop-btn ghost" data-listing="' + esc(p.listing) + '">📋 Copy listing</button>' : "") + '</span>' : "") +
         '</div></div>';
     }).join("") : '<p class="hint">No products yet. Add them in shop.js.</p>';
+    // Copies the listing text (title, description, tags) so you can paste it into Gumroad or Etsy.
+    $("shop-products").querySelectorAll("[data-listing]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const text = await (await fetch(b.dataset.listing, { cache: "no-store" })).text();
+          await navigator.clipboard.writeText(text);
+          b.textContent = "✓ Copied"; toast("Listing copied. Paste it into Gumroad or Etsy.");
+        } catch (_) { toast("Couldn't copy. Open shop/ in the repo instead."); }
+        setTimeout(() => { b.textContent = "📋 Copy listing"; }, 2500);
+      };
+    });
   }
 
   function renderShopStores(state, err) {

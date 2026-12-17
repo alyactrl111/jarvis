@@ -1065,3 +1065,4 @@ body.mood-late .core { fill: #cfe9f5; }
 .shop-goal-s { margin: 10px 0; color: #cfdbe9; font-size: 15px; line-height: 1.4; }
 .shop-goal-s b { color: #fff; }
 .shop-goal .text-form { margin-top: 6px; }
+.shop-prod-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
