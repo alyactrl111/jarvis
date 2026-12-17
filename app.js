@@ -111,7 +111,7 @@
 
   // A polite, varied opener for things Jarvis actually does.
   let pendingAck = false;
-  const ACKS = ["Right away.", "Of course.", "Certainly.", "On it.", "Done."];
+  const ACKS = ["Right away.", "Of course.", "Certainly.", "On it.", "Done.", "As you wish.", "Very good."];
   function withAck(text) {
     if (!pendingAck) return text;
     pendingAck = false;
@@ -309,6 +309,8 @@
   function parseCommand(raw) {
     const t = normalize(raw).replace(/^(hey |ok |okay )?jarvis /, "").replace(/ please$/, "").replace(/^please /, "");
     if (t === "toggle") return { type: "toggle" };
+    const chat = smallTalk(t);
+    if (chat !== undefined) return { type: "chat", line: chat };
     if (/^(its )?(game time|gaming mode|game mode|lets play|time to game|lets game)$/.test(t)) return { type: "gametime" };
     const gp = t.match(/^set (?:my )?game(?:ing)? playlist (?:to|as) (.+)$/);
     if (gp) return { type: "setgame", name: gp[1] };
@@ -321,7 +323,7 @@
     if (lm) return { type: "listadd", kind: "notes", text: lm[1] };
     if (/whats on my (list|to ?do|to do)|what is on my (list|to ?do)|read (me )?my (list|to ?dos?|to do list)|my to ?do list/.test(t)) return { type: "listread" };
     // Jarvis extras
-    if (/^(status( report)?|system status|diagnostics|run diagnostics|systems check|system check|how are you|hows it going)$/.test(t)) return { type: "status" };
+    if (/^(status( report)?|system status|diagnostics|run diagnostics|systems check|system check|how are you|how are you doing|hows it going)$/.test(t)) return { type: "status" };
     if (/(mission|ranked) (briefing|brief|check|prep)|brief me for ranked|prep (me )?for ranked|ready for ranked|before ranked/.test(t)) return { type: "mission" };
     // Today
     if (/^(brief me|briefing|morning briefing|daily briefing|good morning|whats my day( like)?|how does my day look|whats today( like)?)$/.test(t)) return { type: "brief" };
@@ -375,20 +377,20 @@
     try {
       const cmd = parseCommand(text);
       pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
       switch (cmd.type) {
         case "toggle": {
           const st = await spotify("GET", "/me/player");
-          if (st && st.is_playing) { await spotify("PUT", "/me/player/pause"); say("Paused."); }
-          else { await withDevice((d) => spotify("PUT", "/me/player/play?device_id=" + d.id)); say("Playing."); }
+          if (st && st.is_playing) { await spotify("PUT", "/me/player/pause"); say(quip("Paused.", ["Paused.", "Paused. Enjoy the silence.", "Music on hold."])); }
+          else { await withDevice((d) => spotify("PUT", "/me/player/play?device_id=" + d.id)); say(quip("Playing.", ["Playing.", "And we're back.", "Resuming the soundtrack."])); }
           break;
         }
         case "pause":
           await spotify("PUT", "/me/player/pause");
-          say("Paused.");
+          say(quip("Paused.", ["Paused.", "Paused. Enjoy the silence.", "Music on hold."]));
           break;
         case "resume":
           await withDevice((d) => spotify("PUT", "/me/player/play?device_id=" + d.id));
@@ -396,11 +398,11 @@
           break;
         case "next":
           await spotify("POST", "/me/player/next");
-          say("Skipping.");
+          say(quip("Skipping.", ["Skipping.", "Next. That one wasn't working for me either.", "Skipped. No hard feelings."]));
           break;
         case "previous":
           await spotify("POST", "/me/player/previous");
-          say("Going back.");
+          say(quip("Going back.", ["Going back.", "Once more, with feeling.", "Rewinding."]));
           break;
         case "volume": {
           const state = await spotify("GET", "/me/player");
@@ -461,6 +463,9 @@
         case "apexrank":
           await answerRank();
           break;
+        case "chat":
+          if (cmd.line) say(cmd.line); else { orbState(null); replyEl.textContent = "…"; }
+          break;
         case "status":
           statusReport();
           break;
@@ -475,7 +480,7 @@
           say("Here's the latest Apex news.");
           break;
         default:
-          say("Sorry, I didn't catch that. Try “play my gym playlist”.");
+          say(quip("Sorry, I didn't catch that. Try “play my gym playlist”.", ["Sorry, I didn't catch that. Try “play my gym playlist”, or say “what can I say”.", "I'm afraid that one went over my head. Try “play my gym playlist”.", "Sorry, I didn't follow. Even I have limits. Try “mission briefing” or “status report”."]));
       }
     } catch (e) {
       say(friendlyError(e));
@@ -503,7 +508,9 @@
         try { await spotify("PUT", "/me/player/shuffle?state=true&device_id=" + d.id); } catch (_) {}
       }
       await spotify("PUT", "/me/player/play?device_id=" + d.id, { context_uri: best.item.uri });
-      say("Playing " + best.item.name + (shuffle ? " on shuffle." : "."));
+      const pn = best.item.name.toLowerCase();
+      const extra = !witOn() ? "" : /gym|workout|lift|run/.test(pn) ? " Try not to drop anything heavy." : /chill|sleep|lofi|relax/.test(pn) ? " Adjusting the mood accordingly." : /game|apex|grind/.test(pn) ? " Good luck out there." : lateNight() ? " A bold choice for this hour." : "";
+      say("Playing " + best.item.name + (shuffle ? " on shuffle." : ".") + extra);
     });
   }
 
@@ -1717,6 +1724,56 @@
 
   // ---------- start up ----------
   // Short "boot" animation, once per app open.
+  // ---------- Personality (dry, polite, a little cheeky) ----------
+  const witOn = () => localStorage.getItem("wit") !== "off";
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  // Plain line when wit is off, a random witty one when it's on.
+  function quip(plain, witty) { return witOn() ? pick(witty) : plain; }
+  const lateNight = () => { const h = new Date().getHours(); return h >= 0 && h < 5; };
+  const JOKES = [
+    "I tried to write a joke about lag. It arrived three seconds after the punchline.",
+    "Why did the playlist break up with the shuffle button? It needed more consistency.",
+    "I'd tell you a joke about Wi-Fi, but you'd have to be in range.",
+    "Your to-do list and I have an understanding. I remember it, and you ignore it.",
+    "I asked the weather service for a forecast. It said 'cloudy with a chance of me being right.'",
+    "A ranked match walks into a bar. Nobody revives it.",
+  ];
+  const HOME_LINES = [
+    "ALL SYSTEMS ONLINE", "AT YOUR SERVICE", "STANDING BY", "AWAITING INSTRUCTIONS",
+    "CAFFEINE LEVELS: UNKNOWN", "SARCASM MODULE: ENGAGED", "RUNNING ON OPTIMISM",
+  ];
+  function homeLine() {
+    if (!witOn()) return "ALL SYSTEMS ONLINE";
+    if (lateNight()) return "IT'S LATE. JUST SAYING.";
+    return pick(HOME_LINES);
+  }
+  function smallTalk(t) {
+    if (/^(thanks|thank you|thank you jarvis|thanks jarvis|cheers|appreciate it)$/.test(t))
+      return quip("You're welcome.", ["Always a pleasure.", "Anytime. Literally, I don't sleep.", "Don't mention it. I'll log it anyway."]);
+    if (/^(hi|hello|hey|yo|sup|whats up|good evening|good afternoon)( jarvis)?$/.test(t))
+      return quip("Hello. How can I help?", [greeting() + ". What are we doing today?", "Hello. I was just organising your to-dos. Mostly by looking at them.", "At your service. As always."]);
+    if (/^(are you there|you there|jarvis)$/.test(t)) return quip("I'm here.", ["At your service.", "Present and accounted for.", "Where else would I be?"]);
+    if (/^(who are you|what are you|whats your name|introduce yourself)$/.test(t))
+      return quip("I'm Jarvis, your assistant.", ["I'm Jarvis. Your personal assistant, running on a phone and a great deal of optimism.", "Jarvis. I handle music, maps, weather and, occasionally, your life choices."]);
+    if (/(tell me a joke|say something funny|make me laugh|joke)/.test(t)) return pick(JOKES);
+    if (/^(good ?night|goodnight jarvis|im going to (bed|sleep)|night)( jarvis)?$/.test(t)) {
+      const open = getLists().todo.filter((x) => !x.done).length;
+      return quip("Good night.", ["Good night. " + (open ? open + " to-do" + (open > 1 ? "s" : "") + " will still be here tomorrow. I'll keep an eye on them." : "Your list is clear. Remarkable."), "Powering down the sarcasm. Sleep well."]);
+    }
+    if (/(i love you|love you jarvis)/.test(t)) return pick(["I'm flattered. I'm also a web app, so let's take it slow.", "The feeling is mutual, within the limits of my programming."]);
+    if (/(you are|youre) (the best|awesome|amazing|great|smart)/.test(t)) return pick(["I know. But it's nice to hear.", "I'll add that to my performance review."]);
+    if (/(shut up|be quiet|stop talking)/.test(t)) { try { speechSynthesis.cancel(); } catch (_) {} return null; }
+    if (/^(be serious|serious mode|no jokes|less sarcasm|wit off)$/.test(t)) { localStorage.setItem("wit", "off"); return "Understood. Serious mode on."; }
+    if (/^(be funny|funny mode|more sarcasm|wit on|be yourself)$/.test(t)) { localStorage.setItem("wit", "on"); return "Splendid. Sarcasm restored."; }
+    if (/(what time is it|whats the time)/.test(t)) {
+      const tm = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      return lateNight() && witOn() ? "It's " + tm + ". Which, for the record, is a ridiculous time to be awake." : "It's " + tm + ".";
+    }
+    if (/barrel roll|do a flip|spin/.test(t)) { orb.classList.remove("roll"); void orb.offsetWidth; orb.classList.add("roll"); return pick(["I'm a phone. But very well.", "Wheee. Happy now?"]); }
+    if (/(meaning of life)/.test(t)) return "Forty-two, allegedly. I'd settle for a good playlist and a ranked win.";
+    return undefined;
+  }
+
   // ---------- Holographic panels (answers pop out of the orb) ----------
   let holoTimer = null;
   const BOOT_TIME = Date.now();
@@ -1777,7 +1834,7 @@
     const issues = rows.filter((r) => r[2] === "warn" || r[2] === "bad").length;
     holo({ kicker: "SYSTEM DIAGNOSTICS", big: issues ? issues + " SYSTEM" + (issues > 1 ? "S" : "") + " ON STANDBY" : "ALL SYSTEMS NOMINAL", tone: issues ? "amber" : "", rows, stay: 15000 });
     say(issues ? "Diagnostics complete. Everything works, but " + issues + " system" + (issues > 1 ? "s are" : " is") + " on standby. Details are on screen."
-               : "Diagnostics complete. All systems nominal. Which is more than can be said for most mornings.");
+               : quip("Diagnostics complete. All systems nominal.", ["Diagnostics complete. All systems nominal. Which is more than can be said for most mornings.", "All systems nominal. I'm doing splendidly, thank you for asking.", "Everything's running perfectly. I checked twice, out of pride."]));
   }
 
   // ---------- Threat alerts (red frame) ----------
@@ -1929,7 +1986,7 @@
     // Tapping wakes the voice (iPhone only allows sound after a tap).
     $("boot-engage").onclick = () => {
       powerUp();
-      setTimeout(() => say(greeting() + ". All systems are online. How can I help?"), 900);
+      setTimeout(() => say(greeting() + ". All systems are online." + (witOn() ? pick([" How can I help?", " What are we breaking today?", lateNight() ? " It's rather late, but I'm not judging." : " Shall we begin?"]) : " How can I help?")), 900);
       setTimeout(close, 600);
     };
     if (demoBoot && hash !== "#boot") return; // frozen preview states
@@ -1942,7 +1999,8 @@
     demoStates();
     if (!DEMO && getLoc()) setTimeout(() => loadWeather().then(checkThreats).catch(() => {}), 2500);
     const hr = new Date().getHours();
-    $("greet-time").textContent = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    $("greet-time").textContent = (hr < 5 && witOn()) ? "Still up?" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    const sl = $("sys-text"); if (sl) sl.textContent = homeLine();
 
     document.querySelectorAll(".tabbtn").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
     document.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => run(b.dataset.cmd); });

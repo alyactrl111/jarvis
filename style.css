@@ -808,3 +808,5 @@ body.threat .threat-frame { opacity: 1; box-shadow: inset 0 0 0 2px rgba(255,60,
 body.threat .orb .hud-line.arc, body.threat .orb .hud-line.inner { stroke: #ff5a5a; }
 @media (prefers-reduced-motion: reduce) { .holo-scan, body.threat .threat-frame { animation: none; } }
 body.holo-on .convo .reply { opacity: 0; }
+.orb.roll { animation: roll 1s cubic-bezier(.5,0,.3,1); }
+@keyframes roll { to { transform: rotate(360deg); } }
