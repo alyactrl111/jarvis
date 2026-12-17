@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 20;</script>
-  <link rel="stylesheet" href="style.css?v=20">
+  <script>window.JARVIS_VERSION = 21;</script>
+  <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 20</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 21</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -175,6 +175,7 @@
         <p>"What have you learned?" · "Call me …" · "Forget what you learned"</p>
         <p>Don't understand something? I'll ask what you meant and remember it.</p>
         <p>"Focus for 25 minutes" · "Weekly report" · "Open the lab"</p>
+        <p>"What's my challenge?" · "Challenge done" · "What chores?" · "Did the dishes"</p>
         <p>"Be serious" turns the jokes off · "Be funny" turns them back on</p>
         <p class="help-h">🎙️ Hey Siri, Jarvis</p>
         <p>Shortcuts app → <b>+</b> → add <b>Dictate Text</b> → add <b>URL Encode</b> → add <b>Open URLs</b> with<br><b>alyactrl111.github.io/jarvis/?say=</b> then the Encoded text → name it <b>Jarvis</b>.</p>
@@ -185,7 +186,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v20</p>
+      <p class="version">Jarvis v21</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -379,6 +380,24 @@
         <button id="lab-week" class="icon-btn" aria-label="Weekly report" title="Weekly report">⌁</button>
       </div>
 
+      <div class="lab-card daily" id="daily-card">
+        <p class="lab-h">DAILY CHALLENGE <small id="ch-streak"></small></p>
+        <div class="ch-box">
+          <span class="ch-ic" id="ch-ic">🎯</span>
+          <div class="ch-body"><p class="ch-text" id="ch-text">…</p><p class="ch-quip" id="ch-quip"></p></div>
+        </div>
+        <div class="ch-btns"><button id="ch-done" class="focus-go">✓ DONE</button><button id="ch-swap">↻ Different one</button></div>
+      </div>
+
+      <div class="lab-card chores">
+        <p class="lab-h">QUICK CHORES <small>small, fast, done</small></p>
+        <ul id="chore-list" class="chore-list"></ul>
+        <form id="chore-form" class="list-form">
+          <input id="chore-input" type="text" placeholder="Add your own quick chore…" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="btn-add">＋ Add</button>
+        </form>
+      </div>
+
       <div class="lab-card vitals">
         <p class="lab-h">VITALS <small>habit rings · tap a habit to log today</small></p>
         <div class="vitals-row">
@@ -478,9 +497,9 @@
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
   </nav>
 
-  <script src="config.js?v=20"></script>
-  <script src="meta.js?v=20"></script>
-  <script src="shop.js?v=20"></script>
-  <script src="app.js?v=20"></script>
+  <script src="config.js?v=21"></script>
+  <script src="meta.js?v=21"></script>
+  <script src="shop.js?v=21"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
