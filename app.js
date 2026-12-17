@@ -455,7 +455,8 @@
     const bodyText = await res.text();
     let body = null;
     try { body = JSON.parse(bodyText); } catch (_) {}
-    const apiError = body && (body.Error || body.error);
+    // Errors can come back as JSON or as plain text starting with "Error:".
+    const apiError = (body && (body.Error || body.error)) || (!body && /^\s*error/i.test(bodyText) ? bodyText.replace(/^\s*error:?\s*/i, "").slice(0, 120) : "");
     if (res.status === 401 || res.status === 403 || (apiError && /key|auth/i.test(apiError))) {
       localStorage.removeItem("apex_key"); APEX_KEY = "";
       setTimeout(showApexKeyForm, 4000);
