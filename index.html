@@ -11,7 +11,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>Jarvis</title>
-  <link rel="stylesheet" href="style.css">
+  <script>window.JARVIS_VERSION = 5;</script>
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <header class="topbar">
@@ -52,6 +53,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
+      <p class="version">Jarvis v5</p>
     </section>
 
     <!-- ===== Tab 2: Music ===== -->
@@ -138,8 +140,8 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js"></script>
-  <script src="meta.js"></script>
-  <script src="app.js"></script>
+  <script src="config.js?v=5"></script>
+  <script src="meta.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

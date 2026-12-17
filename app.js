@@ -961,6 +961,24 @@
     }
   }
 
+  // ---------- auto-update ----------
+  // iPhone keeps an old copy of the app for a while. On open, check for a newer
+  // version and, if there is one, load it fresh.
+  async function checkForUpdate() {
+    if (/[?&](code|error)=/.test(location.search)) return; // mid Spotify login: don't interrupt
+    try {
+      const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+      const { v } = await res.json();
+      const mine = Number(window.JARVIS_VERSION || 0);
+      const tried = Number(sessionStorage.getItem("update_tried") || 0);
+      if (v > mine && tried !== v) {
+        sessionStorage.setItem("update_tried", v);
+        location.replace(location.pathname.replace(/index\.html$/, "") + "?v=" + v + Date.now());
+      }
+    } catch (_) { /* offline: keep current version */ }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
+
   // ---------- start up ----------
   async function init() {
     const hr = new Date().getHours();
@@ -1024,5 +1042,6 @@
     getPlaylists().catch(() => {}); // warm up the playlist list
   }
 
+  checkForUpdate();
   init();
 })();
