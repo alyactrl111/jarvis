@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 10;</script>
-  <link rel="stylesheet" href="style.css?v=10">
+  <script>window.JARVIS_VERSION = 11;</script>
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 10</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 11</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -50,6 +50,13 @@
     <div id="status" class="status"><span class="led"></span><span id="status-text">Starting…</span></div>
   </header>
 
+  <div id="threat" class="threat-bar" hidden role="alert">
+    <span class="threat-icon">⚠</span>
+    <span class="threat-text"><b id="threat-title">ALERT</b><small id="threat-sub"></small></span>
+    <button id="threat-x" class="threat-x" aria-label="Dismiss">✕</button>
+  </div>
+  <div class="threat-frame" aria-hidden="true"></div>
+  <div id="holo" class="holo" hidden></div>
   <main>
     <!-- ===== Tab 1: Jarvis (talk) ===== -->
     <section id="tab-jarvis" class="tab active">
@@ -123,7 +130,8 @@
         <button class="chip" data-say="Play my gym playlist">› Play gym playlist</button>
         <button class="chip" data-say="What's the Apex map?">› Apex map</button>
         <button class="chip" data-say="Game time">› Game time</button>
-        <button class="chip" data-say="What's my Apex rank?">› My rank</button>
+        <button class="chip" data-say="Mission briefing">› Mission brief</button>
+        <button class="chip" data-say="Status report">› Status</button>
         <button class="chip" id="help-btn" aria-expanded="false">? Commands</button>
       </div>
       <div id="help-box" class="help-box" hidden>
@@ -142,7 +150,9 @@
         <p>"What's the Apex map?" · "What's the ranked map?"</p>
         <p>"What's my Apex rank?" · "Are the Apex servers up?"</p>
         <p>"Game time" · "Set my game playlist to <b>Hype</b>"</p>
-        <p>"Apex news"</p>
+        <p>"Apex news" · "Mission briefing" (before ranked)</p>
+        <p class="help-h">🛰 Jarvis</p>
+        <p>"Status report" · "Run diagnostics"</p>
         <p class="help-h">🎙️ Hey Siri, Jarvis</p>
         <p>Shortcuts app → <b>+</b> → add <b>Dictate Text</b> → add <b>URL Encode</b> → add <b>Open URLs</b> with<br><b>alyactrl111.github.io/jarvis/?say=</b> then the Encoded text → name it <b>Jarvis</b>.</p>
         <p>Then say "Hey Siri, Jarvis", say your command, and Jarvis does it. (It opens in Safari, so connect Spotify there once too.)</p>
@@ -152,7 +162,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v10</p>
+      <p class="version">Jarvis v11</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -329,8 +339,8 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js?v=10"></script>
-  <script src="meta.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="config.js?v=11"></script>
+  <script src="meta.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

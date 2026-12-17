@@ -755,3 +755,56 @@ body.hud .reply.typing::after { content: "▮"; margin-left: 2px; color: var(--h
 body.hud .orb.thinking ~ .orb-label, body.hud .orb.speaking ~ .orb-label { color: #fff; text-shadow: 0 0 8px var(--hud); }
 body.hud .orb.listening ~ .orb-label { color: var(--hud-amber); }
 @media (prefers-reduced-motion: reduce) { .ripple, .sweep, .voice-bars i { animation: none !important; } }
+
+/* =========================================================
+   v11: holographic panels, threat alerts
+   ========================================================= */
+.holo { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 84px); z-index: 30; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+.holo[hidden] { display: none; }
+.holo-card {
+  pointer-events: auto; position: relative; overflow: hidden; width: min(420px, 100%);
+  padding: 14px 16px 12px; color: #e9fbff; font-family: "Rajdhani", sans-serif;
+  background: linear-gradient(180deg, rgba(10,40,60,0.88), rgba(3,14,24,0.92));
+  border: 1px solid rgba(79,216,255,0.6);
+  box-shadow: 0 0 30px rgba(79,216,255,0.35), inset 0 0 40px rgba(79,216,255,0.12);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  transform-origin: 50% 0%; transform: perspective(600px) rotateX(55deg) scaleY(0.1) translateY(-40px); opacity: 0;
+  transition: transform .45s cubic-bezier(.2,.9,.3,1.2), opacity .3s;
+}
+.holo.show .holo-card { transform: none; opacity: 1; }
+.holo-card::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(79,216,255,0.06) 0 1px, transparent 1px 3px); }
+.holo-scan { position: absolute; left: 0; right: 0; height: 40%; top: -40%; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(79,216,255,0.18), transparent); animation: holoscan 2.6s linear infinite; }
+@keyframes holoscan { to { top: 110%; } }
+.holo-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.holo-kicker { font-family: "Share Tech Mono", monospace; font-size: 11px; letter-spacing: 0.25em; color: #4fd8ff; }
+.holo-x { background: none; border: 0; color: #4fd8ff; font-size: 16px; padding: 2px 6px; }
+.holo-img { height: 92px; margin: 4px 0 8px; background: center/cover; border: 1px solid rgba(79,216,255,0.35); filter: saturate(0.7) brightness(0.9); mask-image: linear-gradient(#000 60%, transparent); -webkit-mask-image: linear-gradient(#000 60%, transparent); }
+.holo-big { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 0 14px rgba(79,216,255,0.8); line-height: 1.1; }
+.holo-sub { margin: 2px 0 6px; color: rgba(200,240,255,0.75); font-size: 15px; }
+.holo-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px dashed rgba(79,216,255,0.22); font-size: 14px; }
+.holo-row span { font-family: "Share Tech Mono", monospace; font-size: 11px; letter-spacing: 0.15em; color: rgba(79,216,255,0.85); align-self: center; }
+.holo-row b { font-weight: 600; text-align: right; }
+.holo-row.ok b { color: #7be3a1; } .holo-row.warn b { color: #ffb347; } .holo-row.bad b { color: #ff5a5a; }
+.holo-open { margin-top: 8px; width: 100%; background: rgba(79,216,255,0.1); border: 1px solid rgba(79,216,255,0.5); color: #4fd8ff; font-family: "Share Tech Mono", monospace; letter-spacing: 0.25em; font-size: 12px; padding: 9px; }
+.holo.amber .holo-card { border-color: rgba(255,179,71,0.7); box-shadow: 0 0 30px rgba(255,179,71,0.3), inset 0 0 40px rgba(255,179,71,0.1); }
+.holo.amber .holo-kicker { color: #ffb347; }
+.holo.red .holo-card { border-color: rgba(255,90,90,0.75); box-shadow: 0 0 30px rgba(255,90,90,0.35), inset 0 0 40px rgba(255,90,90,0.1); }
+.holo.red .holo-kicker { color: #ff7a7a; }
+
+/* threat alert: red pulsing frame + banner */
+.threat-frame { position: fixed; inset: 0; z-index: 40; pointer-events: none; opacity: 0; }
+body.threat .threat-frame { opacity: 1; box-shadow: inset 0 0 0 2px rgba(255,60,60,0.9), inset 0 0 60px rgba(255,40,40,0.45); animation: threatpulse 1.4s ease-in-out infinite; }
+@keyframes threatpulse { 50% { box-shadow: inset 0 0 0 2px rgba(255,60,60,0.4), inset 0 0 25px rgba(255,40,40,0.15); } }
+.threat-bar { position: sticky; top: calc(env(safe-area-inset-top) + 52px); z-index: 20; margin: 6px 12px 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer;
+  background: linear-gradient(90deg, rgba(120,10,10,0.85), rgba(60,5,5,0.85)); border: 1px solid #ff4d4d; color: #ffe3e3;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); box-shadow: 0 0 24px rgba(255,60,60,0.4); }
+.threat-bar[hidden] { display: none; }
+.threat-icon { font-size: 22px; color: #ff6b6b; animation: blink 1s steps(2) infinite; }
+.threat-text { flex: 1; display: flex; flex-direction: column; }
+.threat-text b { font-family: "Share Tech Mono", monospace; letter-spacing: 0.18em; font-size: 13px; color: #ff8f8f; font-weight: 400; }
+.threat-text small { font-size: 13px; opacity: 0.9; }
+.threat-x { background: none; border: 0; color: #ffb3b3; font-size: 16px; }
+body.threat .orb .hud-line.arc, body.threat .orb .hud-line.inner { stroke: #ff5a5a; }
+@media (prefers-reduced-motion: reduce) { .holo-scan, body.threat .threat-frame { animation: none; } }
+body.holo-on .convo .reply { opacity: 0; }

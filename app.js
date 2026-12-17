@@ -320,6 +320,9 @@
     lm = t.match(/^(?:take a note|make a note|note|write down)(?: that)? (.+)$/);
     if (lm) return { type: "listadd", kind: "notes", text: lm[1] };
     if (/whats on my (list|to ?do|to do)|what is on my (list|to ?do)|read (me )?my (list|to ?dos?|to do list)|my to ?do list/.test(t)) return { type: "listread" };
+    // Jarvis extras
+    if (/^(status( report)?|system status|diagnostics|run diagnostics|systems check|system check|how are you|hows it going)$/.test(t)) return { type: "status" };
+    if (/(mission|ranked) (briefing|brief|check|prep)|brief me for ranked|prep (me )?for ranked|ready for ranked|before ranked/.test(t)) return { type: "mission" };
     // Today
     if (/^(brief me|briefing|morning briefing|daily briefing|good morning|whats my day( like)?|how does my day look|whats today( like)?)$/.test(t)) return { type: "brief" };
     if (/\b(storm|weather|wind|severe) alerts?\b|\bany alerts\b/.test(t)) return { type: "weather", kind: "alerts" };
@@ -372,7 +375,7 @@
     try {
       const cmd = parseCommand(text);
       pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -412,6 +415,8 @@
           if (cur && cur.item) {
             const artists = (cur.item.artists || []).map((a) => a.name).join(", ");
             say("This is " + cur.item.name + (artists ? " by " + artists : "") + ".");
+            const im = cur.item.album && cur.item.album.images && cur.item.album.images[0];
+            if (currentTab === "jarvis") holo({ kicker: "AUDIO · NOW PLAYING", img: im ? im.url : "", big: cur.item.name, sub: artists, open: () => switchTab("music"), openLabel: "MUSIC" });
           } else {
             say("Nothing is playing right now.");
           }
@@ -455,6 +460,12 @@
           break;
         case "apexrank":
           await answerRank();
+          break;
+        case "status":
+          statusReport();
+          break;
+        case "mission":
+          await missionBriefing();
           break;
         case "apexservers":
           await answerServers();
@@ -727,8 +738,9 @@
     let line = name + " is on " + m.current.map + " for " + left + ".";
     if (m.next && m.next.map) line += " Next up is " + m.next.map + ".";
     say(line);
-    switchTab("apex");
-    switchApexPane("maps");
+    showOrGo({ kicker: "COMBAT INTEL · " + name.toUpperCase(), img: m.current.asset || "", big: m.current.map.toUpperCase(),
+      rows: [["TIME LEFT", formatLeft(secsLeft(m.current)).replace(" left", "")]].concat(m.next && m.next.map ? [["NEXT", m.next.map]] : []),
+      openLabel: "APEX" }, () => { switchTab("apex"); switchApexPane("maps"); });
   }
 
   // ---------- Apex sub-tabs ----------
@@ -913,9 +925,13 @@
     try {
       const d = await fetchStats(acct);
       const r = (d.global && d.global.rank) || {};
+      const dd = dayDelta(acct, d);
+      if (r.rankName && currentTab === "jarvis") holo({ kicker: "PILOT RECORD", big: acct.name, sub: r.rankName + (r.rankDiv && !/master|predator/i.test(r.rankName) ? " " + r.rankDiv : ""),
+        rows: [["RP", (r.rankScore || 0).toLocaleString()], ["TODAY", dd && dd.rp ? (dd.rp > 0 ? "+" : "") + dd.rp + " RP" : "no change", dd && dd.rp > 0 ? "ok" : dd && dd.rp < 0 ? "bad" : ""], ["LEVEL", String((d.global && d.global.level) || "?")]],
+        open: () => { switchTab("apex"); switchApexPane("stats"); }, openLabel: "STATS" });
       say(r.rankName ? acct.name + " is " + r.rankName + (r.rankDiv && r.rankName !== "Apex Predator" && r.rankName !== "Master" ? " " + r.rankDiv : "") + " with " + (r.rankScore || 0).toLocaleString() + " RP." : acct.name + " is unranked right now.");
     } catch (e) { say("I couldn't get your stats: " + e.message); }
-    switchTab("apex"); switchApexPane("stats");
+    if (currentTab !== "jarvis") { switchTab("apex"); switchApexPane("stats"); }
   }
 
   // ---------- Server status ----------
@@ -1537,15 +1553,24 @@
   function loadToday(force = false) {
     const d = new Date();
     $("today-date").textContent = d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-    loadWeather(force);
-    loadTodayNews(force);
+    Promise.all([loadWeather(force), loadTodayNews(force)]).then(checkThreats).catch(() => {});
     buildBriefing();
   }
 
   async function answerWeather(kind) {
     if (!DEMO && !getLoc()) { switchTab("today"); say("Tell me your city in the Today tab first."); return; }
     await loadWeather();
-    switchTab("today");
+    if (wxData && wxData.current) {
+      const c = wxData.current, d = wxData.daily || {};
+      const loc = DEMO ? { name: "Your city" } : getLoc();
+      showOrGo({ kicker: "ATMOSPHERICS · " + (loc ? loc.name.toUpperCase() : ""), big: Math.round(c.temperature_2m) + "°  " + wx(c.weather_code)[1].toUpperCase(), sub: "Feels like " + Math.round(c.apparent_temperature) + "°",
+        tone: wxAlerts.length ? "red" : isWindy() ? "amber" : "",
+        rows: [["HIGH / LOW", Math.round(d.temperature_2m_max[0]) + "° / " + Math.round(d.temperature_2m_min[0]) + "°"],
+               ["RAIN", (d.precipitation_probability_max ? d.precipitation_probability_max[0] : 0) + "%", d.precipitation_probability_max && d.precipitation_probability_max[0] >= 50 ? "warn" : ""],
+               ["WIND", Math.round(c.wind_speed_10m) + " mph · gusts " + Math.round(c.wind_gusts_10m), isWindy() ? "warn" : ""]]
+               .concat(wxAlerts.slice(0, 2).map((a) => ["ALERT", a.event, "bad"])),
+        openLabel: "TODAY" }, () => switchTab("today"));
+    } else switchTab("today");
     if (kind === "alerts") {
       say(wxAlerts.length ? "Yes. " + wxAlerts.map((a) => a.event).join(", ") + "." : isWindy() ? "No official alerts, but it's windy, with gusts up to " + Math.round(wxData.current.wind_gusts_10m) + " miles per hour." : "No weather alerts right now.");
     } else {
@@ -1692,8 +1717,141 @@
 
   // ---------- start up ----------
   // Short "boot" animation, once per app open.
+  // ---------- Holographic panels (answers pop out of the orb) ----------
+  let holoTimer = null;
+  const BOOT_TIME = Date.now();
+  function holo(spec) {
+    const host = $("holo");
+    if (!host) return;
+    clearTimeout(holoTimer);
+    const rows = (spec.rows || []).map(([k, v, cls]) =>
+      '<div class="holo-row ' + (cls || "") + '"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join("");
+    host.className = "holo " + (spec.tone || "");
+    host.innerHTML =
+      '<div class="holo-card">' +
+        '<div class="holo-head"><span class="holo-kicker">' + esc(spec.kicker || "JARVIS") + '</span>' +
+          '<button class="holo-x" aria-label="Close">✕</button></div>' +
+        (spec.img ? '<div class="holo-img" style="background-image:url(\'' + encodeURI(spec.img) + '\')"></div>' : "") +
+        (spec.big ? '<p class="holo-big">' + esc(spec.big) + '</p>' : "") +
+        (spec.sub ? '<p class="holo-sub">' + esc(spec.sub) + '</p>' : "") +
+        rows +
+        (spec.open ? '<button class="holo-open">OPEN ' + esc(spec.openLabel || "") + ' ›</button>' : "") +
+        '<div class="holo-scan"></div>' +
+      '</div>';
+    host.hidden = false;
+    document.body.classList.add("holo-on");
+    void host.offsetWidth;
+    host.classList.add("show");
+    host.querySelector(".holo-x").onclick = closeHolo;
+    if (spec.open) host.querySelector(".holo-open").onclick = () => { closeHolo(); spec.open(); };
+    if (!DEMO) holoTimer = setTimeout(closeHolo, spec.stay || 12000);
+  }
+  function closeHolo() {
+    const host = $("holo"); if (!host || host.hidden) return;
+    host.classList.remove("show");
+    document.body.classList.remove("holo-on");
+    setTimeout(() => { host.hidden = true; }, 350);
+  }
+  // On the Jarvis screen, answers float up as a panel. Elsewhere, jump to the tab like before.
+  function showOrGo(spec, go) {
+    if (currentTab === "jarvis") holo(Object.assign({ open: go }, spec));
+    else go();
+  }
+
+  // ---------- Status readout ----------
+  function statusReport() {
+    const accts = getAccounts();
+    const L = getLists();
+    const up = Math.floor((Date.now() - BOOT_TIME) / 1000);
+    const v = pickVoice();
+    const rows = [
+      ["NETWORK", navigator.onLine ? "ONLINE" : "OFFLINE", navigator.onLine ? "ok" : "bad"],
+      ["AUDIO LINK · SPOTIFY", (connected || DEMO) ? "CONNECTED" : "STANDBY", (connected || DEMO) ? "ok" : "warn"],
+      ["COMBAT INTEL · APEX", apexReady() ? (accts.length ? accts.length + " PILOT" + (accts.length > 1 ? "S" : "") : "ONLINE") : "NO KEY", apexReady() ? "ok" : "warn"],
+      ["WEATHER SENSORS", (DEMO || getLoc()) ? "ONLINE" : "NO LOCATION", (DEMO || getLoc()) ? "ok" : "warn"],
+      ["VOICE MODULE", v ? v.name.toUpperCase() : "DEFAULT", "ok"],
+      ["MEMORY BANKS", L.todo.filter((t) => !t.done).length + " TASKS · " + L.notes.length + " NOTES", "ok"],
+      ["UPTIME", Math.floor(up / 60) + "m " + (up % 60) + "s", ""],
+      ["BUILD", "v" + (window.JARVIS_VERSION || "?"), ""],
+    ];
+    const issues = rows.filter((r) => r[2] === "warn" || r[2] === "bad").length;
+    holo({ kicker: "SYSTEM DIAGNOSTICS", big: issues ? issues + " SYSTEM" + (issues > 1 ? "S" : "") + " ON STANDBY" : "ALL SYSTEMS NOMINAL", tone: issues ? "amber" : "", rows, stay: 15000 });
+    say(issues ? "Diagnostics complete. Everything works, but " + issues + " system" + (issues > 1 ? "s are" : " is") + " on standby. Details are on screen."
+               : "Diagnostics complete. All systems nominal. Which is more than can be said for most mornings.");
+  }
+
+  // ---------- Threat alerts (red frame) ----------
+  function threatList() {
+    const out = [];
+    for (const a of wxAlerts || []) out.push({ id: "wx:" + a.event + ":" + (a.expires || a.ends || ""), title: a.event.toUpperCase(), sub: a.headline || "Weather alert in your area", go: () => switchTab("today") });
+    const patch = (news.gaming || []).find((it) => /apex/i.test(it.title) && /patch|update|notes|nerf|buff/i.test(it.title) && Date.now() - it.at < 2 * 86400e3);
+    if (patch) out.push({ id: "patch:" + patch.link, title: "NEW APEX PATCH", sub: patch.title, go: () => window.open(patch.link, "_blank", "noopener") });
+    return out;
+  }
+  function checkThreats() {
+    const seen = JSON.parse(localStorage.getItem("threats_seen") || "[]");
+    const t = threatList().find((x) => DEMO || !seen.includes(x.id));
+    const bar = $("threat");
+    if (!t || !bar) return;
+    document.body.classList.add("threat");
+    bar.hidden = false;
+    $("threat-title").textContent = "ALERT · " + t.title;
+    $("threat-sub").textContent = t.sub;
+    blip("error");
+    const dismiss = () => {
+      document.body.classList.remove("threat"); bar.hidden = true;
+      if (!DEMO) { seen.push(t.id); localStorage.setItem("threats_seen", JSON.stringify(seen.slice(-30))); }
+    };
+    $("threat-x").onclick = (e) => { e.stopPropagation(); dismiss(); };
+    bar.onclick = () => { dismiss(); t.go(); };
+  }
+
+  // ---------- Apex mission briefing ----------
+  async function missionBriefing() {
+    if (!apexReady()) { say("I can't brief you without Apex intel. Paste your Apex key in the Apex tab first."); return; }
+    if (!apexData || Date.now() - apexFetchedAt > 5 * 60 * 1000) await loadApex();
+    const rk = apexData && apexData.ranked;
+    const rows = [], spoken = ["Mission briefing."];
+    let img = "";
+    if (rk && rk.current) {
+      img = rk.current.asset || "";
+      rows.push(["RANKED MAP", rk.current.map + " · " + formatLeft(secsLeft(rk.current)).replace(" left", "")]);
+      if (rk.next && rk.next.map) rows.push(["NEXT ROTATION", rk.next.map]);
+      spoken.push("Ranked is on " + rk.current.map + " for " + spokenLeft(secsLeft(rk.current)) + (rk.next && rk.next.map ? ", then " + rk.next.map : "") + ".");
+    }
+    const accts = getAccounts();
+    if (accts.length) {
+      const acct = accts[activeAcct] || accts[0];
+      try {
+        const d = await fetchStats(acct);
+        const r = (d.global && d.global.rank) || {};
+        const dd = dayDelta(acct, d);
+        if (r.rankName) {
+          const tier = r.rankName + (r.rankDiv && !/master|predator/i.test(r.rankName) ? " " + r.rankDiv : "");
+          rows.push(["PILOT", acct.name + " · " + tier]);
+          rows.push(["RP", (r.rankScore || 0).toLocaleString() + (dd && dd.rp ? "  (" + (dd.rp > 0 ? "+" : "") + dd.rp + " today)" : ""), dd && dd.rp < 0 ? "bad" : dd && dd.rp > 0 ? "ok" : ""]);
+          spoken.push("You're " + tier + " with " + (r.rankScore || 0).toLocaleString() + " RP" + (dd && dd.rp ? (dd.rp > 0 ? ", up " : ", down ") + Math.abs(dd.rp) + " today" : "") + ".");
+        }
+      } catch (_) { rows.push(["PILOT", "stats unavailable", "warn"]); }
+    }
+    try {
+      const overall = await loadServers();
+      if (overall) {
+        rows.push(["SERVERS", overall === "up" ? "ALL UP" : overall === "slow" ? "SOME SLOW" : "ISSUES", overall === "up" ? "ok" : overall === "slow" ? "warn" : "bad"]);
+        spoken.push(overall === "up" ? "Servers are up." : overall === "slow" ? "Some servers are slow, so expect a bit of lag." : "Some servers are down. You may want to wait.");
+      }
+    } catch (_) {}
+    spoken.push(["Good luck out there.", "Try not to hot drop. Or do, I'm not your coach.", "Do come back with more RP than you left with."][Math.floor(Math.random() * 3)]);
+    holo({ kicker: "MISSION BRIEFING · RANKED", img, big: rk && rk.current ? rk.current.map.toUpperCase() : "RANKED", rows, stay: 20000, open: () => { switchTab("apex"); switchApexPane("maps"); }, openLabel: "APEX" });
+    say(spoken.join(" "));
+  }
+
   function demoStates() {
     if (!DEMO) return;
+    if (location.hash === "#holo-weather") { setTimeout(() => run("what's the weather"), 300); return; }
+    if (location.hash === "#holo-status") { setTimeout(() => run("status report"), 300); return; }
+    if (location.hash === "#holo-mission") { if (!getAccounts().length) localStorage.setItem("apex_accounts", JSON.stringify([{ name: "Naviendha", platform: "PC" }])); setTimeout(() => run("mission briefing"), 300); return; }
+    if (location.hash === "#threat") { setTimeout(() => loadWeather().then(checkThreats), 300); return; }
     const m = location.hash.match(/^#state-(listening|thinking|speaking)$/);
     if (!m) return;
     heardEl.textContent = "“play my gym playlist”";
@@ -1782,6 +1940,7 @@
   async function init() {
     boot();
     demoStates();
+    if (!DEMO && getLoc()) setTimeout(() => loadWeather().then(checkThreats).catch(() => {}), 2500);
     const hr = new Date().getHours();
     $("greet-time").textContent = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
 
