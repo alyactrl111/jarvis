@@ -1122,3 +1122,61 @@ body.mood-late .core { fill: #cfe9f5; }
 .chore small { font-family: "Share Tech Mono", monospace; font-size: 11px; color: var(--muted); }
 .chore .swap { background: none; border: 0; color: var(--hud); font-size: 16px; padding: 2px 4px; }
 .chore .swap[hidden] { display: none; }
+
+/* ---------- v22: softer, cleaner Music tab ---------- */
+#tab-music { --soft: rgba(233,251,255,0.92); --soft-dim: rgba(233,251,255,0.55); --glass: rgba(10,20,32,0.42); --glass-line: rgba(255,255,255,0.09); }
+body.hud #tab-music .device-btn { border-radius: 999px; border: 1px solid var(--glass-line); background: var(--glass); padding: 8px 8px 8px 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); }
+body.hud #tab-music .device-icon { font-size: 20px; width: 28px; }
+body.hud #tab-music .device-label { font-size: 10px; color: var(--soft-dim) !important; letter-spacing: 0.16em; }
+body.hud #tab-music .device-name { font-size: 16px; font-weight: 600; }
+body.hud #tab-music .device-switch { border-radius: 999px; border: 0; background: rgba(255,255,255,0.1) !important; color: var(--soft) !important; font-family: "Rajdhani", sans-serif; font-weight: 600; letter-spacing: 0.06em; padding: 8px 16px; }
+body.hud #tab-music .dev-row { border-radius: 16px; border-color: var(--glass-line); background: var(--glass); }
+
+#tab-music .deck {
+  margin-top: 4px; padding: 18px 18px 14px; border-radius: 26px;
+  background: linear-gradient(180deg, rgba(14,26,40,0.55), rgba(8,14,24,0.72));
+  border: 1px solid var(--glass-line);
+  backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 18px 50px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06);
+  display: flex; flex-direction: column; gap: 12px; position: relative; z-index: 1;
+}
+body.hud #tab-music .deck .np-title-big { margin: 0; font-size: 24px; font-weight: 700; text-align: center; color: #fff; text-shadow: none !important; }
+body.hud #tab-music .deck .np-artist-big { margin: -8px 0 0; text-align: center; font-size: 16px; color: var(--soft-dim) !important; }
+
+.np-progress { padding: 2px 4px 0; }
+.np-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.np-bar span { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, rgba(79,216,255,0.6), #bff1ff); transition: width 0.9s linear; }
+.np-times { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--soft-dim); font-variant-numeric: tabular-nums; }
+
+.controls.soft { gap: 14px; margin: 2px 0 0; }
+.controls.soft .ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.controls.soft .ic .fill { fill: currentColor; stroke: none; }
+body.hud .controls.soft button { width: 58px; height: 58px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--soft); box-shadow: none; transition: background 0.2s, transform 0.12s; padding: 0; }
+body.hud .controls.soft button:active { transform: scale(0.92); background: rgba(255,255,255,0.08); }
+body.hud .controls.soft button.mini { width: 44px; height: 44px; color: var(--soft-dim); position: relative; }
+body.hud .controls.soft button.mini .ic { width: 22px; height: 22px; }
+body.hud .controls.soft button.mini.on { color: var(--hud); }
+body.hud .controls.soft button.mini.on::after { content: ""; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--hud); box-shadow: 0 0 6px var(--hud); }
+.controls.soft .rep1 { display: none; font: 700 8px "Rajdhani", sans-serif; fill: currentColor; stroke: none; text-anchor: middle; }
+.controls.soft .one .rep1 { display: inline; }
+body.hud .controls.soft button.big { width: 76px; height: 76px; background: rgba(233,251,255,0.95); color: #071420; border: 0; box-shadow: 0 8px 28px rgba(79,216,255,0.28), 0 0 0 6px rgba(79,216,255,0.08); }
+body.hud .controls.soft button.big .ic { width: 30px; height: 30px; }
+.controls.soft .big .i-pause, .controls.soft .big.is-playing .i-play { display: none; }
+.controls.soft .big.is-playing .i-pause { display: inline; }
+.controls.soft .big .i-play path { transform: translateX(1px); }
+
+#tab-music .deck .vol { gap: 10px; padding: 0 2px; color: var(--soft-dim); }
+#tab-music .deck .vol .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+#tab-music .deck .vol .ic .fill { fill: currentColor; stroke: none; }
+#tab-music .deck .vol input { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; background: rgba(255,255,255,0.14); outline: none; }
+#tab-music .deck .vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #e9fbff; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+#tab-music .deck .vol input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #e9fbff; }
+body.hud #tab-music .deck .sleep-row { font-family: "Rajdhani", sans-serif; letter-spacing: 0.02em; font-size: 14px; color: var(--soft-dim); padding-top: 4px; border-top: 1px solid var(--glass-line); }
+body.hud #tab-music .deck .sleep-row span { padding-top: 6px; }
+body.hud #tab-music .deck .sleep-row button { margin-top: 6px; border-radius: 999px; border: 1px solid var(--glass-line); background: rgba(255,255,255,0.06); color: var(--soft); font-family: "Rajdhani", sans-serif; font-weight: 600; padding: 6px 14px; }
+
+body.hud #tab-music .pl { border-radius: 16px; border-color: var(--glass-line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+body.hud #tab-music .pl-img { border-radius: 10px; }
+body.hud #tab-music .bg-style button { border-radius: 999px; font-family: "Rajdhani", sans-serif; font-weight: 600; border-color: var(--glass-line); }
+body.hud .controls.soft button { flex: none; }
+body.hud .controls.soft { justify-content: space-between; gap: 4px; }
