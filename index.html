@@ -11,8 +11,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>Jarvis</title>
-  <script>window.JARVIS_VERSION = 6;</script>
-  <link rel="stylesheet" href="style.css?v=6">
+  <script>window.JARVIS_VERSION = 7;</script>
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <!-- Album-color background (Music tab) -->
@@ -45,17 +45,43 @@
         <button id="login-btn" class="primary">Connect Spotify</button>
       </div>
 
+      <!-- At-a-glance cards (tap to open the tab) -->
+      <div class="glance">
+        <button id="glance-music" class="glance-card" hidden>
+          <span id="gm-art" class="gm-art">♫</span>
+          <span class="gm-text"><span class="gm-label">NOW PLAYING</span><span id="gm-title" class="gm-title"></span></span>
+          <span id="gm-play" class="gm-play" role="button" aria-label="Play or pause">⏸</span>
+        </button>
+        <button id="glance-apex" class="glance-card apex" hidden>
+          <span class="gm-art apex-art">▲</span>
+          <span class="gm-text"><span class="gm-label red">APEX PUBS</span><span id="ga-map" class="gm-title"></span></span>
+          <span id="ga-time" class="gm-time"></span>
+        </button>
+      </div>
+
       <div class="chips">
         <button class="chip" data-say="Play my gym playlist">🎵 Play my gym playlist</button>
         <button class="chip" data-say="What's the Apex map?">🗺️ Apex map?</button>
         <button class="chip" data-say="What's my Apex rank?">🏆 My rank?</button>
+        <button class="chip" id="help-btn" aria-expanded="false">❔ What can I say?</button>
+      </div>
+      <div id="help-box" class="help-box" hidden>
+        <p class="help-h">🎵 Music</p>
+        <p>"Play my <b>Gym</b> playlist" · "Shuffle <b>Road Trip</b>"</p>
+        <p>"Pause" · "Resume" · "Skip" · "Go back"</p>
+        <p>"Volume up" · "Volume down" · "What's playing?"</p>
+        <p>"Play on my <b>computer</b>" · "Switch to my <b>phone</b>"</p>
+        <p class="help-h">🎮 Apex</p>
+        <p>"What's the Apex map?" · "What's the ranked map?"</p>
+        <p>"What's my Apex rank?" · "Are the Apex servers up?"</p>
+        <p>"Apex news"</p>
       </div>
 
       <form id="text-form" class="text-form">
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v6</p>
+      <p class="version">Jarvis v7</p>
     </section>
 
     <!-- ===== Tab 2: Music ===== -->
@@ -157,8 +183,8 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js?v=6"></script>
-  <script src="meta.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="meta.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

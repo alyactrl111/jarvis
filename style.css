@@ -367,3 +367,23 @@ body.bg-cover .art-bg::after {
 }
 @media (prefers-reduced-motion: reduce) { body.bg-cover .art-bg-img { animation: none; } }
 body.bg-cover.music-mode .np-art-big { height: 190px; }
+
+/* ---------- v7: home glance + help ---------- */
+.glance { display: flex; flex-direction: column; gap: 8px; }
+.glance-card {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px 8px 8px;
+}
+.glance-card[hidden] { display: none; }
+.gm-art { width: 42px; height: 42px; flex: none; border-radius: 8px; background: linear-gradient(135deg, #1db954, #0f5f33) center/cover; display: grid; place-items: center; font-size: 18px; color: rgba(255,255,255,0.8); }
+.apex-art { background: rgba(255,78,78,0.18); color: var(--red); }
+.gm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gm-label { font-size: 10px; letter-spacing: 0.14em; font-weight: 700; color: var(--green); }
+.gm-label.red { color: var(--red); }
+.gm-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.gm-play { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--green); color: #04140a; display: grid; place-items: center; font-size: 16px; }
+.gm-time { font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.help-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
+.help-box[hidden] { display: none; }
+.help-box b { color: var(--text); font-weight: 600; }
+.help-h { color: var(--text); font-weight: 700; font-size: 13px; margin-top: 4px; }

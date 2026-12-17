@@ -564,6 +564,12 @@
   let apexRefreshing = false;
   function tickApex() {
     if (!apexData) return;
+    const pubs = apexData.battle_royale && apexData.battle_royale.current;
+    if (pubs && pubs.map) {
+      $("glance-apex").hidden = false;
+      $("ga-map").textContent = pubs.map;
+      $("ga-time").textContent = formatLeft(secsLeft(pubs)).replace(" left", "");
+    }
     let expired = false;
     document.querySelectorAll(".map-timer").forEach((el) => {
       const left = secsLeft(apexData[el.dataset.mode].current);
@@ -987,8 +993,21 @@
     await transferTo(pick);
   }
 
+  // Home-screen "now playing" card
+  function renderGlanceMusic(item, isPlaying) {
+    const card = $("glance-music");
+    if (!item) { card.hidden = true; return; }
+    card.hidden = false;
+    $("gm-title").textContent = item.name + " · " + (item.artists || []).map((a) => a.name).join(", ");
+    const img = item.album && item.album.images && item.album.images.length ? item.album.images[item.album.images.length - 1].url : "";
+    $("gm-art").style.backgroundImage = img ? "url('" + encodeURI(img) + "')" : "";
+    $("gm-art").textContent = img ? "" : "♫";
+    $("gm-play").textContent = isPlaying ? "⏸" : "▶";
+  }
+
   async function refreshMusic() {
     if (DEMO) {
+      renderGlanceMusic({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }], album: { images: [{ url: "demo-cover.png" }] } }, true);
       renderNowPlaying({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }], album: { images: [{ url: "demo-cover.png" }] } });
       renderDeviceBtn(DEMO_DEVICES.find((d) => d.is_active));
       $("play-btn").textContent = "⏸";
@@ -1000,6 +1019,7 @@
       const st = await spotify("GET", "/me/player");
       lastState = st;
       renderNowPlaying(st && st.item);
+      renderGlanceMusic(st && st.item, st && st.is_playing);
       renderDeviceBtn(st && st.device);
       $("play-btn").textContent = st && st.is_playing ? "⏸" : "▶";
       $("play-btn").setAttribute("aria-label", st && st.is_playing ? "Pause" : "Play");
@@ -1112,6 +1132,20 @@
     applyBg(new URLSearchParams(location.search).get("bg") || localStorage.getItem("bg_style") || "cover");
     document.querySelectorAll("[data-bg]").forEach((b) => { b.onclick = () => applyBg(b.dataset.bg); });
     $("device-btn").onclick = () => showDeviceList();
+    $("glance-music").onclick = (e) => {
+      if (e.target.id === "gm-play") { run("toggle"); return; }
+      switchTab("music");
+    };
+    $("glance-apex").onclick = () => { switchTab("apex"); switchApexPane("maps"); };
+    $("help-btn").onclick = () => {
+      const box = $("help-box");
+      box.hidden = !box.hidden;
+      $("help-btn").setAttribute("aria-expanded", String(!box.hidden));
+    };
+    // Keep "now playing" fresh while the app is open (every 10 seconds).
+    setInterval(() => {
+      if (connected && !document.hidden && (currentTab === "music" || currentTab === "jarvis")) refreshMusic();
+    }, 10000);
     $("vol-slider").onchange = async (e) => {
       if (DEMO || !connected) return;
       try { await spotify("PUT", "/me/player/volume?volume_percent=" + e.target.value); } catch (err) { say(friendlyError(err)); }
@@ -1136,8 +1170,10 @@
       connected = false;
       $("login-box").hidden = true;
       setStatus("Preview", "ok");
+      refreshMusic();
       const h = location.hash.slice(1);
       if (h === "music" || h === "apex") switchTab(h);
+      if (h === "help") { $("help-box").hidden = false; }
       if (h === "music-devices") { switchTab("music"); showDeviceList(true); }
       if (h.startsWith("apex-")) {
         if (!getAccounts().length) setAccounts([{ name: "Naviendha", platform: "PC" }, { name: "Account 2", platform: "PC" }]);
@@ -1170,6 +1206,7 @@
     setConnected(true);
     setStatus("Spotify connected", "ok");
     getPlaylists().catch(() => {}); // warm up the playlist list
+    refreshMusic();
   }
 
   checkForUpdate();
