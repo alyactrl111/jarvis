@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 15;</script>
-  <link rel="stylesheet" href="style.css?v=15">
+  <script>window.JARVIS_VERSION = 16;</script>
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 15</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 16</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -63,6 +63,7 @@
       <div class="greeting">
         <p id="greet-time" class="greet-small"></p>
         <p class="greet-big">How can I help?</p>
+        <p id="mood-line" class="mood-line" hidden></p>
         <p class="sys-line"><span class="blink">▮</span> <span id="sys-text">ALL SYSTEMS ONLINE</span></p>
       </div>
 
@@ -181,7 +182,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v15</p>
+      <p class="version">Jarvis v16</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -421,6 +422,11 @@
         </details>
       </div>
 
+      <div class="lab-card notebook-card">
+        <p class="lab-h">JARVIS'S NOTEBOOK <small>what I've noticed about you</small></p>
+        <ul id="notebook" class="notebook"></ul>
+      </div>
+
       <div class="lab-card">
         <p class="lab-h">MISSION LOG <small>written automatically, kept on this phone</small></p>
         <ul id="mission-log" class="mission-log"></ul>
@@ -438,8 +444,8 @@
     <button class="tabbtn" data-tab="lab"><span class="ti">⬡</span>Lab</button>
   </nav>
 
-  <script src="config.js?v=15"></script>
-  <script src="meta.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="config.js?v=16"></script>
+  <script src="meta.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

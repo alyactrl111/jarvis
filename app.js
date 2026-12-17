@@ -556,6 +556,7 @@
       pendingAck = false;
       if (orb.classList.contains("thinking")) orbState(null);
       renderSuggestions();
+      applyMood();
       if (connected) setTimeout(refreshMusic, 700);
     }
   }
@@ -2234,7 +2235,7 @@
     });
     if (getHabits().length > 4) { const li = document.createElement("li"); li.className = "hint"; li.textContent = "+" + (getHabits().length - 4) + " more (rings show the first 4)"; leg.appendChild(li); }
   }
-  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); }
+  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
 
   // Focus timer (app must stay open, like the sleep timer)
   let focusMins = 25, focusTimer = null;
@@ -2334,6 +2335,108 @@
     return out;
   }
 
+  // ---------- Jarvis as a character: moods, speaking first, notebook ----------
+  function staleTodos() {
+    return getLists().todo.filter((t) => !t.done && Date.now() - (parseInt(t.id, 10) || Date.now()) > 3 * 86400e3).length;
+  }
+  function computeMood() {
+    const h = new Date().getHours();
+    const H = getHabits(), best = H.reduce((m, x) => Math.max(m, streakOf(x)), 0);
+    const allDone = H.length && H.every((x) => x.days[dayKey()]);
+    const day = loadJ("mission_log", {})[dayKey()] || {};
+    const stale = staleTodos();
+    if (h >= 1 && h < 5) return { key: "late", sys: "IT'S LATE. JUST SAYING.", line: quip("It's very late.", ["It's past " + (h % 12 || 12) + " AM. I don't sleep, but you should.", "Burning the midnight oil again, I see."]) };
+    if (allDone || best >= 5 || (day.rp || 0) >= 100) return { key: "proud", sys: "MORALE: EXCELLENT",
+      line: quip("You're doing well.", [allDone ? "Every habit done today. I'm almost emotional." : best >= 5 ? "A " + best + "-day streak. Rather impressive, " + userName() + "." : "Up " + day.rp + " RP today. Do carry on."]) };
+    if (stale >= 3 || (day.rp || 0) <= -75) return { key: "concern", sys: "MILD CONCERN DETECTED",
+      line: quip("A few things need attention.", [stale >= 3 ? stale + " to-dos have been gathering dust for days. Just an observation." : "Down " + Math.abs(day.rp) + " RP today. Perhaps a short break?"]) };
+    return { key: "calm", sys: null, line: "" };
+  }
+  function applyMood() {
+    const m = computeMood();
+    document.body.classList.remove("mood-proud", "mood-concern", "mood-late");
+    if (m.key !== "calm") document.body.classList.add("mood-" + m.key);
+    const el = $("mood-line"); if (el) { el.textContent = m.line; el.hidden = !m.line; }
+    if (m.sys) { const sl = $("sys-text"); if (sl) sl.textContent = m.sys; }
+    return m;
+  }
+  function morningBriefSpec() {
+    const rows = [];
+    if (wxData && wxData.current) rows.push(["WEATHER", Math.round(wxData.current.temperature_2m) + "° · " + wx(wxData.current.weather_code)[1] + (isWindy() ? " · windy" : ""), wxAlerts.length ? "bad" : isWindy() ? "warn" : ""]);
+    for (const a of wxAlerts.slice(0, 1)) rows.push(["ALERT", a.event, "bad"]);
+    const L = getLists();
+    const due = L.remind.filter((r) => !r.done && r.when && new Date(r.when).getTime() <= Date.now() + 12 * 3600e3);
+    for (const r of due.slice(0, 2)) rows.push(["REMINDER", r.text, "warn"]);
+    const open = L.todo.filter((t) => !t.done).length;
+    rows.push(["TO-DOS", open ? String(open) + " open" : "all clear", open ? "" : "ok"]);
+    const H = getHabits(); if (H.length) rows.push(["HABITS", H.map((h) => h.name).slice(0, 3).join(", "), ""]);
+    const pubs = apexData && apexData.ranked && apexData.ranked.current;
+    if (pubs) rows.push(["RANKED MAP", pubs.map]);
+    return rows;
+  }
+  // Jarvis speaks first: a morning briefing once per morning, a gentle nudge once per late night.
+  async function speakFirst() {
+    const h = new Date().getHours(), k = dayKey();
+    const forced = DEMO && /^#first-(morning|night)$/.test(location.hash) ? location.hash.slice(7) : null;
+    if (forced === "morning" || (!DEMO && h >= 5 && h < 11 && localStorage.getItem("first_morning") !== k)) {
+      localStorage.setItem("first_morning", k);
+      try { if (DEMO || getLoc()) await loadWeather(); } catch (_) {}
+      try { if (apexReady() && !apexData) await loadApex(); } catch (_) {}
+      const rows = morningBriefSpec();
+      holo({ kicker: "MORNING BRIEFING · UNPROMPTED", big: greeting().toUpperCase() + ", " + userName().toUpperCase(), sub: quip("Here's your day.", ["I took the liberty of preparing your day.", "Before you ask, here's your day."]),
+        rows, open: () => say(buildBriefing()), openText: "🔊 READ IT TO ME", stay: 25000 });
+      return;
+    }
+    const lateKey = h < 5 ? (() => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d); })() : k;
+    if (forced === "night" || (!DEMO && (h >= 23 || h < 4) && localStorage.getItem("first_night") !== lateKey)) {
+      localStorage.setItem("first_night", lateKey);
+      holo({ kicker: "UNPROMPTED · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), big: "IT'S GETTING LATE",
+        sub: quip("Want to wind down?", ["Not that I'm counting, but it's " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". Shall I wind things down?", "May I suggest the goodnight sequence? Purely in the interest of your morning."]),
+        choices: [{ label: "Goodnight sequence", pick: () => run("goodnight jarvis") }, { label: "Sleep timer 30m", pick: () => run("stop the music in 30 minutes") },
+                  { label: "Five more minutes", ghost: true, pick: () => toast(quip("Fine.", ["Five minutes. I'm counting.", "Very well. I'll pretend I didn't see the time."])) }], stay: 30000 });
+    }
+  }
+  // Jarvis's notebook: what he's noticed about you, in his own words
+  function notebook() {
+    const log = loadJ("learn_log", []), out = [];
+    const days = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+    const fmtH = (h) => (h % 12 || 12) + (h < 12 ? " AM" : " PM");
+    const count = (arr, f) => { const c = {}; arr.forEach((e) => { const k = f(e); c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]; };
+    if (log.length >= 5) {
+      const hr = count(log, (e) => e.h); out.push(["⏱", "Most active around " + fmtH(+hr[0]) + ".", +hr[0] >= 23 || +hr[0] < 4 ? "A creature of the night." : +hr[0] < 9 ? "An early riser. Admirable." : "Sensible hours. Mostly."]);
+      const apex = log.filter((e) => /^(apex|mission|squad|gametime|apexrank)/.test(e.type) || /ranked/i.test(e.t));
+      if (apex.length >= 3) { const d = count(apex, (e) => e.w); out.push(["▲", "Plays Apex most on " + days[+d[0]] + ".", "I've started clearing my schedule."]); }
+      const skips = log.filter((e) => e.type === "next").length;
+      if (skips >= 5) out.push(["⏭", "Skipped " + skips + " songs so far.", skips > 20 ? "Your playlists may need a word with you." : "Discerning taste, clearly."]);
+      const habitLogs = log.filter((e) => e.type === "habit");
+      if (habitLogs.length >= 3) { const hh = count(habitLogs, (e) => e.h); out.push(["🔥", "Logs habits around " + fmtH(+hh[0]) + ".", "Consistency suits you."]); }
+    }
+    const H = getHabits(); const bh = H.map((h) => ({ h, s: streakOf(h) })).sort((a, b) => b.s - a.s)[0];
+    if (bh && bh.s >= 2) out.push(["★", "Best streak: " + bh.h.name + ", " + bh.s + " days.", bh.s >= 7 ? "Frankly heroic." : "Building nicely."]);
+    const pc = loadJ("pl_counts", {}); const cache = loadJ("playlists_cache2", null); const pls = (cache && cache.items) || [];
+    const fav = Object.entries(pc).sort((a, b) => b[1] - a[1])[0]; const favName = fav && (pls.find((p) => p.id === fav[0]) || {}).name;
+    const ml = loadJ("mission_log", {}); const music = {}; Object.values(ml).forEach((d) => (d.music || []).forEach((m) => { music[m] = (music[m] || 0) + 1; }));
+    const topM = favName || (Object.entries(music).sort((a, b) => b[1] - a[1])[0] || [])[0];
+    if (topM) out.push(["♫", "Favourite playlist: " + topM + ".", "I could hum it, if I had a mouth."]);
+    const focus = Object.values(ml).reduce((n, d) => n + (d.focus || 0), 0);
+    if (focus) out.push(["◎", focus + " minutes of focus logged.", focus >= 120 ? "Impressive discipline." : "A promising start."]);
+    const taught = Object.keys(getAliases()).length;
+    if (taught) out.push(["✎", "Taught me " + taught + " new phrase" + (taught > 1 ? "s" : "") + ".", "An excellent teacher. Mostly patient."]);
+    const stale = staleTodos(); if (stale) out.push(["☐", stale + " to-do" + (stale > 1 ? "s" : "") + " older than 3 days.", "I'm not nagging. I'm noticing."]);
+    return out;
+  }
+  function renderNotebook() {
+    const ul = $("notebook"); if (!ul) return;
+    const N = notebook();
+    ul.innerHTML = N.length ? "" : '<li class="hint">Still observing, ' + esc(userName()) + '. Give me a few days and I\'ll have opinions.</li>';
+    for (const [ic, fact, quipTxt] of N) {
+      const li = document.createElement("li");
+      li.innerHTML = '<span class="nb-ic"></span><div><p class="nb-fact"></p><p class="nb-quip"></p></div>';
+      li.children[0].textContent = ic; li.querySelector(".nb-fact").textContent = fact; li.querySelector(".nb-quip").textContent = witOn() ? quipTxt : "";
+      ul.appendChild(li);
+    }
+  }
+
   // ---------- Holographic panels (answers pop out of the orb) ----------
   let holoTimer = null;
   const BOOT_TIME = Date.now();
@@ -2353,7 +2456,7 @@
         (spec.sub ? '<p class="holo-sub">' + esc(spec.sub) + '</p>' : "") +
         rows +
         (spec.choices ? '<div class="holo-choices">' + spec.choices.map((c, i) => '<button class="holo-choice' + (c.ghost ? " ghost" : "") + '" data-i="' + i + '">' + esc(c.label) + '</button>').join("") + '</div>' : "") +
-        (spec.open ? '<button class="holo-open">OPEN ' + esc(spec.openLabel || "") + ' ›</button>' : "") +
+        (spec.open ? '<button class="holo-open">' + esc(spec.openText || ("OPEN " + (spec.openLabel || ""))) + ' ›</button>' : "") +
         '<div class="holo-scan"></div>' +
       '</div>';
     host.hidden = false;
@@ -2483,6 +2586,16 @@
       if (location.hash === "#lab-focus") { localStorage.setItem("focus_at", String(Date.now() + 17 * 60000 + 42000)); localStorage.setItem("focus_len", "25"); }
       setTimeout(() => { switchTab("lab"); if (location.hash === "#lab-week") weeklyReport(); if (location.hash === "#lab-focus") { armFocus(); document.querySelector(".lab-card.focus").scrollIntoView({ block: "center" }); } }, 300); return; }
     if (location.hash === "#apex-timeline") { saveJ("fav_maps", ["Olympus", "E-District"]); setTimeout(() => { switchTab("apex"); switchApexPane("maps"); setTimeout(() => $("map-timeline").scrollIntoView({ block: "center" }), 600); }, 300); return; }
+    if (location.hash === "#notebook" || location.hash === "#mood-proud" || location.hash === "#mood-concern") {
+      const now = Date.now(), log = [];
+      const add = (t, type, n, h, w) => { for (let i = 0; i < n; i++) log.push({ t, k: normalize(t), type, h, w, at: now - i * 86400e3 }); };
+      add("Mission briefing", "mission", 5, 21, 4); add("Skip", "next", 9, 22, 4); add("I went to the gym", "habit", 4, 18, 2); add("Gym protocol", "protocol", 4, 22, 1);
+      saveJ("learn_log", log); saveJ("learn_alias", { "launch the gym thing": "Gym protocol", "hows the lobby": "Who's online?", "hype mode": "Game time" });
+      const mk = (n, pat) => { const days = {}; pat.forEach((on, i) => { if (on) { const d = new Date(); d.setDate(d.getDate() - i); days[dayKey(d)] = true; } }); return { id: n, name: n, days }; };
+      if (location.hash === "#mood-concern") { saveHabits([mk("Gym", [0,0,1,0,0,0,0])]); saveLists({ todo: [{ id: String(now - 6 * 86400e3), text: "Clean room", done: false }, { id: String(now - 5 * 86400e3), text: "Email school", done: false }, { id: String(now - 4 * 86400e3), text: "Return package", done: false }], remind: [], notes: [] }); }
+      else saveHabits([mk("Gym", [1,1,1,1,1,1,0]), mk("Water", [1,1,1,1,1,1,1])]);
+      saveJ("mission_log", { [dayKey()]: { focus: 75, music: ["Gym"], rp: location.hash === "#mood-concern" ? -90 : 140 } });
+      setTimeout(() => { applyMood(); if (location.hash === "#notebook") { switchTab("lab"); setTimeout(() => $("notebook").scrollIntoView({ block: "center" }), 100); } }, 300); return; }
     if (location.hash === "#teach") { setTimeout(() => run("fire up the hype stuff"), 300); return; }
     if (location.hash === "#goodnight") { setTimeout(() => run("goodnight jarvis"), 300); return; }
     if (location.hash === "#protocols") { setTimeout(() => { $("proto-btn").click(); }, 200); return; }
@@ -2685,6 +2798,8 @@
     initLab();
     renderSuggestions();
     startWave();
+    applyMood();
+    (function afterBoot() { const b = $("boot"); if (b && b.style.display !== "none") { setTimeout(afterBoot, 300); return; } setTimeout(speakFirst, 500); })();
     armSleep();
     document.querySelectorAll("[data-sleep]").forEach((b) => { b.onclick = () => { const m = +b.dataset.sleep; setSleep(m); toast(m ? "Music stops in " + m + " minutes. Keep the app open." : "Sleep timer off."); }; });
     $("squad-form").onsubmit = (e) => {
