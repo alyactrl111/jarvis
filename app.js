@@ -56,6 +56,7 @@
     if (name === "music") refreshMusic();
     if (name === "today") loadToday();
     if (name === "lists") switchListPane(listPane);
+    if (name === "lab") renderLab();
   }
 
   let cachedVoice = null;
@@ -309,6 +310,17 @@
   function parseCommand(raw) {
     const t = normalize(raw).replace(/^(hey |ok |okay )?jarvis /, "").replace(/ please$/, "").replace(/^please /, "");
     if (t === "toggle") return { type: "toggle" };
+    const alias = getAliases()[t];
+    if (alias && normalize(alias) !== t) return parseCommand(alias);
+    const fm = t.match(/^(?:focus|focus mode|start focus|start a focus session)(?: for (\d+) ?(?:minutes?|mins?))?$/);
+    if (fm) return { type: "focus", mins: fm[1] ? +fm[1] : 25 };
+    if (/^(stop focus|end focus|cancel focus)$/.test(t)) return { type: "focus", mins: 0 };
+    if (/^(weekly report|my week|how was my week|week in review)$/.test(t)) return { type: "weekly" };
+    if (/^(open (the )?lab|the lab|lab)$/.test(t)) return { type: "lab" };
+    if (/^(what have you learned|what did you learn|what do you know about me|what have you learnt)( about me)?$/.test(t)) return { type: "learned" };
+    if (/^(forget (everything|what you learned|what youve learned|me)|reset (your )?(memory|learning))$/.test(t)) return { type: "forget" };
+    const cm = t.match(/^(?:call me|my name is|my names) (.+)$/);
+    if (cm) return { type: "callme", name: cm[1] };
     // v13 commands
     let pm = t.match(/^(?:activate |initiate |engage |start |run )?(?:the )?(.+?) protocol$/);
     if (pm) return { type: "protocol", name: pm[1] };
@@ -318,7 +330,7 @@
     if (/(cancel|stop|turn off) (the )?sleep timer/.test(t)) return { type: "sleep", mins: 0 };
     if (/(whos|who is|anyone|is my squad|squad) (online|on|playing)|squad status|squad check|scan for (my )?squad/.test(t)) return { type: "squad" };
     let hm = t.match(/^(?:i )?(?:went to the|went to|did (?:my )?|finished (?:my )?|log |check off |mark |done with (?:my )?)(.+?)(?: done| as done| today)?$/);
-    if (hm && getHabits().some((h) => similarity(hm[1], h.name) > 0.6)) return { type: "habit", name: hm[1] };
+    if (hm && (getHabits().some((h) => similarity(hm[1], h.name) > 0.6) || /^(i )?(went to|did my|finished my|log )/.test(t))) return { type: "habit", name: hm[1] };
     if (/^log (water|gym|sleep|stretch|workout|reading)$/.test(t)) return { type: "habit", name: t.slice(4) };
     const chat = smallTalk(t);
     if (chat !== undefined) return { type: "chat", line: chat };
@@ -387,8 +399,10 @@
     orbState("thinking");
     try {
       const cmd = parseCommand(text);
+      if (cmd.type === "unknown") { teachMe(text); return; }
+      learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -489,8 +503,32 @@
           break;
         case "habit": {
           const r = checkHabit(cmd.name);
-          if (currentTab === "lists" && listPane === "habits") renderHabits();
+          if (currentTab === "lab") renderLab();
           say(r.h.name + " logged. " + (r.streak > 1 ? quip(r.streak + "-day streak.", [r.streak + "-day streak. I'm genuinely impressed.", r.streak + " days running. Don't stop now.", "That's " + r.streak + " in a row. Splendid."]) : quip("Day one.", ["Day one. Every streak starts somewhere.", "Logged. Day one of greatness."])));
+          break;
+        }
+        case "focus":
+          if (cmd.mins) { startFocus(cmd.mins); say(quip("Focus mode for " + cmd.mins + " minutes.", ["Focus mode engaged for " + cmd.mins + " minutes. I'll hold your calls.", cmd.mins + " minutes on the clock. Distractions are now my problem."])); }
+          else { stopFocus(false); say("Focus mode off."); }
+          break;
+        case "weekly":
+          weeklyReport();
+          break;
+        case "lab":
+          switchTab("lab"); say(quip("Opening the Lab.", ["Welcome to the Lab. Mind the wiring.", "The Lab is open. Try not to blow anything up."]));
+          break;
+        case "learned":
+          learnedReport();
+          break;
+        case "forget":
+          ["learn_log", "learn_alias", "pl_counts"].forEach((k) => localStorage.removeItem(k));
+          renderSuggestions();
+          say(quip("Done. I've forgotten what I learned.", ["Memory wiped. Who are you again? Kidding. Mostly.", "Done. A clean slate. Do be gentle with me this time."]));
+          break;
+        case "callme": {
+          const n = cmd.name.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 24);
+          localStorage.setItem("user_name", n);
+          say(quip("Okay, " + n + ".", ["Very good. " + n + " it is.", "Noted, " + n + ". I'll use it wisely."]));
           break;
         }
         case "chat":
@@ -517,6 +555,7 @@
     } finally {
       pendingAck = false;
       if (orb.classList.contains("thinking")) orbState(null);
+      renderSuggestions();
       if (connected) setTimeout(refreshMusic, 700);
     }
   }
@@ -538,6 +577,7 @@
         try { await spotify("PUT", "/me/player/shuffle?state=true&device_id=" + d.id); } catch (_) {}
       }
       await spotify("PUT", "/me/player/play?device_id=" + d.id, { context_uri: best.item.uri });
+      bumpPlaylist(best.item.id);
       const pn = best.item.name.toLowerCase();
       const extra = !witOn() ? "" : /gym|workout|lift|run/.test(pn) ? " Try not to drop anything heavy." : /chill|sleep|lofi|relax/.test(pn) ? " Adjusting the mood accordingly." : /game|apex|grind/.test(pn) ? " Good luck out there." : lateNight() ? " A bold choice for this hour." : "";
       say("Playing " + best.item.name + (shuffle ? " on shuffle." : ".") + extra);
@@ -641,7 +681,7 @@
     const now = Math.floor(Date.now() / 1000);
     const slot = (map, code, mins, nextMap, nextCode, extra = {}) => ({
       current: { map, code, end: now + mins * 60, remainingSecs: mins * 60, ...extra },
-      next: { map: nextMap, code: nextCode, start: now + mins * 60 },
+      next: { map: nextMap, code: nextCode, start: now + mins * 60, end: now + mins * 120 },
     });
     return {
       battle_royale: slot("Broken Moon", "broken_moon_rotation", 47, "E-District", "edistrict_rotation"),
@@ -728,6 +768,7 @@
       card.querySelector(".map-next").textContent = m.next && m.next.map ? "Next: " + m.next.map : "";
       box.appendChild(card);
     }
+    renderTimeline();
     tickApex();
   }
 
@@ -872,6 +913,7 @@
     }
     statsCache[k] = { at: Date.now(), data };
     trackDay(acct, data);
+    try { const dd = dayDelta(acct, data); if (dd && acct === (getAccounts()[activeAcct] || getAccounts()[0])) logDay((x) => { x.rp = dd.rp; }); } catch (_) {}
     return data;
   }
 
@@ -1094,7 +1136,7 @@
       grid.firstChild.textContent = connected ? "No playlists found." : "Connect Spotify to see your playlists.";
       return;
     }
-    for (const pl of lists.slice(0, 8)) {
+    for (const pl of sortByFavourite(lists).slice(0, 8)) {
       const b = document.createElement("button");
       b.className = "pl";
       b.innerHTML = '<span class="pl-img"></span><span class="pl-name"></span>';
@@ -1568,6 +1610,7 @@
     }
     const patch = (news.gaming || []).find((it) => /apex/i.test(it.title) && /patch|update|notes|nerf|buff/i.test(it.title) && Date.now() - it.at < 3 * 86400e3);
     if (patch) rows.push(["📝", "New Apex patch", ago(patch.at), "blue", patch.link]);
+    rows.push(...favHeadsUp());
     if (lastDelta && lastDelta.rp) rows.push(["📈", "RP today: " + (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp.toLocaleString(), "", lastDelta.rp > 0 ? "green" : "red"]);
     if (isWindy()) rows.push(["💨", "Windy", "gusts " + Math.round(wxData.current.wind_gusts_10m) + " mph", "amber"]);
     const d = wxData && wxData.daily;
@@ -1641,7 +1684,6 @@
     $("list-input").placeholder = LIST_PH[name];
     $("list-when").hidden = name !== "remind";
     $("list-note").hidden = name !== "remind";
-    if (name === "habits") { renderHabits(); return; }
     renderLists();
   }
 
@@ -1661,7 +1703,7 @@
       li.querySelector(".todo-text").textContent = it.text;
       if (it.when) li.querySelector(".todo-when").textContent = (due ? "⏰ Due " : "⏰ ") + new Date(it.when).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
       const chk = li.querySelector(".check");
-      if (chk) chk.onclick = () => { const A = getLists(); const x = A[listPane].find((y) => y.id === it.id); if (x) x.done = !x.done; saveLists(A); renderLists(); };
+      if (chk) chk.onclick = () => { const A = getLists(); const x = A[listPane].find((y) => y.id === it.id); if (x) { x.done = !x.done; logDay((d) => { d.todos = Math.max(0, (d.todos || 0) + (x.done ? 1 : -1)); }); } saveLists(A); renderLists(); };
       li.querySelector(".del").onclick = () => { const A = getLists(); A[listPane] = A[listPane].filter((y) => y.id !== it.id); saveLists(A); renderLists(); };
       ul.appendChild(li);
     }
@@ -1828,7 +1870,7 @@
     sleepTimer = setTimeout(async () => {
       localStorage.removeItem("sleep_at"); armSleep();
       try { if (connected) await spotify("PUT", "/me/player/pause"); } catch (_) {}
-      toast(quip("Sleep timer done. Music paused.", ["Sleep timer done. Music paused. Sweet dreams.", "Music off. Goodnight, Sage."]));
+      toast(quip("Sleep timer done. Music paused.", ["Sleep timer done. Music paused. Sweet dreams.", "Music off. Goodnight, " + userName() + "."]));
     }, at - Date.now());
   }
 
@@ -1854,9 +1896,11 @@
     if (!h) { h = { id: Date.now().toString(36), name: name.charAt(0).toUpperCase() + name.slice(1), days: {} }; H.push(h); }
     if (on) h.days[dayKey()] = true; else delete h.days[dayKey()];
     saveHabits(H);
+    if (on) logDay((d) => { d.habits = Array.from(new Set((d.habits || []).concat(h.name))); });
     return { h, streak: streakOf(h) };
   }
-  function renderHabits() {
+  function renderHabits() { renderLab(); }
+  function renderHabitsOld() {
     const ul = $("list-items");
     const H = getHabits();
     ul.innerHTML = "";
@@ -1987,7 +2031,7 @@
     say(opener + line);
   }
   function initProtocols() {
-    $("proto-btn").onclick = () => { const b = $("proto-box"); b.hidden = !b.hidden; $("proto-btn").setAttribute("aria-expanded", String(!b.hidden)); if (!b.hidden) renderProtocols(); };
+    $("proto-btn").onclick = () => { switchTab("lab"); setTimeout(() => $("proto-box").scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
     $("proto-form").onsubmit = (e) => {
       e.preventDefault();
       const name = $("pf-name").value.trim().replace(/\s*protocol$/i, "");
@@ -2022,10 +2066,272 @@
     document.body.classList.add("powerdown");
     const sysT = $("sys-text"), sysPrev = sysT ? sysT.textContent : "";
     if (sysT) sysT.textContent = "POWERING DOWN";
-    holo({ kicker: "END OF DAY REPORT", big: "GOODNIGHT, SAGE", rows, stay: 15000 });
-    say(quip("Good night." + wline, ["Powering down." + wline + (open ? " " + open + " to-do" + (open > 1 ? "s" : "") + " will keep until morning." : " Your list is clear, remarkably.") + " Sleep well, Sage.",
+    holo({ kicker: "END OF DAY REPORT", big: "GOODNIGHT, " + userName().toUpperCase(), rows, stay: 15000 });
+    say(quip("Good night." + wline, ["Powering down." + wline + (open ? " " + open + " to-do" + (open > 1 ? "s" : "") + " will keep until morning." : " Your list is clear, remarkably.") + " Sleep well, " + userName() + ".",
       "Shutting things down." + wline + " I'll keep watch. Good night."]));
     setTimeout(() => { document.body.classList.remove("powerdown"); if (sysT) sysT.textContent = sysPrev; }, DEMO ? 600000 : 9000);
+  }
+
+  // ---------- Learning (everything stays on this phone) ----------
+  const userName = () => localStorage.getItem("user_name") || "Sage";
+  const loadJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch (_) { return d; } };
+  const saveJ = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  const NO_LEARN = /^(unknown|chat|learned|forget|callme)$/;
+  function learnRecord(text, cmd) {
+    if (NO_LEARN.test(cmd.type) || cmd.type === "toggle") return;
+    const log = loadJ("learn_log", []);
+    const d = new Date();
+    log.push({ t: text.trim().replace(/[.?!]+$/, ""), k: normalize(text), type: cmd.type, h: d.getHours(), w: d.getDay(), at: Date.now() });
+    saveJ("learn_log", log.slice(-600));
+    logDay((x) => { x.cmds = (x.cmds || 0) + 1; if (cmd.type === "playlist" && cmd.name) x.music = Array.from(new Set((x.music || []).concat(cmd.name))).slice(-5); });
+  }
+  function getAliases() { return loadJ("learn_alias", {}); }
+  function suggestions(max = 3) {
+    const log = loadJ("learn_log", []);
+    const now = new Date(), h = now.getHours(), w = now.getDay();
+    const by = {};
+    for (const e of log) {
+      if (/^(sleep|habit|listadd|volume|next|previous|pause|resume)$/.test(e.type)) continue;
+      const dh = Math.min(Math.abs(e.h - h), 24 - Math.abs(e.h - h));
+      const ageDays = (Date.now() - e.at) / 86400e3;
+      const sc = (dh <= 1 ? 2 : dh <= 2 ? 0.8 : 0.15) + (e.w === w ? 0.5 : 0) + Math.max(0, 1 - ageDays / 30) * 0.5;
+      const g = by[e.k] || (by[e.k] = { t: e.t, n: 0, s: 0 });
+      g.n++; g.s += sc; g.t = e.t;
+    }
+    return Object.values(by).filter((g) => g.n >= 2).sort((a, b) => b.s - a.s).slice(0, max);
+  }
+  function renderSuggestions() {
+    const row = $("suggest-row"); if (!row) return;
+    const sug = suggestions();
+    row.hidden = !sug.length;
+    row.innerHTML = sug.length ? '<span class="suggest-h">⚡ FOR YOU</span>' : "";
+    for (const g of sug) {
+      const b = document.createElement("button");
+      b.className = "chip suggest"; b.textContent = "› " + g.t.charAt(0).toUpperCase() + g.t.slice(1);
+      b.onclick = () => run(g.t);
+      row.appendChild(b);
+    }
+  }
+  function bumpPlaylist(id) { const c = loadJ("pl_counts", {}); c[id] = (c[id] || 0) + 1; saveJ("pl_counts", c); }
+  function sortByFavourite(lists) {
+    const c = loadJ("pl_counts", {});
+    return lists.map((p, i) => ({ p, i })).sort((a, b) => ((c[b.p.id] || 0) - (c[a.p.id] || 0)) || (a.i - b.i)).map((x) => x.p);
+  }
+  // "What did you mean?" picker for commands Jarvis doesn't understand.
+  const TEACH_BASE = ["What's the Apex map?", "What's the ranked map?", "What's my Apex rank?", "Mission briefing", "Who's online?",
+    "What's the weather?", "Brief me", "Status report", "Game time", "Pause", "Skip", "Volume up", "Volume down", "Play on my computer",
+    "Play on my phone", "What's on my list?", "Goodnight Jarvis", "Tell me a joke", "Gaming news", "AI news", "Stop the music in 30 minutes", "What's playing?"];
+  function teachCandidates(text) {
+    const cands = TEACH_BASE.slice();
+    for (const p of getProtocols()) cands.push(p.name + " protocol");
+    const cache = loadJ("playlists_cache2", null);
+    const pls = (cache && (cache.items || cache.lists || cache.data)) || [];
+    sortByFavourite(pls).slice(0, 12).forEach((p) => p && p.name && cands.push("Play " + p.name));
+    const words = new Set(normalize(text).split(" ").filter((w) => w.length > 2));
+    return cands.map((c) => {
+      const cw = normalize(c).split(" ");
+      const overlap = cw.filter((w) => words.has(w) || [...words].some((x) => x.length > 3 && (w.startsWith(x.slice(0, 4)) || x.startsWith(w.slice(0, 4))))).length;
+      return { c, s: similarity(text, c) + overlap * 0.6 };
+    }).sort((a, b) => b.s - a.s).slice(0, 6).map((x) => x.c);
+  }
+  function teachMe(text) {
+    const choices = teachCandidates(text);
+    orbState(null);
+    holo({ kicker: "LEARNING MODE", big: "WHAT DID YOU MEAN?", sub: "“" + text + "”. Tap the right one and I'll remember it.",
+      choices: choices.map((c) => ({ label: c, pick: () => {
+        const A = getAliases(); A[normalize(text)] = c; saveJ("learn_alias", A);
+        run(c);
+        setTimeout(() => toast("Learned: “" + text + "” → “" + c + "”"), 400);
+      } })).concat([{ label: "None of these", ghost: true, pick: () => say(quip("No problem.", ["Very well. I'll pretend that never happened.", "Understood. Some things are best left unsaid."])) }]),
+      stay: 30000 });
+    say(quip("I didn't catch that. What did you mean?", ["I'm not sure what you meant. Pick one, and I'll remember it next time.", "That's a new one. Teach me. Pick the right command."]));
+  }
+  function learnedReport() {
+    const log = loadJ("learn_log", []), A = getAliases(), pc = loadJ("pl_counts", {});
+    const byCmd = {}; const hours = new Array(24).fill(0);
+    for (const e of log) { byCmd[e.t.toLowerCase()] = (byCmd[e.t.toLowerCase()] || 0) + 1; hours[e.h]++; }
+    const topCmd = Object.entries(byCmd).sort((a, b) => b[1] - a[1])[0];
+    const peak = log.length ? hours.indexOf(Math.max(...hours)) : null;
+    const fmtH = (h) => (h % 12 || 12) + (h < 12 ? " AM" : " PM");
+    const cache = loadJ("playlists_cache2", null);
+    const pls = (cache && (cache.items || cache.lists || cache.data)) || [];
+    const favId = Object.entries(pc).sort((a, b) => b[1] - a[1])[0];
+    const fav = favId && (pls.find((p) => p.id === favId[0]) || {}).name;
+    const H = getHabits(); const bestH = H.map((h) => ({ h, s: streakOf(h) })).sort((a, b) => b.s - a.s)[0];
+    const rows = [["NAME", userName()], ["COMMANDS HEARD", String(log.length)], ["PHRASES TAUGHT", String(Object.keys(A).length)]];
+    if (topCmd) rows.push(["FAVOURITE COMMAND", "“" + topCmd[0] + "” ×" + topCmd[1]]);
+    if (fav) rows.push(["TOP PLAYLIST", fav]);
+    if (peak != null) rows.push(["MOST ACTIVE", "around " + fmtH(peak)]);
+    if (bestH && bestH.s) rows.push(["BEST STREAK", bestH.h.name + " · " + bestH.s + " days", "ok"]);
+    holo({ kicker: "MEMORY BANKS", big: "WHAT I KNOW ABOUT YOU", sub: "Stored only on this phone.", rows, stay: 20000 });
+    let line = log.length < 5 ? "Not much yet, " + userName() + ". Give me a few days and I'll be insufferably well informed."
+      : "I've heard " + log.length + " commands" + (topCmd ? ". Your favourite is " + topCmd[0] : "") + (peak != null ? ", and you're most active around " + fmtH(peak) : "") + "." + (Object.keys(A).length ? " You've taught me " + Object.keys(A).length + " new phrase" + (Object.keys(A).length > 1 ? "s" : "") + "." : "");
+    say(line);
+  }
+
+  // ---------- The Lab: mission log, vitals, focus, weekly report ----------
+  function logDay(fn, key) {
+    const L = loadJ("mission_log", {});
+    const k = key || dayKey();
+    const d = L[k] || {};
+    fn(d); L[k] = d;
+    const keys = Object.keys(L).sort();
+    while (keys.length > 60) delete L[keys.shift()];
+    saveJ("mission_log", L);
+  }
+  function dayLine(d) {
+    const bits = [];
+    if (d.rp) bits.push((d.rp > 0 ? "+" : "") + d.rp + " RP");
+    if (d.habits && d.habits.length) bits.push(d.habits.join(", ") + " ✓");
+    if (d.todos) bits.push(d.todos + " to-do" + (d.todos > 1 ? "s" : "") + " done");
+    if (d.focus) bits.push(d.focus + " min focus");
+    if (d.music && d.music.length) bits.push("▶ " + d.music.slice(-2).join(", "));
+    if (d.cmds) bits.push(d.cmds + " command" + (d.cmds > 1 ? "s" : ""));
+    return bits.join(" · ");
+  }
+  function renderMissionLog() {
+    const ul = $("mission-log"); if (!ul) return;
+    const L = loadJ("mission_log", {});
+    const keys = Object.keys(L).sort().reverse().slice(0, 7);
+    ul.innerHTML = keys.length ? "" : '<li class="hint">Nothing logged yet. Use Jarvis today and an entry will appear here.</li>';
+    for (const k of keys) {
+      const [y, m, d] = k.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      const li = document.createElement("li");
+      li.innerHTML = '<span class="ml-date"></span><span class="ml-text"></span>';
+      li.children[0].textContent = (k === dayKey() ? "TODAY" : dt.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }).toUpperCase());
+      li.children[1].textContent = dayLine(L[k]) || "Quiet day.";
+      ul.appendChild(li);
+    }
+  }
+  function renderVitals() {
+    const svg = $("vitals-svg"), leg = $("vitals-legend"); if (!svg) return;
+    const H = getHabits().slice(0, 4);
+    const NS = "http://www.w3.org/2000/svg";
+    let html = '<circle cx="100" cy="100" r="24" class="v-core"/><circle cx="100" cy="100" r="30" class="hud-line hair"/>';
+    H.forEach((h, i) => {
+      const r = 44 + i * 15, C = 2 * Math.PI * r, st = streakOf(h), frac = Math.min(st, 7) / 7, today = !!h.days[dayKey()];
+      html += '<circle cx="100" cy="100" r="' + r + '" class="v-track"/>' +
+        '<circle cx="100" cy="100" r="' + r + '" class="v-arc' + (today ? " on" : "") + '" stroke-dasharray="' + (C * Math.max(frac, 0.015)).toFixed(1) + ' ' + C.toFixed(1) + '" style="--i:' + i + '"/>';
+    });
+    const doneN = H.filter((h) => h.days[dayKey()]).length;
+    html += '<text x="100" y="98" class="v-num">' + doneN + '/' + H.length + '</text><text x="100" y="112" class="v-lbl">TODAY</text>';
+    svg.innerHTML = H.length ? html : '<circle cx="100" cy="100" r="24" class="v-core"/><text x="100" y="150" class="v-lbl">ADD A HABIT</text>';
+    leg.innerHTML = "";
+    if (!H.length) {
+      for (const n of ["Gym", "Water", "Sleep by 12"]) { const li = document.createElement("li"); li.className = "v-add"; li.textContent = "＋ " + n; li.onclick = () => { addHabit(n); renderLab(); }; leg.appendChild(li); }
+      return;
+    }
+    H.forEach((h, i) => {
+      const li = document.createElement("li"); const today = !!h.days[dayKey()], st = streakOf(h);
+      li.className = "v-item" + (today ? " on" : "");
+      li.innerHTML = '<i style="--i:' + i + '"></i><span></span><b></b><button class="del" aria-label="Delete">✕</button>';
+      li.children[1].textContent = h.name;
+      li.children[2].textContent = st ? (st >= 3 ? "🔥" : "") + st + "d" : "–";
+      li.onclick = (e) => { if (e.target.classList.contains("del")) { saveHabits(getHabits().filter((x) => x.id !== h.id)); renderLab(); return; }
+        const r = checkHabit(h.name, !today); renderLab(); if (!today) toast(h.name + " ✓" + (r.streak > 1 ? " · " + r.streak + "-day streak" : "")); };
+      leg.appendChild(li);
+    });
+    if (getHabits().length > 4) { const li = document.createElement("li"); li.className = "hint"; li.textContent = "+" + (getHabits().length - 4) + " more (rings show the first 4)"; leg.appendChild(li); }
+  }
+  function renderLab() { renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); }
+
+  // Focus timer (app must stay open, like the sleep timer)
+  let focusMins = 25, focusTimer = null;
+  function renderFocus() {
+    const at = Number(localStorage.getItem("focus_at") || 0), total = Number(localStorage.getItem("focus_len") || focusMins);
+    const arc = $("focus-arc"), tm = $("focus-time"), go = $("focus-go"); if (!arc) return;
+    const C = 2 * Math.PI * 52;
+    if (at && at > Date.now()) {
+      const left = at - Date.now(), frac = left / (total * 60000);
+      arc.setAttribute("stroke-dasharray", (C * frac).toFixed(1) + " " + C.toFixed(1));
+      tm.textContent = String(Math.floor(left / 60000)).padStart(2, "0") + ":" + String(Math.floor(left / 1000) % 60).padStart(2, "0");
+      go.textContent = "■ STOP"; document.body.classList.add("focusing");
+    } else {
+      arc.setAttribute("stroke-dasharray", C.toFixed(1) + " " + C.toFixed(1));
+      tm.textContent = String(focusMins).padStart(2, "0") + ":00";
+      go.textContent = "▶ ENGAGE"; document.body.classList.remove("focusing");
+    }
+  }
+  function startFocus(mins) {
+    focusMins = mins || focusMins;
+    localStorage.setItem("focus_at", String(Date.now() + focusMins * 60000));
+    localStorage.setItem("focus_len", String(focusMins));
+    armFocus();
+  }
+  function stopFocus(done) {
+    const len = Number(localStorage.getItem("focus_len") || 0), at = Number(localStorage.getItem("focus_at") || 0);
+    localStorage.removeItem("focus_at"); clearInterval(focusTimer);
+    const spent = done ? len : Math.max(0, Math.round((len * 60000 - (at - Date.now())) / 60000));
+    if (spent > 0) logDay((d) => { d.focus = (d.focus || 0) + spent; });
+    renderFocus();
+    if (done) { blip("done"); say(quip("Focus session complete.", ["Focus session complete. " + len + " minutes of pure productivity. I'm almost proud.", "Time's up. Excellent work. Do stretch something."])); }
+  }
+  function armFocus() {
+    clearInterval(focusTimer);
+    renderFocus();
+    const at = Number(localStorage.getItem("focus_at") || 0);
+    if (!at) return;
+    if (at <= Date.now()) { stopFocus(true); return; }
+    focusTimer = setInterval(() => { if (Number(localStorage.getItem("focus_at") || 0) <= Date.now()) stopFocus(true); else renderFocus(); }, 1000);
+  }
+  function initLab() {
+    document.querySelectorAll("[data-focus]").forEach((b) => { b.onclick = () => { focusMins = +b.dataset.focus; document.querySelectorAll("[data-focus]").forEach((x) => x.classList.toggle("on", x === b)); renderFocus(); }; });
+    $("focus-go").onclick = () => { if (Number(localStorage.getItem("focus_at") || 0) > Date.now()) stopFocus(false); else { startFocus(); toast("Focus engaged. Keep the app open."); } };
+    $("habit-form").onsubmit = (e) => { e.preventDefault(); const v = $("habit-input").value.trim(); if (!v) return; addHabit(v.charAt(0).toUpperCase() + v.slice(1)); $("habit-input").value = ""; renderLab(); };
+    $("lab-week").onclick = weeklyReport;
+    armFocus();
+  }
+  function weeklyReport() {
+    const L = loadJ("mission_log", {});
+    let rp = 0, todos = 0, focus = 0, cmds = 0, best = null; const habitDays = {}, music = {};
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(); d.setDate(d.getDate() - i); const e = L[dayKey(d)]; if (!e) continue;
+      rp += e.rp || 0; todos += e.todos || 0; focus += e.focus || 0; cmds += e.cmds || 0;
+      (e.habits || []).forEach((h) => { habitDays[h] = (habitDays[h] || 0) + 1; });
+      (e.music || []).forEach((m) => { music[m] = (music[m] || 0) + 1; });
+      const score = (e.habits || []).length * 2 + (e.todos || 0) + (e.focus || 0) / 15 + Math.max(0, e.rp || 0) / 50;
+      if (!best || score > best.s) best = { s: score, d };
+    }
+    const topH = Object.entries(habitDays).sort((a, b) => b[1] - a[1])[0];
+    const topM = Object.entries(music).sort((a, b) => b[1] - a[1])[0];
+    const rows = [["RP GAINED", (rp > 0 ? "+" : "") + rp, rp > 0 ? "ok" : rp < 0 ? "bad" : ""], ["TO-DOS DONE", String(todos)], ["FOCUS TIME", focus + " min"], ["COMMANDS", String(cmds)]];
+    if (topH) rows.push(["TOP HABIT", topH[0] + " · " + topH[1] + "/7 days", "ok"]);
+    if (topM) rows.push(["MOST PLAYED", topM[0]]);
+    if (best && best.s > 0) rows.push(["BEST DAY", best.d.toLocaleDateString([], { weekday: "long" })]);
+    holo({ kicker: "WEEKLY REPORT", big: "LAST 7 DAYS", rows, stay: 20000 });
+    say(cmds ? quip("Here's your week.", ["Your week in review. " + (rp ? (rp > 0 ? "Up " : "Down ") + Math.abs(rp) + " RP. " : "") + (topH ? topH[0] + " was your most consistent habit. " : "") + "Not bad at all.", "Weekly report ready. I've seen worse. I've also seen better, but let's focus on the positives."])
+      : "Not much to report yet. Give me a week and I'll have opinions.");
+  }
+
+  // ---------- Apex map timeline + favourite maps ----------
+  function favMaps() { return loadJ("fav_maps", []); }
+  function toggleFav(map) { let f = favMaps(); f = f.includes(map) ? f.filter((x) => x !== map) : f.concat(map); saveJ("fav_maps", f); renderApex(); }
+  const hhmm = (sec) => sec ? new Date(sec * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  function renderTimeline() {
+    const box = $("map-timeline"); if (!box || !apexData) return;
+    const fav = favMaps();
+    box.innerHTML = "";
+    for (const mode of APEX_MODES) {
+      const m = apexData[mode.key]; if (!m || !m.current || !m.current.map) continue;
+      const row = document.createElement("div"); row.className = "tl-row";
+      const lbl = mode.key === "ltm" && m.current.eventName ? m.current.eventName.toUpperCase() : mode.label;
+      const seg = (x, now) => x && x.map ? '<button class="tl-seg' + (now ? " now" : "") + (fav.includes(x.map) ? " fav" : "") + '" data-map="' + esc(x.map) + '"><b>' + (fav.includes(x.map) ? "★ " : "☆ ") + esc(x.map) + '</b><small>' + (now ? "NOW → " + hhmm(x.end) : hhmm(x.start) + (x.end ? " → " + hhmm(x.end) : "")) + '</small></button>' : "";
+      row.innerHTML = '<span class="tl-mode ' + mode.cls + '">' + esc(lbl) + '</span><div class="tl-track">' + seg(m.current, true) + seg(m.next, false) + '</div>';
+      box.appendChild(row);
+    }
+    box.querySelectorAll("[data-map]").forEach((b) => { b.onclick = () => toggleFav(b.dataset.map); });
+  }
+  function favHeadsUp() {
+    if (!apexData) return [];
+    const fav = favMaps(), out = [];
+    for (const mode of APEX_MODES) {
+      const m = apexData[mode.key]; if (!m) continue;
+      const lbl = mode.key === "ranked" ? "Ranked" : mode.key === "ltm" ? "Mixtape" : "Pubs";
+      if (m.current && fav.includes(m.current.map)) out.push(["★", lbl + ": " + m.current.map + " is up", "now", "blue"]);
+      else if (m.next && fav.includes(m.next.map)) out.push(["★", lbl + ": " + m.next.map + " next", hhmm(m.next.start), ""]);
+    }
+    return out;
   }
 
   // ---------- Holographic panels (answers pop out of the orb) ----------
@@ -2046,6 +2352,7 @@
         (spec.big ? '<p class="holo-big">' + esc(spec.big) + '</p>' : "") +
         (spec.sub ? '<p class="holo-sub">' + esc(spec.sub) + '</p>' : "") +
         rows +
+        (spec.choices ? '<div class="holo-choices">' + spec.choices.map((c, i) => '<button class="holo-choice' + (c.ghost ? " ghost" : "") + '" data-i="' + i + '">' + esc(c.label) + '</button>').join("") + '</div>' : "") +
         (spec.open ? '<button class="holo-open">OPEN ' + esc(spec.openLabel || "") + ' ›</button>' : "") +
         '<div class="holo-scan"></div>' +
       '</div>';
@@ -2055,6 +2362,7 @@
     host.classList.add("show");
     host.querySelector(".holo-x").onclick = closeHolo;
     if (spec.open) host.querySelector(".holo-open").onclick = () => { closeHolo(); spec.open(); };
+    if (spec.choices) host.querySelectorAll(".holo-choice").forEach((b) => { b.onclick = () => { closeHolo(); spec.choices[+b.dataset.i].pick(); }; });
     if (!DEMO) holoTimer = setTimeout(closeHolo, spec.stay || 12000);
   }
   function closeHolo() {
@@ -2160,6 +2468,22 @@
   function demoStates() {
     if (!DEMO) return;
     if (location.hash === "#holo-weather") { setTimeout(() => run("what's the weather"), 300); return; }
+    if (location.hash === "#learn" || location.hash === "#learn-report") {
+      const h = new Date().getHours(), log = [], now = Date.now();
+      const add = (t, type, n, dh) => { for (let i = 0; i < n; i++) log.push({ t, k: normalize(t), type, h: (h + dh + 24) % 24, w: new Date().getDay(), at: now - i * 86400e3 }); };
+      add("Gym protocol", "protocol", 6, 0); add("Mission briefing", "mission", 5, 1); add("What's the weather?", "weather", 4, 0); add("Play Chill Vibes", "playlist", 3, -6);
+      saveJ("learn_log", log); saveJ("learn_alias", { "launch the gym thing": "Gym protocol", "hows the lobby": "Who's online?" });
+      setTimeout(() => { renderSuggestions(); if (location.hash === "#learn-report") run("what have you learned"); }, 300); return; }
+    if (location.hash === "#lab" || location.hash === "#lab-week" || location.hash === "#lab-focus") {
+      if (!getHabits().length) { const mk = (n, pat) => { const days = {}; pat.forEach((on, i) => { if (on) { const d = new Date(); d.setDate(d.getDate() - i); days[dayKey(d)] = true; } }); return { id: n, name: n, days }; };
+        saveHabits([mk("Gym", [1,1,1,0,1,1,0]), mk("Water", [1,1,1,1,1,1,1]), mk("Sleep by 12", [0,1,0,1,1,0,0]), mk("Stretch", [1,0,0,0,0,0,0])]); }
+      const ex = [{ rp: 135, habits: ["Gym", "Water"], todos: 2, focus: 25, music: ["Gym"], cmds: 14 }, { rp: -40, habits: ["Water", "Sleep by 12"], todos: 1, music: ["Chill Vibes"], cmds: 9 },
+        { rp: 210, habits: ["Gym", "Water"], focus: 50, cmds: 11 }, { habits: ["Water", "Sleep by 12"], todos: 3, cmds: 6 }];
+      const L = {}; ex.forEach((e, i) => { const d = new Date(); d.setDate(d.getDate() - i); L[dayKey(d)] = e; }); saveJ("mission_log", L);
+      if (location.hash === "#lab-focus") { localStorage.setItem("focus_at", String(Date.now() + 17 * 60000 + 42000)); localStorage.setItem("focus_len", "25"); }
+      setTimeout(() => { switchTab("lab"); if (location.hash === "#lab-week") weeklyReport(); if (location.hash === "#lab-focus") { armFocus(); document.querySelector(".lab-card.focus").scrollIntoView({ block: "center" }); } }, 300); return; }
+    if (location.hash === "#apex-timeline") { saveJ("fav_maps", ["Olympus", "E-District"]); setTimeout(() => { switchTab("apex"); switchApexPane("maps"); setTimeout(() => $("map-timeline").scrollIntoView({ block: "center" }), 600); }, 300); return; }
+    if (location.hash === "#teach") { setTimeout(() => run("fire up the hype stuff"), 300); return; }
     if (location.hash === "#goodnight") { setTimeout(() => run("goodnight jarvis"), 300); return; }
     if (location.hash === "#protocols") { setTimeout(() => { $("proto-btn").click(); }, 200); return; }
     if (location.hash === "#proto-run") { setTimeout(() => run("gym protocol"), 300); return; }
@@ -2192,7 +2516,7 @@
       o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.9);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
       o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 1.15);
-      setTimeout(() => blip("done"), 850);
+      setTimeout(() => blip("done"), 425);
     } catch (_) {}
   }
   function greeting() {
@@ -2219,7 +2543,7 @@
       clock.textContent = d.toTimeString().slice(0, 8);
       hex.textContent = "0x" + Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, "0") + " " + Math.floor(Math.random() * 0xffffffff).toString(16).toUpperCase().padStart(8, "0");
     }, 90);
-    const total = 2600; const start = performance.now();
+    const total = 1300; const start = performance.now();
     function frame(now) {
       const k = Math.min(1, (now - start) / total);
       const v = Math.round(k * 100);
@@ -2236,29 +2560,89 @@
       if (st !== "OK") li.lastChild.className = "warn";
       log.appendChild(li);
       while (log.children.length > 5) log.removeChild(log.firstChild);
-    }, 150 + i * 300));
+    }, 75 + i * 150));
     let closed = false;
     function close() {
       if (closed) return; closed = true;
       clearInterval(tick);
       el.classList.add("done");
-      setTimeout(() => { el.style.display = "none"; }, 700);
+      setTimeout(() => { el.style.display = "none"; }, 350);
     }
     setTimeout(() => {
       el.classList.add("ready");
       blip("done");
-    }, total + 150);
+    }, total + 75);
     // Tapping wakes the voice (iPhone only allows sound after a tap).
     $("boot-engage").onclick = () => {
       powerUp();
-      setTimeout(() => say(greeting() + ". All systems are online." + (witOn() ? pick([" How can I help?", " What are we breaking today?", lateNight() ? " It's rather late, but I'm not judging." : " Shall we begin?"]) : " How can I help?")), 900);
-      setTimeout(close, 600);
+      setTimeout(() => say(greeting() + ", " + userName() + ". All systems are online." + (witOn() ? pick([" How can I help?", " What are we breaking today?", lateNight() ? " It's rather late, but I'm not judging." : " Shall we begin?"]) : " How can I help?")), 450);
+      setTimeout(close, 300);
     };
     if (demoBoot && hash !== "#boot") return; // frozen preview states
     // No tap? Slip away quietly.
-    setTimeout(() => { if (!closed) close(); }, total + 5000);
+    setTimeout(() => { if (!closed) close(); }, total + 2500);
   }
 
+  function startWave() {
+  // ---------- Voice waveform ring (circular, like a film HUD) ----------
+    (function waveRing() {
+    const cv = $("wave"); if (!cv) return;
+    const ctx = cv.getContext("2d");
+    const N = 96, amps = new Float32Array(N), still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let energy = 0.1, t = 0, burst = 0;
+    new MutationObserver(() => { if (orb.classList.contains("word")) burst = 1; }).observe(orb, { attributes: true, attributeFilter: ["class"] });
+    function target() {
+      if (orb.classList.contains("speaking")) return 0.55;
+      if (orb.classList.contains("listening")) return 0.38;
+      if (orb.classList.contains("thinking")) return 0.25;
+      return 0.1;
+    }
+    function frame() {
+      requestAnimationFrame(frame);
+      if (document.hidden || currentTab !== "jarvis") return;
+      t += still ? 0 : 0.035;
+      energy += (target() - energy) * 0.08;
+      burst *= 0.9;
+      const W = cv.width, cx = W / 2, scale = W / 200;
+      ctx.clearRect(0, 0, W, W);
+      const r0 = 49 * scale, maxLen = 22 * scale;
+      const thinking = orb.classList.contains("thinking");
+      ctx.lineCap = "round";
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2 - Math.PI / 2;
+        const n = Math.sin(i * 0.55 + t * 3.1) * 0.5 + Math.sin(i * 1.7 - t * 2.3) * 0.3 + Math.sin(i * 0.21 + t * 5.3) * 0.2;
+        let v = Math.max(0.04, energy * (0.55 + 0.45 * n) + burst * 0.35 * Math.abs(Math.sin(i * 2.3 + t * 9)));
+        if (thinking) v *= 0.4 + 0.6 * Math.max(0, Math.cos(a - t * 4));
+        amps[i] += (v - amps[i]) * 0.35;
+        const len = amps[i] * maxLen;
+        const c = Math.cos(a), sn = Math.sin(a);
+        ctx.strokeStyle = "rgba(150,236,255," + (0.35 + amps[i] * 0.9).toFixed(2) + ")";
+        ctx.lineWidth = 1.3 * scale;
+        ctx.beginPath(); ctx.moveTo(cx + c * r0, cx + sn * r0); ctx.lineTo(cx + c * (r0 + len), cx + sn * (r0 + len)); ctx.stroke();
+      }
+      // smooth outline through the bar tips
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const k = i % N, a = (k / N) * Math.PI * 2 - Math.PI / 2, rr = r0 + amps[k] * maxLen + 2 * scale;
+        const x = cx + Math.cos(a) * rr, y = cx + Math.sin(a) * rr;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = "rgba(95,225,255,0.45)"; ctx.lineWidth = 0.8 * scale; ctx.stroke();
+    }
+    requestAnimationFrame(frame);
+    // live readout on the orb's lower arc
+    const rd = $("orb-read");
+    const tick = () => {
+      if (!rd || document.hidden) return;
+      const d = new Date();
+      rd.textContent = d.toLocaleDateString([], { weekday: "short" }).toUpperCase() + " " + d.getDate() + " " +
+        d.toLocaleDateString([], { month: "short" }).toUpperCase() + " · " + d.toTimeString().slice(0, 8) +
+        (wxData && wxData.current ? " · " + Math.round(wxData.current.temperature_2m) + "°" : "");
+    };
+    tick(); setInterval(tick, 1000);
+  })();
+
+  }
   async function init() {
     boot();
     demoStates();
@@ -2298,6 +2682,9 @@
       try { await spotify("PUT", "/me/player/volume?volume_percent=" + e.target.value); } catch (err) { say(friendlyError(err)); }
     };
     initProtocols();
+    initLab();
+    renderSuggestions();
+    startWave();
     armSleep();
     document.querySelectorAll("[data-sleep]").forEach((b) => { b.onclick = () => { const m = +b.dataset.sleep; setSleep(m); toast(m ? "Music stops in " + m + " minutes. Keep the app open." : "Sleep timer off."); }; });
     $("squad-form").onsubmit = (e) => {

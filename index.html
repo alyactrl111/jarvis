@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 13;</script>
-  <link rel="stylesheet" href="style.css?v=13">
+  <script>window.JARVIS_VERSION = 15;</script>
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 13</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 15</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -70,35 +70,44 @@
         <svg class="hud-orb" viewBox="0 0 200 200" aria-hidden="true">
           <defs>
             <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#e9fbff"/>
-              <stop offset="35%" stop-color="#7fe6ff"/>
-              <stop offset="70%" stop-color="#22b8e6" stop-opacity="0.7"/>
-              <stop offset="100%" stop-color="#22b8e6" stop-opacity="0"/>
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="30%" stop-color="#bff6ff"/>
+              <stop offset="60%" stop-color="#3fd0ff" stop-opacity="0.55"/>
+              <stop offset="100%" stop-color="#3fd0ff" stop-opacity="0"/>
             </radialGradient>
             <linearGradient id="sweepGrad" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stop-color="#4fd8ff" stop-opacity="0.45"/>
               <stop offset="100%" stop-color="#4fd8ff" stop-opacity="0"/>
             </linearGradient>
+            <path id="textRing" d="M100,100 m-87,0 a87,87 0 1,1 174,0 a87,87 0 1,1 -174,0"/>
+            <path id="readRing" d="M27,100 a73,73 0 0,0 146,0"/>
           </defs>
-          <!-- outer tick ring -->
-          <g class="spin slow"><circle cx="100" cy="100" r="96" class="hud-line ticks"/></g>
-          <!-- segmented ring -->
-          <g class="spin rev"><circle cx="100" cy="100" r="86" class="hud-line seg"/></g>
-          <!-- sweeping arcs -->
-          <g class="spin fast"><circle cx="100" cy="100" r="76" class="hud-line arc"/></g>
-          <g class="spin rev slow2"><circle cx="100" cy="100" r="68" class="hud-line arc2"/></g>
-          <!-- inner ring with triangle-ish segments -->
-          <g class="spin"><circle cx="100" cy="100" r="54" class="hud-line inner"/></g>
-          <circle cx="100" cy="100" r="44" class="hud-line thin"/>
+          <!-- hairline outer frame + fine ticks + major ticks -->
+          <circle cx="100" cy="100" r="99" class="hud-line hair"/>
+          <g class="spin slow"><circle cx="100" cy="100" r="95" class="hud-line fine"/></g>
+          <g class="spin slow"><circle cx="100" cy="100" r="95" class="hud-line major"/></g>
+          <!-- rotating text ring -->
+          <g class="spin rev slow2"><text class="ring-text"><textPath href="#textRing">JARVIS · VOICE INTERFACE · SYSTEMS NOMINAL · NEURAL LINK ACTIVE · AUDIO ONLINE · </textPath></text></g>
+          <!-- thin arc segments -->
+          <g class="spin fast"><circle cx="100" cy="100" r="81" class="hud-line arc"/></g>
+          <g class="spin rev"><circle cx="100" cy="100" r="78" class="hud-line arc2"/></g>
+          <!-- live readout along the bottom -->
+          <text class="read-text"><textPath href="#readRing" startOffset="50%" text-anchor="middle" id="orb-read">00:00:00</textPath></text>
+          <!-- inner rings (the waveform canvas draws between 48 and 72) -->
+          <circle cx="100" cy="100" r="47" class="hud-line hair"/>
+          <g class="spin"><circle cx="100" cy="100" r="43" class="hud-line inner"/></g>
+          <circle cx="100" cy="100" r="38" class="hud-line thin"/>
           <!-- core -->
-          <circle cx="100" cy="100" r="40" fill="url(#coreGlow)" class="core-glow"/>
-          <circle cx="100" cy="100" r="22" class="core"/>
+          <circle cx="100" cy="100" r="36" fill="url(#coreGlow)" class="core-glow"/>
+          <circle cx="100" cy="100" r="16" class="core"/>
+          <circle cx="100" cy="100" r="21" class="hud-line core-ring"/>
           <!-- thinking: radar sweep -->
           <g class="sweep"><path d="M100 100 L100 6 A94 94 0 0 1 166 33 Z" fill="url(#sweepGrad)"/></g>
           <!-- speaking: expanding ripple -->
           <circle cx="100" cy="100" r="30" class="ripple r1"/>
           <circle cx="100" cy="100" r="30" class="ripple r2"/>
         </svg>
+        <canvas id="wave" class="wave" width="480" height="480" aria-hidden="true"></canvas>
       </button>
       <div class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <p id="orb-label" class="orb-label">Tap to talk</p>
@@ -126,6 +135,7 @@
         </button>
       </div>
 
+      <div id="suggest-row" class="chips suggest-row" hidden></div>
       <div class="chips">
         <button class="chip" data-say="Play my gym playlist">› Play gym playlist</button>
         <button class="chip" data-say="What's the Apex map?">› Apex map</button>
@@ -134,26 +144,6 @@
         <button class="chip" data-say="Status report">› Status</button>
         <button class="chip" id="proto-btn" aria-expanded="false">› Protocols</button>
         <button class="chip" id="help-btn" aria-expanded="false">? Commands</button>
-      </div>
-      <div id="proto-box" class="proto-box" hidden>
-        <p class="proto-h">PROTOCOLS <small>say “gym protocol”, or tap ▶</small></p>
-        <ul id="proto-list" class="proto-list"></ul>
-        <details class="proto-new">
-          <summary>＋ New protocol</summary>
-          <form id="proto-form" class="proto-form">
-            <label>Name <input id="pf-name" type="text" placeholder="e.g. Study" autocomplete="off" required></label>
-            <label>Playlist <input id="pf-playlist" type="text" placeholder="Playlist name (optional)" autocomplete="off"></label>
-            <label>Volume <input id="pf-vol" type="number" min="0" max="100" placeholder="—"></label>
-            <label>Play on <select id="pf-dev"><option value="">Current device</option><option value="phone">My phone</option><option value="computer">My computer</option></select></label>
-            <div class="proto-checks">
-              <label><input type="checkbox" id="pf-weather"> Weather</label>
-              <label><input type="checkbox" id="pf-mission"> Mission briefing</label>
-              <label><input type="checkbox" id="pf-todo"> Read to-dos</label>
-              <label><input type="checkbox" id="pf-shuffle"> Shuffle</label>
-            </div>
-            <button type="submit" class="btn-add">Save protocol</button>
-          </form>
-        </details>
       </div>
       <div id="help-box" class="help-box" hidden>
         <p class="help-h">🎵 Music</p>
@@ -178,6 +168,9 @@
         <p>"Gym protocol" · "Ranked protocol" · "Goodnight Jarvis"</p>
         <p>"Stop the music in 30 minutes" · "Cancel sleep timer"</p>
         <p>"I went to the gym" · "Log water" · "Who's online?"</p>
+        <p>"What have you learned?" · "Call me …" · "Forget what you learned"</p>
+        <p>Don't understand something? I'll ask what you meant and remember it.</p>
+        <p>"Focus for 25 minutes" · "Weekly report" · "Open the lab"</p>
         <p>"Be serious" turns the jokes off · "Be funny" turns them back on</p>
         <p class="help-h">🎙️ Hey Siri, Jarvis</p>
         <p>Shortcuts app → <b>+</b> → add <b>Dictate Text</b> → add <b>URL Encode</b> → add <b>Open URLs</b> with<br><b>alyactrl111.github.io/jarvis/?say=</b> then the Encoded text → name it <b>Jarvis</b>.</p>
@@ -188,7 +181,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v13</p>
+      <p class="version">Jarvis v15</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -247,11 +240,10 @@
     <section id="tab-lists" class="tab">
       <p class="tab-kicker">// 03 · TASKS &amp; MEMORY</p>
       <h2 class="tab-title">Lists</h2>
-      <div class="seg" role="tablist">
+      <div class="seg seg3" role="tablist">
         <button class="seg-btn active" data-list="todo">✅ To-do</button>
-        <button class="seg-btn" data-list="remind">⏰ Remind</button>
+        <button class="seg-btn" data-list="remind">⏰ Reminders</button>
         <button class="seg-btn" data-list="notes">📝 Notes</button>
-        <button class="seg-btn" data-list="habits">🔥 Habits</button>
       </div>
 
       <form id="list-form" class="list-form">
@@ -335,6 +327,8 @@
       <!-- Maps -->
       <div class="apex-pane active" id="apex-pane-maps">
         <div id="apex-modes" class="apex-modes"></div>
+        <h3 class="sub-title">Map timeline <small class="tl-hint">tap a map to ★ it, and I'll flag it on Today</small></h3>
+        <div id="map-timeline" class="map-timeline"></div>
         <h3 class="sub-title">Meta</h3>
         <div id="meta-box" class="meta-box"></div>
         <a class="row-link" href="https://apexlegendsstatus.com/game-stats/legends-pick-rates" target="_blank" rel="noopener">
@@ -371,6 +365,67 @@
 
       <p class="credit">Data from <a href="https://apexlegendsstatus.com" target="_blank" rel="noopener">apexlegendsstatus.com</a></p>
     </section>
+    <!-- ===== Tab 6: The Lab ===== -->
+    <section id="tab-lab" class="tab">
+      <div class="tab-title-row">
+        <div><p class="tab-kicker">// 05 · THE LAB</p><h2 class="tab-title">The Lab</h2></div>
+        <button id="lab-week" class="icon-btn" aria-label="Weekly report" title="Weekly report">⌁</button>
+      </div>
+
+      <div class="lab-card vitals">
+        <p class="lab-h">VITALS <small>habit rings · tap a habit to log today</small></p>
+        <div class="vitals-row">
+          <svg id="vitals-svg" class="vitals-svg" viewBox="0 0 200 200" aria-hidden="true"></svg>
+          <ul id="vitals-legend" class="vitals-legend"></ul>
+        </div>
+        <form id="habit-form" class="list-form">
+          <input id="habit-input" type="text" placeholder="Add a habit (e.g. Gym)…" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="btn-add">＋ Add</button>
+        </form>
+      </div>
+
+      <div class="lab-card focus">
+        <p class="lab-h">FOCUS MODE <small>“focus for 25 minutes”</small></p>
+        <div class="focus-row">
+          <svg class="focus-svg" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" class="focus-track"/>
+            <circle cx="60" cy="60" r="52" class="focus-arc" id="focus-arc"/>
+            <circle cx="60" cy="60" r="44" class="hud-line hair"/>
+          </svg>
+          <div class="focus-time" id="focus-time">25:00</div>
+        </div>
+        <div class="focus-btns">
+          <button data-focus="15">15m</button><button data-focus="25" class="on">25m</button><button data-focus="50">50m</button>
+          <button id="focus-go" class="focus-go">▶ ENGAGE</button>
+        </div>
+      </div>
+
+      <div id="proto-box" class="proto-box lab-card">
+        <p class="lab-h">PROTOCOLS BAY <small>say “gym protocol”, or tap ▶</small></p>
+        <ul id="proto-list" class="proto-list"></ul>
+        <details class="proto-new">
+          <summary>＋ New protocol</summary>
+          <form id="proto-form" class="proto-form">
+            <label>Name <input id="pf-name" type="text" placeholder="e.g. Study" autocomplete="off" required></label>
+            <label>Playlist <input id="pf-playlist" type="text" placeholder="Playlist name (optional)" autocomplete="off"></label>
+            <label>Volume <input id="pf-vol" type="number" min="0" max="100" placeholder="—"></label>
+            <label>Play on <select id="pf-dev"><option value="">Current device</option><option value="phone">My phone</option><option value="computer">My computer</option></select></label>
+            <div class="proto-checks">
+              <label><input type="checkbox" id="pf-weather"> Weather</label>
+              <label><input type="checkbox" id="pf-mission"> Mission briefing</label>
+              <label><input type="checkbox" id="pf-todo"> Read to-dos</label>
+              <label><input type="checkbox" id="pf-shuffle"> Shuffle</label>
+            </div>
+            <button type="submit" class="btn-add">Save protocol</button>
+          </form>
+        </details>
+      </div>
+
+      <div class="lab-card">
+        <p class="lab-h">MISSION LOG <small>written automatically, kept on this phone</small></p>
+        <ul id="mission-log" class="mission-log"></ul>
+      </div>
+    </section>
   </main>
 
   <!-- Bottom tab bar -->
@@ -380,10 +435,11 @@
     <button class="tabbtn" data-tab="music"><span class="ti">♫</span>Music</button>
     <button class="tabbtn" data-tab="lists"><span class="ti">☑︎</span>Lists</button>
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
+    <button class="tabbtn" data-tab="lab"><span class="ti">⬡</span>Lab</button>
   </nav>
 
-  <script src="config.js?v=13"></script>
-  <script src="meta.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="config.js?v=15"></script>
+  <script src="meta.js?v=15"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
