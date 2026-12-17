@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 12;</script>
-  <link rel="stylesheet" href="style.css?v=12">
+  <script>window.JARVIS_VERSION = 13;</script>
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 12</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 13</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -132,7 +132,28 @@
         <button class="chip" data-say="Game time">› Game time</button>
         <button class="chip" data-say="Mission briefing">› Mission brief</button>
         <button class="chip" data-say="Status report">› Status</button>
+        <button class="chip" id="proto-btn" aria-expanded="false">› Protocols</button>
         <button class="chip" id="help-btn" aria-expanded="false">? Commands</button>
+      </div>
+      <div id="proto-box" class="proto-box" hidden>
+        <p class="proto-h">PROTOCOLS <small>say “gym protocol”, or tap ▶</small></p>
+        <ul id="proto-list" class="proto-list"></ul>
+        <details class="proto-new">
+          <summary>＋ New protocol</summary>
+          <form id="proto-form" class="proto-form">
+            <label>Name <input id="pf-name" type="text" placeholder="e.g. Study" autocomplete="off" required></label>
+            <label>Playlist <input id="pf-playlist" type="text" placeholder="Playlist name (optional)" autocomplete="off"></label>
+            <label>Volume <input id="pf-vol" type="number" min="0" max="100" placeholder="—"></label>
+            <label>Play on <select id="pf-dev"><option value="">Current device</option><option value="phone">My phone</option><option value="computer">My computer</option></select></label>
+            <div class="proto-checks">
+              <label><input type="checkbox" id="pf-weather"> Weather</label>
+              <label><input type="checkbox" id="pf-mission"> Mission briefing</label>
+              <label><input type="checkbox" id="pf-todo"> Read to-dos</label>
+              <label><input type="checkbox" id="pf-shuffle"> Shuffle</label>
+            </div>
+            <button type="submit" class="btn-add">Save protocol</button>
+          </form>
+        </details>
       </div>
       <div id="help-box" class="help-box" hidden>
         <p class="help-h">🎵 Music</p>
@@ -154,6 +175,9 @@
         <p class="help-h">🛰 Jarvis</p>
         <p>"Status report" · "Run diagnostics"</p>
         <p>"Tell me a joke" · "Who are you?" · "Thank you" · "Good night"</p>
+        <p>"Gym protocol" · "Ranked protocol" · "Goodnight Jarvis"</p>
+        <p>"Stop the music in 30 minutes" · "Cancel sleep timer"</p>
+        <p>"I went to the gym" · "Log water" · "Who's online?"</p>
         <p>"Be serious" turns the jokes off · "Be funny" turns them back on</p>
         <p class="help-h">🎙️ Hey Siri, Jarvis</p>
         <p>Shortcuts app → <b>+</b> → add <b>Dictate Text</b> → add <b>URL Encode</b> → add <b>Open URLs</b> with<br><b>alyactrl111.github.io/jarvis/?say=</b> then the Encoded text → name it <b>Jarvis</b>.</p>
@@ -164,7 +188,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v12</p>
+      <p class="version">Jarvis v13</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -223,10 +247,11 @@
     <section id="tab-lists" class="tab">
       <p class="tab-kicker">// 03 · TASKS &amp; MEMORY</p>
       <h2 class="tab-title">Lists</h2>
-      <div class="seg seg3" role="tablist">
+      <div class="seg" role="tablist">
         <button class="seg-btn active" data-list="todo">✅ To-do</button>
-        <button class="seg-btn" data-list="remind">⏰ Reminders</button>
+        <button class="seg-btn" data-list="remind">⏰ Remind</button>
         <button class="seg-btn" data-list="notes">📝 Notes</button>
+        <button class="seg-btn" data-list="habits">🔥 Habits</button>
       </div>
 
       <form id="list-form" class="list-form">
@@ -272,6 +297,10 @@
         <span>🔊</span>
       </label>
       <p id="vol-note" class="vol-note" hidden></p>
+      <div class="sleep-row" role="group" aria-label="Sleep timer">
+        <span id="sleep-label">🌙 Sleep timer</span>
+        <button data-sleep="15">15m</button><button data-sleep="30">30m</button><button data-sleep="60">1h</button><button data-sleep="0" id="sleep-off" hidden>Off</button>
+      </div>
 
       <h3 class="sub-title">Your playlists</h3>
       <div id="playlist-grid" class="playlist-grid">
@@ -299,6 +328,7 @@
         <button class="seg-btn active" data-apex="maps">Maps</button>
         <button class="seg-btn" data-apex="stats">My stats</button>
         <button class="seg-btn" data-apex="servers">Servers</button>
+        <button class="seg-btn" data-apex="squad">Squad</button>
         <button class="seg-btn" data-apex="news">News</button>
       </div>
 
@@ -323,6 +353,17 @@
         <div id="servers-box" class="servers-box"><p class="hint">Loading…</p></div>
       </div>
 
+      <!-- Squad -->
+      <div class="apex-pane" id="apex-pane-squad">
+        <div id="squad-box" class="squad-box"></div>
+        <form id="squad-form" class="list-form">
+          <input id="squad-name" type="text" placeholder="Friend's EA name" autocomplete="off" autocapitalize="off" enterkeyhint="done">
+          <select id="squad-plat" aria-label="Platform"><option value="PC">PC</option><option value="PS4">PlayStation</option><option value="X1">Xbox</option><option value="SWITCH">Switch</option></select>
+          <button type="submit" class="btn-add">＋ Add</button>
+        </form>
+        <p class="dev-help">Online status comes from the same free Apex API. It can lag a minute or two behind the game.</p>
+      </div>
+
       <!-- News -->
       <div class="apex-pane" id="apex-pane-news">
         <div id="news-box" class="news-box"><p class="hint">Loading…</p></div>
@@ -341,8 +382,8 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js?v=12"></script>
-  <script src="meta.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="config.js?v=13"></script>
+  <script src="meta.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

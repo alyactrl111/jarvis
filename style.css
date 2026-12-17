@@ -810,3 +810,78 @@ body.threat .orb .hud-line.arc, body.threat .orb .hud-line.inner { stroke: #ff5a
 body.holo-on .convo .reply { opacity: 0; }
 .orb.roll { animation: roll 1s cubic-bezier(.5,0,.3,1); }
 @keyframes roll { to { transform: rotate(360deg); } }
+
+/* =========================================================
+   v13: sleep timer, habits, squad, protocols, goodnight
+   ========================================================= */
+.sleep-row { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.sleep-row span { margin-right: 4px; }
+.sleep-row button { background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 6px 10px; font-size: 12px; border-radius: 999px; }
+body.hud .sleep-row { font-family: "Share Tech Mono", monospace; letter-spacing: 0.06em; }
+body.hud .sleep-row button { border-radius: 4px; border-color: var(--hud-dim); color: var(--hud); background: rgba(79,216,255,0.06); }
+
+/* habits */
+.habit { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+body.hud .habit { border-radius: 4px; border-color: var(--hud-dim); }
+.habit .check { width: 30px; height: 30px; flex: none; border-radius: 6px; border: 2px solid var(--hud, #4fd8ff); background: transparent; color: #02060c; font-weight: 700; }
+.habit .check.on { background: var(--hud, #4fd8ff); box-shadow: 0 0 12px var(--hud, #4fd8ff); }
+.habit-body { flex: 1; min-width: 0; }
+.habit-body .todo-text { margin: 0 0 6px; }
+.habit-dots { display: flex; gap: 5px; }
+.habit-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(79,216,255,0.4); }
+.habit-dots i.on { background: #4fd8ff; box-shadow: 0 0 6px #4fd8ff; border-color: #4fd8ff; }
+.habit-dots i.today { outline: 1px dashed rgba(255,255,255,0.5); outline-offset: 2px; }
+.habit-streak { text-align: center; min-width: 44px; }
+.habit-streak b { display: block; font-size: 22px; font-family: "Share Tech Mono", monospace; color: var(--muted); }
+.habit-streak small { font-size: 10px; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; }
+.habit-streak.hot b { color: #ffb347; text-shadow: 0 0 10px rgba(255,179,71,0.7); }
+.habit-streak.hot b::before { content: "🔥"; font-size: 14px; margin-right: 2px; }
+.habit-suggest { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.habit-suggest button { background: rgba(79,216,255,0.08); border: 1px solid var(--hud-dim, rgba(79,216,255,0.35)); color: var(--hud, #4fd8ff); padding: 8px 12px; border-radius: 4px; }
+
+/* apex seg with 5 buttons */
+#tab-apex .seg { grid-template-columns: repeat(5, 1fr); }
+#tab-apex .seg-btn { font-size: 13px; padding-left: 2px; padding-right: 2px; }
+/* squad */
+.squad-box { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.squad-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+.sq-dot { width: 12px; height: 12px; border-radius: 50%; background: #55606f; flex: none; }
+.squad-row.on .sq-dot { background: #7be3a1; box-shadow: 0 0 10px #7be3a1; }
+.squad-row.match .sq-dot { background: #ffb347; box-shadow: 0 0 10px #ffb347; animation: blink 1.2s steps(2) infinite; }
+.squad-row.bad .sq-dot { background: #ff5a5a; }
+.squad-row.on { border-color: rgba(123,227,161,0.45); }
+.squad-row.match { border-color: rgba(255,179,71,0.45); }
+.sq-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sq-body b { font-size: 16px; }
+.sq-body small { color: var(--muted); font-size: 13px; }
+.squad-row .del, .proto-list .del { background: none; border: 0; color: var(--muted); font-size: 15px; }
+#squad-form select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+
+/* protocols */
+.proto-box { width: 100%; padding: 14px; background: rgba(6,24,36,0.8); border: 1px solid var(--hud-dim, rgba(79,216,255,0.35)); clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+.proto-box[hidden] { display: none; }
+.proto-h { margin: 0 0 10px; font-family: "Share Tech Mono", monospace; letter-spacing: 0.25em; color: var(--hud, #4fd8ff); font-size: 12px; }
+.proto-h small { letter-spacing: 0.05em; color: var(--muted); margin-left: 6px; }
+.proto-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.proto-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid rgba(79,216,255,0.25); background: rgba(79,216,255,0.05); }
+.proto-list li div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.proto-list b { font-family: "Share Tech Mono", monospace; letter-spacing: 0.12em; font-weight: 400; font-size: 13px; color: #e9fbff; }
+.proto-list small { color: var(--muted); font-size: 12px; }
+.proto-run { width: 36px; height: 36px; flex: none; border-radius: 50%; border: 1px solid var(--hud, #4fd8ff); background: rgba(79,216,255,0.12); color: var(--hud, #4fd8ff); box-shadow: 0 0 10px rgba(79,216,255,0.4); }
+.proto-new { margin-top: 10px; }
+.proto-new summary { cursor: pointer; color: var(--hud, #4fd8ff); font-family: "Share Tech Mono", monospace; letter-spacing: 0.1em; font-size: 13px; padding: 6px 0; }
+.proto-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.proto-form label { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.proto-form input[type=text], .proto-form input[type=number], .proto-form select { flex: 1; max-width: 62%; background: rgba(0,0,0,0.35); border: 1px solid var(--line); color: var(--text); padding: 8px; border-radius: 4px; font-size: 15px; }
+.proto-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.proto-checks label { justify-content: flex-start; }
+
+/* goodnight power-down */
+body.powerdown .orb .spin { animation-duration: 60s !important; opacity: 0.35; transition: opacity 2s; }
+body.powerdown .orb .core { fill: #6a8fa0; filter: none; transition: fill 2s; }
+body.powerdown .orb .core-glow { opacity: 0.25; animation: none; transition: opacity 2s; }
+body.powerdown .hud-bg { opacity: 0.3; transition: opacity 2s; }
+body.powerdown #sys-text::after { content: " · POWERING DOWN"; }
+.habit .del { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 4px; }
+body.powerdown #sys-text::after { content: none; }
+#squad-form select { min-height: 40px; color: var(--hud, #4fd8ff); border-color: var(--hud-dim, rgba(79,216,255,0.35)); font-family: "Share Tech Mono", monospace; }

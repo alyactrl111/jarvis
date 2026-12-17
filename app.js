@@ -309,6 +309,17 @@
   function parseCommand(raw) {
     const t = normalize(raw).replace(/^(hey |ok |okay )?jarvis /, "").replace(/ please$/, "").replace(/^please /, "");
     if (t === "toggle") return { type: "toggle" };
+    // v13 commands
+    let pm = t.match(/^(?:activate |initiate |engage |start |run )?(?:the )?(.+?) protocol$/);
+    if (pm) return { type: "protocol", name: pm[1] };
+    if (/^(good ?night|goodnight jarvis|im going to (bed|sleep)|night night)( jarvis)?$/.test(t)) return { type: "goodnight" };
+    let sm = t.match(/(?:stop|pause|turn off) (?:the )?music in (\d+|an?|one|half an?) ?(hour|hours|minute|minutes|mins?)|sleep timer (?:for )?(\d+|an?|one) ?(hour|hours|minute|minutes|mins?)/);
+    if (sm) { const n = sm[1] || sm[3], u = sm[2] || sm[4]; let v = /^\d+$/.test(n) ? +n : /half/.test(n) ? 0.5 : 1; if (/hour/.test(u)) v *= 60; return { type: "sleep", mins: Math.round(v) }; }
+    if (/(cancel|stop|turn off) (the )?sleep timer/.test(t)) return { type: "sleep", mins: 0 };
+    if (/(whos|who is|anyone|is my squad|squad) (online|on|playing)|squad status|squad check|scan for (my )?squad/.test(t)) return { type: "squad" };
+    let hm = t.match(/^(?:i )?(?:went to the|went to|did (?:my )?|finished (?:my )?|log |check off |mark |done with (?:my )?)(.+?)(?: done| as done| today)?$/);
+    if (hm && getHabits().some((h) => similarity(hm[1], h.name) > 0.6)) return { type: "habit", name: hm[1] };
+    if (/^log (water|gym|sleep|stretch|workout|reading)$/.test(t)) return { type: "habit", name: t.slice(4) };
     const chat = smallTalk(t);
     if (chat !== undefined) return { type: "chat", line: chat };
     if (/^(its )?(game time|gaming mode|game mode|lets play|time to game|lets game)$/.test(t)) return { type: "gametime" };
@@ -377,7 +388,7 @@
     try {
       const cmd = parseCommand(text);
       pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -463,6 +474,25 @@
         case "apexrank":
           await answerRank();
           break;
+        case "protocol":
+          await runProtocol(cmd.name);
+          break;
+        case "goodnight":
+          await goodnight();
+          break;
+        case "sleep":
+          setSleep(cmd.mins);
+          say(cmd.mins ? quip("Music stops in " + cmd.mins + " minutes.", ["Music stops in " + cmd.mins + " minutes. Keep the app open so I can do it.", "Sleep timer set for " + cmd.mins + " minutes. Drift away whenever you're ready."]) : "Sleep timer cancelled.");
+          break;
+        case "squad":
+          await answerSquad();
+          break;
+        case "habit": {
+          const r = checkHabit(cmd.name);
+          if (currentTab === "lists" && listPane === "habits") renderHabits();
+          say(r.h.name + " logged. " + (r.streak > 1 ? quip(r.streak + "-day streak.", [r.streak + "-day streak. I'm genuinely impressed.", r.streak + " days running. Don't stop now.", "That's " + r.streak + " in a row. Splendid."]) : quip("Day one.", ["Day one. Every streak starts somewhere.", "Logged. Day one of greatness."])));
+          break;
+        }
         case "chat":
           if (cmd.line) say(cmd.line); else { orbState(null); replyEl.textContent = "…"; }
           break;
@@ -759,6 +789,7 @@
     if (name === "stats") renderStatsPane();
     if (name === "servers" && !serversLoadedAt) loadServers();
     if (name === "news" && !newsLoadedAt) loadNews();
+    if (name === "squad") renderSquad();
   }
   function apexReady() { return DEMO || !!APEX_KEY; }
   function needKey(box) {
@@ -1040,6 +1071,7 @@
       if (apexPane === "maps") loadApex();
       else if (apexPane === "stats") renderStatsPane(true);
       else if (apexPane === "servers") loadServers();
+      else if (apexPane === "squad") renderSquad();
       else loadNews();
     };
     if (!DEMO && !APEX_KEY) { showApexKeyForm(); needKey($("apex-modes")); return; }
@@ -1334,7 +1366,7 @@
         for (let h = 0; h < 24; h++) { const t = new Date(now.getTime() + h * 3600e3); times.push(t.toISOString().slice(0, 16)); temps.push(41 - Math.round(Math.abs(h - 4) * 0.8)); codes.push(h < 3 ? 3 : h < 7 ? 61 : 2); rain.push(h < 3 ? 20 : h < 7 ? 70 : 10); }
         wxData = { current: { temperature_2m: 41, apparent_temperature: 33, weather_code: 3, wind_speed_10m: 22, wind_gusts_10m: 38 },
           hourly: { time: times, temperature_2m: temps, weather_code: codes, precipitation_probability: rain },
-          daily: { temperature_2m_max: [46], temperature_2m_min: [34], precipitation_probability_max: [70], wind_gusts_10m_max: [41] } };
+          daily: { temperature_2m_max: [46, 44], temperature_2m_min: [34, 31], precipitation_probability_max: [70, 60], wind_gusts_10m_max: [41, 20] } };
         wxAlerts = [{ event: "Wind Advisory", headline: "Wind Advisory until 7 PM. Gusts up to 45 mph expected.", severity: "Moderate" }];
       } else {
         const url = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat + "&longitude=" + loc.lon +
@@ -1592,7 +1624,7 @@
   }
   function saveLists(L) { localStorage.setItem("lists", JSON.stringify(L)); }
   let listPane = "todo";
-  const LIST_PH = { todo: "Add a to-do…", remind: "What should I remind you about?", notes: "Write a note…" };
+  const LIST_PH = { todo: "Add a to-do…", remind: "What should I remind you about?", notes: "Write a note…", habits: "Add a habit (e.g. Gym)…" };
 
   function addToList(kind, text, when) {
     const L = getLists();
@@ -1600,7 +1632,7 @@
     if (kind === "remind" && when) item.when = when;
     L[kind].unshift(item);
     saveLists(L);
-    if (currentTab === "lists") renderLists();
+    if (currentTab === "lists" && listPane !== "habits") renderLists();
   }
 
   function switchListPane(name) {
@@ -1609,6 +1641,7 @@
     $("list-input").placeholder = LIST_PH[name];
     $("list-when").hidden = name !== "remind";
     $("list-note").hidden = name !== "remind";
+    if (name === "habits") { renderHabits(); return; }
     renderLists();
   }
 
@@ -1654,8 +1687,10 @@
       e.preventDefault();
       const text = $("list-input").value.trim();
       if (!text) return;
+      $("list-input").value = "";
+      if (listPane === "habits") { addHabit(text.charAt(0).toUpperCase() + text.slice(1)); renderHabits(); return; }
       addToList(listPane, text, listPane === "remind" ? $("list-when").value : "");
-      $("list-input").value = ""; $("list-when").value = "";
+      $("list-when").value = "";
       renderLists();
     };
     $("list-clear").onclick = () => { const A = getLists(); A[listPane] = A[listPane].filter((y) => !y.done); saveLists(A); renderLists(); };
@@ -1756,10 +1791,6 @@
     if (/^(who are you|what are you|whats your name|introduce yourself)$/.test(t))
       return quip("I'm Jarvis, your assistant.", ["I'm Jarvis. Your personal assistant, running on a phone and a great deal of optimism.", "Jarvis. I handle music, maps, weather and, occasionally, your life choices."]);
     if (/(tell me a joke|say something funny|make me laugh|joke)/.test(t)) return pick(JOKES);
-    if (/^(good ?night|goodnight jarvis|im going to (bed|sleep)|night)( jarvis)?$/.test(t)) {
-      const open = getLists().todo.filter((x) => !x.done).length;
-      return quip("Good night.", ["Good night. " + (open ? open + " to-do" + (open > 1 ? "s" : "") + " will still be here tomorrow. I'll keep an eye on them." : "Your list is clear. Remarkable."), "Powering down the sarcasm. Sleep well."]);
-    }
     if (/(i love you|love you jarvis)/.test(t)) return pick(["I'm flattered. I'm also a web app, so let's take it slow.", "The feeling is mutual, within the limits of my programming."]);
     if (/(you are|youre) (the best|awesome|amazing|great|smart)/.test(t)) return pick(["I know. But it's nice to hear.", "I'll add that to my performance review."]);
     if (/(shut up|be quiet|stop talking)/.test(t)) { try { speechSynthesis.cancel(); } catch (_) {} return null; }
@@ -1772,6 +1803,229 @@
     if (/barrel roll|do a flip|spin/.test(t)) { orb.classList.remove("roll"); void orb.offsetWidth; orb.classList.add("roll"); return pick(["I'm a phone. But very well.", "Wheee. Happy now?"]); }
     if (/(meaning of life)/.test(t)) return "Forty-two, allegedly. I'd settle for a good playlist and a ranked win.";
     return undefined;
+  }
+
+  // ---------- Sleep timer (music stops after N minutes; app must stay open) ----------
+  let sleepTimer = null, sleepTick = null;
+  function setSleep(mins) {
+    clearTimeout(sleepTimer); clearInterval(sleepTick);
+    localStorage.removeItem("sleep_at");
+    if (mins > 0) localStorage.setItem("sleep_at", String(Date.now() + mins * 60000));
+    armSleep();
+  }
+  function armSleep() {
+    clearTimeout(sleepTimer); clearInterval(sleepTick);
+    const at = Number(localStorage.getItem("sleep_at") || 0);
+    const label = $("sleep-label"), off = $("sleep-off");
+    if (!at || at < Date.now()) {
+      localStorage.removeItem("sleep_at");
+      if (label) label.textContent = "🌙 Sleep timer"; if (off) off.hidden = true;
+      return;
+    }
+    const upd = () => { const m = Math.max(0, Math.ceil((at - Date.now()) / 60000)); if (label) label.textContent = "🌙 Music stops in " + m + "m"; };
+    upd(); sleepTick = setInterval(upd, 30000);
+    if (off) off.hidden = false;
+    sleepTimer = setTimeout(async () => {
+      localStorage.removeItem("sleep_at"); armSleep();
+      try { if (connected) await spotify("PUT", "/me/player/pause"); } catch (_) {}
+      toast(quip("Sleep timer done. Music paused.", ["Sleep timer done. Music paused. Sweet dreams.", "Music off. Goodnight, Sage."]));
+    }, at - Date.now());
+  }
+
+  // ---------- Habits (streaks, saved on this phone) ----------
+  const dayKey = (d) => { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  function getHabits() { try { return JSON.parse(localStorage.getItem("habits") || "[]"); } catch (_) { return []; } }
+  function saveHabits(h) { localStorage.setItem("habits", JSON.stringify(h)); }
+  function streakOf(h) {
+    let n = 0; const d = new Date();
+    if (!h.days[dayKey(d)]) d.setDate(d.getDate() - 1); // today not done yet doesn't break the streak
+    while (h.days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function addHabit(name) {
+    const H = getHabits();
+    if (H.some((h) => h.name.toLowerCase() === name.toLowerCase())) return;
+    H.push({ id: Date.now().toString(36), name, days: {} });
+    saveHabits(H);
+  }
+  function checkHabit(name, on = true) {
+    const H = getHabits();
+    let h = H.find((x) => x.name.toLowerCase() === name.toLowerCase()) || H.find((x) => similarity(name, x.name) > 0.6);
+    if (!h) { h = { id: Date.now().toString(36), name: name.charAt(0).toUpperCase() + name.slice(1), days: {} }; H.push(h); }
+    if (on) h.days[dayKey()] = true; else delete h.days[dayKey()];
+    saveHabits(H);
+    return { h, streak: streakOf(h) };
+  }
+  function renderHabits() {
+    const ul = $("list-items");
+    const H = getHabits();
+    ul.innerHTML = "";
+    $("list-clear").hidden = true;
+    if (!H.length) {
+      ul.innerHTML = '<li class="hint">No habits yet. Try adding Gym, Water or Sleep by 12. Or tap one:</li>';
+      const li = document.createElement("li"); li.className = "habit-suggest";
+      for (const n of ["Gym", "Water", "Sleep by 12", "Stretch"]) {
+        const b = document.createElement("button"); b.textContent = "＋ " + n; b.onclick = () => { addHabit(n); renderHabits(); }; li.appendChild(b);
+      }
+      ul.appendChild(li); return;
+    }
+    for (const h of H) {
+      const li = document.createElement("li"); li.className = "habit";
+      const done = !!h.days[dayKey()]; const st = streakOf(h);
+      let dots = "";
+      for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); dots += '<i class="' + (h.days[dayKey(d)] ? "on" : "") + (i === 0 ? " today" : "") + '" title="' + d.toLocaleDateString([], { weekday: "short" }) + '"></i>'; }
+      li.innerHTML = '<button class="check' + (done ? " on" : "") + '" aria-label="Done today">' + (done ? "✓" : "") + '</button>' +
+        '<div class="habit-body"><p class="todo-text"></p><div class="habit-dots">' + dots + '</div></div>' +
+        '<div class="habit-streak' + (st >= 3 ? " hot" : "") + '"><b>' + st + '</b><small>day' + (st === 1 ? "" : "s") + '</small></div>' +
+        '<button class="del" aria-label="Delete">✕</button>';
+      li.querySelector(".todo-text").textContent = h.name;
+      li.querySelector(".check").onclick = () => { const r = checkHabit(h.name, !done); renderHabits(); if (!done) toast(h.name + " ✓ " + (r.streak > 1 ? r.streak + "-day streak" : "")); };
+      li.querySelector(".del").onclick = () => { saveHabits(getHabits().filter((x) => x.id !== h.id)); renderHabits(); };
+      ul.appendChild(li);
+    }
+  }
+
+  // ---------- Squad tracker (friends' online status) ----------
+  function getSquad() { try { return JSON.parse(localStorage.getItem("apex_squad") || "[]"); } catch (_) { return []; } }
+  function saveSquad(q) { localStorage.setItem("apex_squad", JSON.stringify(q)); }
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function squadStatus() {
+    const out = [];
+    for (const [i, f] of getSquad().entries()) {
+      try {
+        let d;
+        if (DEMO) {
+          const demo = [{ isOnline: 1, isInGame: 1, currentStateAsText: "In match", selectedLegend: "Wraith", rank: "Diamond 2" },
+                        { isOnline: 1, isInGame: 0, currentStateAsText: "In lobby", selectedLegend: "Bangalore", rank: "Platinum 1" },
+                        { isOnline: 0, isInGame: 0, currentStateAsText: "Offline", selectedLegend: "Lifeline", rank: "Gold 3" }][i % 3];
+          d = { global: { name: f.name, rank: { rankName: demo.rank.split(" ")[0], rankDiv: demo.rank.split(" ")[1] } }, realtime: demo };
+        } else {
+          if (i) await sleepMs(600); // stay under the free API's rate limit
+          d = await alsGet("/bridge?player=" + encodeURIComponent(f.name) + "&platform=" + f.platform);
+        }
+        const rt = d.realtime || {}, r = (d.global && d.global.rank) || {};
+        out.push({ f, ok: true, online: !!rt.isOnline, inGame: !!rt.isInGame, state: rt.currentStateAsText || (rt.isOnline ? "Online" : "Offline"),
+          legend: rt.selectedLegend || "", rank: r.rankName ? r.rankName + (r.rankDiv && !/master|predator/i.test(r.rankName) ? " " + r.rankDiv : "") : "" });
+      } catch (e) { out.push({ f, ok: false, state: "Not found" }); }
+    }
+    return out;
+  }
+  async function renderSquad() {
+    const box = $("squad-box");
+    if (!apexReady()) { needKey(box); return; }
+    const Q = getSquad();
+    if (!Q.length) { box.innerHTML = '<p class="hint">Add your squad below. I\'ll show who\'s online before you queue.</p>'; return; }
+    box.innerHTML = '<p class="hint">Scanning for your squad…</p>';
+    const list = await squadStatus();
+    list.sort((a, b) => (b.inGame + b.online * 2) - (a.inGame + a.online * 2));
+    box.innerHTML = list.map((x, i) =>
+      '<div class="squad-row ' + (!x.ok ? "bad" : x.inGame ? "match" : x.online ? "on" : "off") + '">' +
+        '<i class="sq-dot"></i><div class="sq-body"><b>' + esc(x.f.name) + '</b><small>' + esc([x.state, x.legend, x.rank].filter(Boolean).join(" · ")) + '</small></div>' +
+        '<button class="del" data-sq="' + esc(x.f.name) + '" aria-label="Remove">✕</button></div>').join("");
+    box.querySelectorAll("[data-sq]").forEach((b) => { b.onclick = () => { saveSquad(getSquad().filter((f) => f.name !== b.dataset.sq)); renderSquad(); }; });
+    return list;
+  }
+  async function answerSquad() {
+    if (!apexReady()) { say("I need your Apex key before I can find your squad."); return; }
+    if (!getSquad().length) { switchTab("apex"); switchApexPane("squad"); say("Add your friends' EA names in the Squad tab first."); return; }
+    const list = await squadStatus();
+    const on = list.filter((x) => x.online);
+    const rows = list.map((x) => [x.f.name, x.ok ? (x.inGame ? "IN MATCH" : x.online ? "ONLINE" : "OFFLINE") : "NOT FOUND", x.inGame ? "warn" : x.online ? "ok" : ""]);
+    if (currentTab === "jarvis") holo({ kicker: "SQUAD SCAN", big: on.length + " OF " + list.length + " ONLINE", rows, open: () => { switchTab("apex"); switchApexPane("squad"); }, openLabel: "SQUAD" });
+    else { switchTab("apex"); switchApexPane("squad"); }
+    say(!on.length ? quip("Nobody's online right now.", ["Nobody's online. Solo queue it is. Brave.", "The squad has gone dark. Perhaps they have lives."])
+      : on.map((x) => x.f.name + (x.inGame ? " is in a match" : " is online")).join(", ") + ".");
+  }
+
+  // ---------- Protocols (custom voice routines) ----------
+  const DEFAULT_PROTOCOLS = [
+    { name: "Gym", playlist: "Gym", volume: 80, shuffle: true, weather: true, dev: "phone" },
+    { name: "Ranked", mission: true, game: true },
+    { name: "Chill", playlist: "Chill", volume: 40, dev: "" },
+  ];
+  function getProtocols() { try { return JSON.parse(localStorage.getItem("protocols") || "null") || DEFAULT_PROTOCOLS; } catch (_) { return DEFAULT_PROTOCOLS; } }
+  function saveProtocols(p) { localStorage.setItem("protocols", JSON.stringify(p)); }
+  function protoDesc(p) {
+    return [p.game ? "game playlist on PC" : p.playlist ? "▶ " + p.playlist + (p.shuffle ? " (shuffle)" : "") : "", p.dev === "phone" ? "on phone" : p.dev === "computer" ? "on computer" : "",
+      p.volume != null && p.volume !== "" ? "vol " + p.volume : "", p.weather ? "weather" : "", p.mission ? "mission brief" : "", p.todo ? "to-dos" : ""].filter(Boolean).join(" · ");
+  }
+  function renderProtocols() {
+    const ul = $("proto-list"); if (!ul) return;
+    ul.innerHTML = "";
+    for (const p of getProtocols()) {
+      const li = document.createElement("li");
+      li.innerHTML = '<button class="proto-run" aria-label="Run">▶</button><div><b></b><small></small></div><button class="del" aria-label="Delete">✕</button>';
+      li.querySelector("b").textContent = p.name.toUpperCase() + " PROTOCOL";
+      li.querySelector("small").textContent = protoDesc(p) || "does nothing yet";
+      li.querySelector(".proto-run").onclick = () => run(p.name + " protocol");
+      li.querySelector(".del").onclick = () => { saveProtocols(getProtocols().filter((x) => x.name !== p.name)); renderProtocols(); };
+      ul.appendChild(li);
+    }
+  }
+  async function runProtocol(name) {
+    const P = getProtocols();
+    const p = P.find((x) => x.name.toLowerCase() === name.toLowerCase()) || P.map((x) => ({ x, s: similarity(name, x.name) })).sort((a, b) => b.s - a.s).filter((y) => y.s > 0.5).map((y) => y.x)[0];
+    if (!p) { say("I don't have a " + name + " protocol. You can make one under Protocols on the home screen."); return; }
+    orbState("thinking");
+    const done = [];
+    let line = "";
+    pendingAck = false;
+    try {
+      if (p.game) { await gameTime(); done.push("game playlist"); }
+      else if (p.playlist && (connected || DEMO)) {
+        if (p.dev) { try { await switchDeviceByWords(p.dev === "phone" ? "my phone" : "my computer"); } catch (_) {} }
+        if (!DEMO) await playPlaylist(p.playlist, !!p.shuffle);
+        done.push(p.playlist + " playing");
+      }
+      if (p.volume != null && p.volume !== "" && connected && !DEMO) { try { await spotify("PUT", "/me/player/volume?volume_percent=" + p.volume); } catch (_) {} done.push("volume " + p.volume); }
+      if (p.weather) { await loadWeather(); const w = weatherSentence(); if (w) line += " " + w; }
+      if (p.todo) { const open = getLists().todo.filter((t) => !t.done); line += open.length ? " On your list: " + open.slice(0, 4).map((t) => t.text).join(", ") + "." : " Your list is clear."; }
+      if (p.mission) { await missionBriefing(); return; }
+    } finally { if (orb.classList.contains("thinking")) orbState(null); }
+    const opener = quip(p.name + " protocol active.", [p.name + " protocol engaged.", "Initiating " + p.name.toLowerCase() + " protocol.", p.name + " protocol is go."]);
+    if (currentTab === "jarvis") holo({ kicker: "PROTOCOL", big: p.name.toUpperCase() + " PROTOCOL", sub: "ENGAGED", rows: done.map((d) => ["✓", d, "ok"]), stay: 8000 });
+    say(opener + line);
+  }
+  function initProtocols() {
+    $("proto-btn").onclick = () => { const b = $("proto-box"); b.hidden = !b.hidden; $("proto-btn").setAttribute("aria-expanded", String(!b.hidden)); if (!b.hidden) renderProtocols(); };
+    $("proto-form").onsubmit = (e) => {
+      e.preventDefault();
+      const name = $("pf-name").value.trim().replace(/\s*protocol$/i, "");
+      if (!name) return;
+      const P = getProtocols().filter((x) => x.name.toLowerCase() !== name.toLowerCase());
+      const vol = $("pf-vol").value;
+      P.push({ name: name.charAt(0).toUpperCase() + name.slice(1), playlist: $("pf-playlist").value.trim(), volume: vol === "" ? null : Math.max(0, Math.min(100, +vol)),
+        dev: $("pf-dev").value, weather: $("pf-weather").checked, mission: $("pf-mission").checked, todo: $("pf-todo").checked, shuffle: $("pf-shuffle").checked });
+      saveProtocols(P); $("proto-form").reset(); $("proto-form").closest("details").open = false; renderProtocols();
+      toast("Saved. Say “" + name + " protocol”.");
+    };
+  }
+
+  // ---------- Goodnight sequence ----------
+  async function goodnight() {
+    try { if (connected && !DEMO) await spotify("PUT", "/me/player/pause"); } catch (_) {}
+    try { await loadWeather(); } catch (_) {}
+    const rows = [];
+    const d = wxData && wxData.daily;
+    let wline = "";
+    if (d && d.temperature_2m_max && d.temperature_2m_max.length > 1) {
+      const rain = d.precipitation_probability_max ? d.precipitation_probability_max[1] : 0;
+      rows.push(["TOMORROW", Math.round(d.temperature_2m_max[1]) + "° / " + Math.round(d.temperature_2m_min[1]) + "°" + (rain >= 50 ? " · rain " + rain + "%" : ""), rain >= 50 ? "warn" : ""]);
+      wline = " Tomorrow's high is " + Math.round(d.temperature_2m_max[1]) + (rain >= 50 ? ", with a " + rain + "% chance of rain. Umbrella advised." : ".");
+    }
+    const open = getLists().todo.filter((t) => !t.done).length;
+    rows.push(["TO-DOS LEFT", String(open), open ? "warn" : "ok"]);
+    const H = getHabits();
+    if (H.length) { const doneH = H.filter((h) => h.days[dayKey()]).length; rows.push(["HABITS TODAY", doneH + " / " + H.length, doneH === H.length ? "ok" : "warn"]); }
+    if (lastDelta && lastDelta.rp) rows.push(["RP TODAY", (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp, lastDelta.rp > 0 ? "ok" : "bad"]);
+    rows.push(["MUSIC", connected || DEMO ? "PAUSED" : "—"]);
+    document.body.classList.add("powerdown");
+    const sysT = $("sys-text"), sysPrev = sysT ? sysT.textContent : "";
+    if (sysT) sysT.textContent = "POWERING DOWN";
+    holo({ kicker: "END OF DAY REPORT", big: "GOODNIGHT, SAGE", rows, stay: 15000 });
+    say(quip("Good night." + wline, ["Powering down." + wline + (open ? " " + open + " to-do" + (open > 1 ? "s" : "") + " will keep until morning." : " Your list is clear, remarkably.") + " Sleep well, Sage.",
+      "Shutting things down." + wline + " I'll keep watch. Good night."]));
+    setTimeout(() => { document.body.classList.remove("powerdown"); if (sysT) sysT.textContent = sysPrev; }, DEMO ? 600000 : 9000);
   }
 
   // ---------- Holographic panels (answers pop out of the orb) ----------
@@ -1906,6 +2160,17 @@
   function demoStates() {
     if (!DEMO) return;
     if (location.hash === "#holo-weather") { setTimeout(() => run("what's the weather"), 300); return; }
+    if (location.hash === "#goodnight") { setTimeout(() => run("goodnight jarvis"), 300); return; }
+    if (location.hash === "#protocols") { setTimeout(() => { $("proto-btn").click(); }, 200); return; }
+    if (location.hash === "#proto-run") { setTimeout(() => run("gym protocol"), 300); return; }
+    if (location.hash === "#habits") {
+      if (!getHabits().length) { const mk = (n, pat) => { const days = {}; pat.forEach((on, i) => { if (on) { const d = new Date(); d.setDate(d.getDate() - i); days[dayKey(d)] = true; } }); return { id: n, name: n, days }; };
+        saveHabits([mk("Gym", [1,1,1,0,1,1,0]), mk("Water", [1,1,1,1,1,1,1]), mk("Sleep by 12", [0,1,0,1,1,0,0])]); }
+      setTimeout(() => { switchTab("lists"); switchListPane("habits"); }, 200); return; }
+    if (location.hash === "#squad") {
+      if (!getSquad().length) saveSquad([{ name: "Ghost_Kid", platform: "PC" }, { name: "Valk Main", platform: "PS4" }, { name: "NoRevives", platform: "PC" }]);
+      setSleep(0); setTimeout(() => { switchTab("apex"); switchApexPane("squad"); }, 200); return; }
+    if (location.hash === "#sleep") { setSleep(30); setTimeout(() => switchTab("music"), 200); return; }
     if (location.hash === "#holo-status") { setTimeout(() => run("status report"), 300); return; }
     if (location.hash === "#holo-mission") { if (!getAccounts().length) localStorage.setItem("apex_accounts", JSON.stringify([{ name: "Naviendha", platform: "PC" }])); setTimeout(() => run("mission briefing"), 300); return; }
     if (location.hash === "#threat") { setTimeout(() => loadWeather().then(checkThreats), 300); return; }
@@ -2031,6 +2296,15 @@
     $("vol-slider").onchange = async (e) => {
       if (DEMO || !connected) return;
       try { await spotify("PUT", "/me/player/volume?volume_percent=" + e.target.value); } catch (err) { say(friendlyError(err)); }
+    };
+    initProtocols();
+    armSleep();
+    document.querySelectorAll("[data-sleep]").forEach((b) => { b.onclick = () => { const m = +b.dataset.sleep; setSleep(m); toast(m ? "Music stops in " + m + " minutes. Keep the app open." : "Sleep timer off."); }; });
+    $("squad-form").onsubmit = (e) => {
+      e.preventDefault();
+      const n = $("squad-name").value.trim(); if (!n) return;
+      const Q = getSquad().filter((f) => f.name.toLowerCase() !== n.toLowerCase()); Q.push({ name: n, platform: $("squad-plat").value }); saveSquad(Q);
+      $("squad-name").value = ""; renderSquad();
     };
     $("login-btn").onclick = login;
     $("logout-btn").onclick = logout;
