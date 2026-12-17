@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jarvis">
+  <meta name="theme-color" content="#05070d">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <title>Jarvis</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span>JARVIS</div>
+    <div id="status" class="status"><span class="led"></span><span id="status-text">Starting…</span></div>
+  </header>
+
+  <main>
+    <!-- ===== Tab 1: Jarvis (talk) ===== -->
+    <section id="tab-jarvis" class="tab active">
+      <div class="greeting">
+        <p id="greet-time" class="greet-small"></p>
+        <p class="greet-big">How can I help?</p>
+      </div>
+
+      <button id="mic-btn" class="orb" aria-label="Tap and speak">
+        <span class="ring r1"></span><span class="ring r2"></span>
+        <span class="orb-core"></span>
+      </button>
+      <p id="orb-label" class="orb-label">Tap to talk</p>
+
+      <div class="convo">
+        <p id="heard" class="heard"></p>
+        <p id="reply" class="reply"></p>
+      </div>
+
+      <div id="login-box" class="login-box" hidden>
+        <button id="login-btn" class="primary">Connect Spotify</button>
+      </div>
+
+      <div class="chips">
+        <button class="chip" data-say="Play my gym playlist">🎵 Play my gym playlist</button>
+        <button class="chip" data-say="What's the Apex map?">🗺️ Apex map?</button>
+      </div>
+
+      <form id="text-form" class="text-form">
+        <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
+        <button type="submit" aria-label="Send">➤</button>
+      </form>
+    </section>
+
+    <!-- ===== Tab 2: Music ===== -->
+    <section id="tab-music" class="tab">
+      <h2 class="tab-title">Music</h2>
+
+      <div class="now-card">
+        <div id="np-art" class="np-art">♫</div>
+        <div class="np-info">
+          <p class="np-label">NOW PLAYING</p>
+          <p id="np-title" class="np-title">Nothing playing</p>
+          <p id="np-artist" class="np-artist">Open Spotify and pick something</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button data-cmd="previous" aria-label="Previous">⏮</button>
+        <button data-cmd="toggle" class="big" aria-label="Play or pause">⏯</button>
+        <button data-cmd="next" aria-label="Next">⏭</button>
+      </div>
+      <div class="controls small">
+        <button data-cmd="volume down" aria-label="Volume down">🔉 −</button>
+        <button data-cmd="volume up" aria-label="Volume up">🔊 +</button>
+      </div>
+
+      <h3 class="sub-title">Your playlists</h3>
+      <div id="playlist-grid" class="playlist-grid">
+        <p class="hint">Connect Spotify to see your playlists.</p>
+      </div>
+
+      <button id="logout-btn" class="link">Disconnect Spotify</button>
+    </section>
+
+    <!-- ===== Tab 3: Apex ===== -->
+    <section id="tab-apex" class="tab">
+      <div class="tab-title-row">
+        <h2 class="tab-title apex-title">Apex Legends</h2>
+        <button id="apex-refresh" class="icon-btn" aria-label="Refresh">↻</button>
+      </div>
+
+      <h3 class="sub-title">Map rotation</h3>
+      <div id="apex-modes" class="apex-modes">
+        <p class="hint">Live maps need a free Apex API key.</p>
+      </div>
+
+      <h3 class="sub-title">Meta</h3>
+      <div id="meta-box" class="meta-box"></div>
+
+      <a class="row-link" href="https://apexlegendsstatus.com/game-stats/legends-pick-rates" target="_blank" rel="noopener">
+        📊 Pick rates by rank <span>↗</span>
+      </a>
+      <p class="credit">Map data: <a href="https://apexlegendsstatus.com" target="_blank" rel="noopener">Apex Legends Status</a></p>
+    </section>
+  </main>
+
+  <!-- Bottom tab bar -->
+  <nav class="tabbar">
+    <button class="tabbtn active" data-tab="jarvis"><span class="ti">◉</span>Jarvis</button>
+    <button class="tabbtn" data-tab="music"><span class="ti">♫</span>Music</button>
+    <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
+  </nav>
+
+  <script src="config.js"></script>
+  <script src="meta.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
