@@ -14,17 +14,34 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 9;</script>
-  <link rel="stylesheet" href="style.css?v=9">
+  <script>window.JARVIS_VERSION = 10;</script>
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
-  <div id="boot" class="boot" aria-hidden="true">
-    <svg viewBox="0 0 200 200" class="boot-rings">
-      <circle cx="100" cy="100" r="80" class="b1"/><circle cx="100" cy="100" r="62" class="b2"/><circle cx="100" cy="100" r="44" class="b3"/>
-    </svg>
-    <p class="boot-text">INITIALIZING<span class="boot-dots"></span></p>
-    <p class="boot-sub" id="boot-sub">CONNECTING SYSTEMS</p>
+  <div id="boot" class="boot">
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 10</b></div>
+    <div class="boot-corner tr" id="boot-clock">00:00:00</div>
+    <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
+    <div class="boot-corner br">SECURE LINK</div>
+    <div class="boot-core">
+      <svg viewBox="0 0 200 200" class="boot-rings">
+        <circle cx="100" cy="100" r="96" class="b0"/>
+        <circle cx="100" cy="100" r="86" class="b1"/>
+        <circle cx="100" cy="100" r="74" class="b2"/>
+        <circle cx="100" cy="100" r="62" class="b3"/>
+        <circle cx="100" cy="100" r="50" class="b4"/>
+        <g class="b5"><path d="M100 18 L104 26 L96 26 Z M182 100 L174 104 L174 96 Z M100 182 L96 174 L104 174 Z M18 100 L26 96 L26 104 Z"/></g>
+      </svg>
+      <div class="boot-pct"><span id="boot-pct">000</span><small>%</small></div>
+    </div>
+    <div class="boot-ready">
+      <p class="boot-greet" id="boot-greet">GOOD EVENING</p>
+      <p class="boot-online">ALL SYSTEMS ONLINE</p>
+    </div>
+    <ul class="boot-log" id="boot-log"></ul>
+    <div class="boot-bar"><i id="boot-bar"></i></div>
+    <button class="boot-engage" id="boot-engage" type="button">TAP TO ENGAGE</button>
   </div>
   <!-- Album-color background (Music tab) -->
   <div id="art-bg" class="art-bg" aria-hidden="true"><div class="art-bg-img" id="art-bg-img"></div></div>
@@ -135,7 +152,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v9</p>
+      <p class="version">Jarvis v10</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -312,8 +329,8 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
   </nav>
 
-  <script src="config.js?v=9"></script>
-  <script src="meta.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="config.js?v=10"></script>
+  <script src="meta.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

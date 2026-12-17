@@ -1700,15 +1700,83 @@
     orbState(m[1]);
     if (m[1] === "speaking") { replyEl.textContent = "Right away. Playing Gym on shuffle."; orb.classList.add("word"); }
   }
+  // Start-up sequence: system check, then "tap to engage" for the voice greeting.
+  function powerUp() {
+    if (localStorage.getItem("sounds") === "off") return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume();
+      const t = actx.currentTime;
+      const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
+      o.type = "sawtooth"; f.type = "lowpass"; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3000, t + 0.9);
+      o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.9);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 1.15);
+      setTimeout(() => blip("done"), 850);
+    } catch (_) {}
+  }
+  function greeting() {
+    const hr = new Date().getHours();
+    return hr < 5 ? "Good evening" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+  }
   function boot() {
     const el = $("boot");
     if (!el) return;
-    if (sessionStorage.getItem("booted") || (DEMO && location.hash !== "#boot")) { el.style.display = "none"; return; }
+    const hash = location.hash;
+    const demoBoot = DEMO && /^#boot/.test(hash);
+    if (!demoBoot && (sessionStorage.getItem("booted") || DEMO)) { el.style.display = "none"; return; }
     sessionStorage.setItem("booted", "1");
-    const steps = ["CONNECTING SYSTEMS", "AUDIO LINK READY", "WEATHER SENSORS ONLINE", "ALL SYSTEMS ONLINE"];
-    steps.forEach((t, k) => setTimeout(() => { const sub = $("boot-sub"); if (sub) sub.textContent = t; }, k * 350));
-    setTimeout(() => el.classList.add("done"), 1500);
-    setTimeout(() => { el.style.display = "none"; }, 2200);
+    const checks = [
+      ["CORE PROCESSOR", "OK"], ["MEMORY BANKS", "OK"], ["VOICE MODULE · EN-GB", "OK"],
+      ["AUDIO LINK · SPOTIFY", (DEMO || localStorage.getItem("refresh_token")) ? "OK" : "STANDBY"], ["WEATHER SENSORS", "OK"],
+      ["NEWS UPLINK", "OK"], ["COMBAT INTEL · APEX", (DEMO || APEX_KEY) ? "OK" : "STANDBY"], ["SECURITY PROTOCOLS", "ENGAGED"],
+    ];
+    const log = $("boot-log"), pct = $("boot-pct"), bar = $("boot-bar"), clock = $("boot-clock"), hex = $("boot-hex");
+    $("boot-greet").textContent = greeting().toUpperCase();
+    $("boot-build").textContent = "// BUILD " + (window.JARVIS_VERSION || "");
+    const tick = setInterval(() => {
+      const d = new Date();
+      clock.textContent = d.toTimeString().slice(0, 8);
+      hex.textContent = "0x" + Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, "0") + " " + Math.floor(Math.random() * 0xffffffff).toString(16).toUpperCase().padStart(8, "0");
+    }, 90);
+    const total = 2600; const start = performance.now();
+    function frame(now) {
+      const k = Math.min(1, (now - start) / total);
+      const v = Math.round(k * 100);
+      pct.textContent = String(v).padStart(3, "0");
+      bar.style.width = v + "%";
+      if (k < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    checks.forEach(([name, st], i) => setTimeout(() => {
+      const li = document.createElement("li");
+      li.innerHTML = "<span></span><b></b>";
+      li.firstChild.textContent = name;
+      li.lastChild.textContent = st;
+      if (st !== "OK") li.lastChild.className = "warn";
+      log.appendChild(li);
+      while (log.children.length > 5) log.removeChild(log.firstChild);
+    }, 150 + i * 300));
+    let closed = false;
+    function close() {
+      if (closed) return; closed = true;
+      clearInterval(tick);
+      el.classList.add("done");
+      setTimeout(() => { el.style.display = "none"; }, 700);
+    }
+    setTimeout(() => {
+      el.classList.add("ready");
+      blip("done");
+    }, total + 150);
+    // Tapping wakes the voice (iPhone only allows sound after a tap).
+    $("boot-engage").onclick = () => {
+      powerUp();
+      setTimeout(() => say(greeting() + ". All systems are online. How can I help?"), 900);
+      setTimeout(close, 600);
+    };
+    if (demoBoot && hash !== "#boot") return; // frozen preview states
+    // No tap? Slip away quietly.
+    setTimeout(() => { if (!closed) close(); }, total + 5000);
   }
 
   async function init() {
