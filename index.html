@@ -45,6 +45,7 @@
       <div class="chips">
         <button class="chip" data-say="Play my gym playlist">🎵 Play my gym playlist</button>
         <button class="chip" data-say="What's the Apex map?">🗺️ Apex map?</button>
+        <button class="chip" data-say="What's my Apex rank?">🏆 My rank?</button>
       </div>
 
       <form id="text-form" class="text-form">
@@ -91,18 +92,42 @@
         <button id="apex-refresh" class="icon-btn" aria-label="Refresh">↻</button>
       </div>
 
-      <h3 class="sub-title">Map rotation</h3>
-      <div id="apex-modes" class="apex-modes">
-        <p class="hint">Live maps need a free Apex API key.</p>
+      <div id="apex-key-box"></div>
+
+      <div class="seg" role="tablist">
+        <button class="seg-btn active" data-apex="maps">Maps</button>
+        <button class="seg-btn" data-apex="stats">My stats</button>
+        <button class="seg-btn" data-apex="servers">Servers</button>
+        <button class="seg-btn" data-apex="news">News</button>
       </div>
 
-      <h3 class="sub-title">Meta</h3>
-      <div id="meta-box" class="meta-box"></div>
+      <!-- Maps -->
+      <div class="apex-pane active" id="apex-pane-maps">
+        <div id="apex-modes" class="apex-modes"></div>
+        <h3 class="sub-title">Meta</h3>
+        <div id="meta-box" class="meta-box"></div>
+        <a class="row-link" href="https://apexlegendsstatus.com/game-stats/legends-pick-rates" target="_blank" rel="noopener">
+          📊 Pick rates by rank <span>↗</span>
+        </a>
+      </div>
 
-      <a class="row-link" href="https://apexlegendsstatus.com/game-stats/legends-pick-rates" target="_blank" rel="noopener">
-        📊 Pick rates by rank <span>↗</span>
-      </a>
-      <p class="credit">Map data: <a href="https://apexlegendsstatus.com" target="_blank" rel="noopener">Apex Legends Status</a></p>
+      <!-- My stats -->
+      <div class="apex-pane" id="apex-pane-stats">
+        <div id="acct-switch" class="acct-switch"></div>
+        <div id="stats-box" class="stats-box"></div>
+      </div>
+
+      <!-- Servers -->
+      <div class="apex-pane" id="apex-pane-servers">
+        <div id="servers-box" class="servers-box"><p class="hint">Loading…</p></div>
+      </div>
+
+      <!-- News -->
+      <div class="apex-pane" id="apex-pane-news">
+        <div id="news-box" class="news-box"><p class="hint">Loading…</p></div>
+      </div>
+
+      <p class="credit">Data from <a href="https://apexlegendsstatus.com" target="_blank" rel="noopener">apexlegendsstatus.com</a></p>
     </section>
   </main>
 

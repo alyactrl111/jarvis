@@ -241,6 +241,9 @@
     if (/volume up|louder|turn it up/.test(t)) return { type: "volume", delta: 15 };
     if (/volume down|quieter|softer|turn it down/.test(t)) return { type: "volume", delta: -15 };
     if (/whats playing|what is playing|what song is this|whats this song/.test(t)) return { type: "nowplaying" };
+    if (/\b(my|whats my) (apex )?(rank|stats)\b|\bapex (rank|stats)\b/.test(t)) return { type: "apexrank" };
+    if (/\b(apex )?servers?\b.*\b(up|down|status|working)\b|\bapex (server|servers)\b/.test(t)) return { type: "apexservers" };
+    if (/\bapex news\b|\bnews\b.*\bapex\b/.test(t)) return { type: "apexnews" };
     if (/\b(apex|apex legends)\b/.test(t) || /\branked map\b/.test(t)) {
       if (/ranked/.test(t)) return { type: "apex", mode: "ranked" };
       if (/mixtape|ltm|limited/.test(t)) return { type: "apex", mode: "ltm" };
@@ -269,7 +272,7 @@
     orb.classList.add("thinking");
     try {
       const cmd = parseCommand(text);
-      if (cmd.type !== "apex" && cmd.type !== "unknown" && !connected) {
+      if (!/^apex|^unknown$/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -319,6 +322,16 @@
           break;
         case "apex":
           await answerApex(cmd.mode);
+          break;
+        case "apexrank":
+          await answerRank();
+          break;
+        case "apexservers":
+          await answerServers();
+          break;
+        case "apexnews":
+          switchTab("apex"); switchApexPane("news");
+          say("Here's the latest Apex news.");
           break;
         default:
           say("Sorry, I didn't catch that. Try “play my gym playlist”.");
@@ -419,6 +432,23 @@
       if (text) run(text);
     };
     try { recognizer.start(); } catch (e) { say("Couldn't start the mic: " + e.message); }
+  }
+
+  // ---------- Apex Legends Status API (one free key for everything) ----------
+  async function alsGet(path) {
+    let res;
+    try {
+      res = await fetch("https://api.apexlegendsstatus.com" + path + (path.includes("?") ? "&" : "?") + "auth=" + encodeURIComponent(APEX_KEY));
+    } catch (_) {
+      throw new Error("couldn't reach the Apex server (check your internet)");
+    }
+    const text = await res.text();
+    let body = null;
+    try { body = JSON.parse(text); } catch (_) {}
+    const err = (body && !Array.isArray(body) && (body.Error || body.error)) || (!body && /^\s*error/i.test(text) ? text.replace(/^\s*error:?\s*/i, "").slice(0, 140) : "");
+    if (res.status === 429) throw new Error("too many requests, try again in a moment");
+    if (err || !res.ok || !body) { const e = new Error(err || "error " + res.status); e.status = res.status; throw e; }
+    return body;
   }
 
   // ---------- Apex Legends map rotation ----------
@@ -562,10 +592,232 @@
     if (m.next && m.next.map) line += " Next up is " + m.next.map + ".";
     say(line);
     switchTab("apex");
+    switchApexPane("maps");
+  }
+
+  // ---------- Apex sub-tabs ----------
+  let apexPane = "maps";
+  function switchApexPane(name) {
+    apexPane = name;
+    document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.apex === name));
+    document.querySelectorAll(".apex-pane").forEach((p) => p.classList.toggle("active", p.id === "apex-pane-" + name));
+    if (name === "stats") renderStatsPane();
+    if (name === "servers" && !serversLoadedAt) loadServers();
+    if (name === "news" && !newsLoadedAt) loadNews();
+  }
+  function apexReady() { return DEMO || !!APEX_KEY; }
+  function needKey(box) {
+    box.innerHTML = '<p class="hint">Paste your Apex key at the top first.</p>';
+  }
+  const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v) => (typeof v === "number" ? v.toLocaleString() : esc(v));
+
+  // ---------- My stats ----------
+  // Accounts are saved only on this phone: [{ name, platform }]
+  function getAccounts() { try { return JSON.parse(localStorage.getItem("apex_accounts") || "[]"); } catch (_) { return []; } }
+  function setAccounts(a) { localStorage.setItem("apex_accounts", JSON.stringify(a)); }
+  let activeAcct = Number(localStorage.getItem("apex_active") || 0);
+  let editingAcct = null; // index being added/edited, or null
+  const statsCache = {};  // "name|platform" -> { at, data }
+
+  function renderAcctSwitch() {
+    const accts = getAccounts();
+    const box = $("acct-switch");
+    box.innerHTML = "";
+    accts.forEach((a, i) => {
+      const b = document.createElement("button");
+      b.className = "acct-btn" + (i === activeAcct && editingAcct === null ? " active" : "");
+      b.textContent = a.name + " · " + a.platform;
+      b.onclick = () => { activeAcct = i; localStorage.setItem("apex_active", i); editingAcct = null; renderStatsPane(); };
+      box.appendChild(b);
+    });
+    if (accts.length < 2) {
+      const add = document.createElement("button");
+      add.className = "acct-btn add";
+      add.textContent = "+ Add account";
+      add.onclick = () => { editingAcct = accts.length; renderStatsPane(); };
+      box.appendChild(add);
+    }
+  }
+
+  function renderAcctForm(box, idx) {
+    const accts = getAccounts();
+    const cur = accts[idx] || { name: "", platform: "PC" };
+    box.innerHTML =
+      '<form class="form-col" id="acct-form">' +
+        '<label>EA account name (PC players: your EA name, not Steam)</label>' +
+        '<input id="acct-name" type="text" autocomplete="off" autocapitalize="off" placeholder="EA name">' +
+        '<label>Platform</label>' +
+        '<select id="acct-plat"><option value="PC">PC</option><option value="PS4">PlayStation</option><option value="X1">Xbox</option><option value="SWITCH">Switch</option></select>' +
+        '<div class="form-row"><button class="btn-red" style="flex:1" type="submit">Save</button>' +
+        (accts[idx] ? '<button type="button" class="acct-btn" id="acct-del">Remove</button>' : "") +
+        (accts.length ? '<button type="button" class="acct-btn" id="acct-cancel">Cancel</button>' : "") + '</div>' +
+      '</form>';
+    $("acct-name").value = cur.name;
+    $("acct-plat").value = cur.platform;
+    $("acct-form").onsubmit = (e) => {
+      e.preventDefault();
+      const name = $("acct-name").value.trim();
+      if (!name) return;
+      const list = getAccounts();
+      list[idx] = { name, platform: $("acct-plat").value };
+      setAccounts(list);
+      activeAcct = idx; localStorage.setItem("apex_active", idx);
+      editingAcct = null;
+      renderStatsPane();
+    };
+    if ($("acct-del")) $("acct-del").onclick = () => {
+      const list = getAccounts(); list.splice(idx, 1); setAccounts(list);
+      activeAcct = 0; localStorage.setItem("apex_active", 0); editingAcct = null; renderStatsPane();
+    };
+    if ($("acct-cancel")) $("acct-cancel").onclick = () => { editingAcct = null; renderStatsPane(); };
+  }
+
+  async function fetchStats(acct, force = false) {
+    const k = acct.name + "|" + acct.platform;
+    if (!force && statsCache[k] && Date.now() - statsCache[k].at < 2 * 60 * 1000) return statsCache[k].data;
+    let data;
+    if (DEMO) {
+      data = { global: { name: acct.name, level: 312, rank: { rankName: "Diamond", rankDiv: 3, rankScore: 11240 } },
+        realtime: { isOnline: 0, currentStateAsText: "Offline" },
+        legends: { selected: { LegendName: "Pathfinder", data: [{ name: "BR Kills", value: 4821 }, { name: "BR Damage", value: 1203344 }, { name: "BR Wins", value: 377 }] } } };
+    } else {
+      data = await alsGet("/bridge?player=" + encodeURIComponent(acct.name) + "&platform=" + acct.platform);
+    }
+    statsCache[k] = { at: Date.now(), data };
+    return data;
+  }
+
+  async function renderStatsPane(force = false) {
+    renderAcctSwitch();
+    const box = $("stats-box");
+    if (!apexReady()) { needKey(box); return; }
+    const accts = getAccounts();
+    if (editingAcct !== null || !accts.length) { renderAcctForm(box, editingAcct !== null ? editingAcct : 0); return; }
+    if (activeAcct >= accts.length) activeAcct = 0;
+    const acct = accts[activeAcct];
+    box.innerHTML = '<p class="hint">Loading ' + esc(acct.name) + '…</p>';
+    try {
+      const d = await fetchStats(acct, force);
+      const g = d.global || {}, r = g.rank || {}, rt = d.realtime || {};
+      const sel = (d.legends && d.legends.selected) || {};
+      const online = rt.isOnline ? true : false;
+      const rankTxt = r.rankName ? r.rankName + (r.rankDiv && r.rankName !== "Apex Predator" && r.rankName !== "Master" ? " " + r.rankDiv : "") : "Unranked";
+      let html =
+        '<div class="player-card">' +
+          '<div class="rank-img"' + (r.rankImg ? ' style="background-image:url(\'' + encodeURI(r.rankImg) + '\')"' : "") + '>' + (r.rankImg ? "" : "🏆") + '</div>' +
+          '<div><p class="player-name">' + esc(g.name || acct.name) + '</p>' +
+          '<p class="player-sub">Level ' + num(g.level) + ' · ' + esc(acct.platform) + '</p>' +
+          '<p class="rank-line">' + esc(rankTxt) + (r.rankScore != null ? ' <span>' + num(r.rankScore) + ' RP</span>' : "") + '</p>' +
+          '<p class="online' + (online ? " on" : "") + '"><i></i>' + esc(rt.currentStateAsText || (online ? "Online" : "Offline")) + '</p></div>' +
+        '</div>';
+      const trackers = (sel.data || []).slice(0, 3);
+      if (sel.LegendName) {
+        html += '<div class="legend-card"><p class="legend-name">Selected legend: ' + esc(sel.LegendName) + '</p>';
+        if (trackers.length) {
+          html += '<div class="stat-grid" style="margin-top:10px">' + trackers.map((t) => '<div class="stat"><b>' + num(t.value) + '</b><small>' + esc(t.name) + '</small></div>').join("") + '</div>';
+        } else {
+          html += '<p class="meta-empty">No trackers equipped on this legend.</p>';
+        }
+        html += '<p class="meta-src">Only stats shown on your equipped banner trackers are visible.</p></div>';
+      }
+      html += '<button class="link" id="acct-edit">Edit account</button>';
+      box.innerHTML = html;
+      $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
+      return d;
+    } catch (e) {
+      box.innerHTML = '<div class="meta-card"><p class="meta-title">Couldn\'t find stats</p><p class="meta-empty"></p><button class="link" id="acct-edit">Fix the name</button></div>';
+      box.querySelector(".meta-empty").textContent = e.message + ". Check the EA name spelling and platform.";
+      $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
+    }
+  }
+
+  async function answerRank() {
+    if (!apexReady()) { say("I need an Apex API key first."); return; }
+    const accts = getAccounts();
+    if (!accts.length) { switchTab("apex"); switchApexPane("stats"); say("Add your EA name in the My stats tab first."); return; }
+    const acct = accts[activeAcct] || accts[0];
+    try {
+      const d = await fetchStats(acct);
+      const r = (d.global && d.global.rank) || {};
+      say(r.rankName ? acct.name + " is " + r.rankName + (r.rankDiv && r.rankName !== "Apex Predator" && r.rankName !== "Master" ? " " + r.rankDiv : "") + " with " + (r.rankScore || 0).toLocaleString() + " RP." : acct.name + " is unranked right now.");
+    } catch (e) { say("I couldn't get your stats: " + e.message); }
+    switchTab("apex"); switchApexPane("stats");
+  }
+
+  // ---------- Server status ----------
+  let serversLoadedAt = 0, serversData = null;
+  const SERVICE_NAMES = {
+    Origin_login: "EA / Origin login", EA_novafusion: "EA servers", EA_accounts: "EA accounts",
+    ApexOauth_Crossplay: "Crossplay login", selfCoreTest: "Apex Status site", otherPlatforms: "Console networks",
+  };
+  function statusClass(st) { st = String(st || "").toUpperCase(); return st === "UP" ? "up" : st === "SLOW" ? "slow" : st ? "down" : "slow"; }
+  function worst(list) { return list.includes("down") ? "down" : list.includes("slow") ? "slow" : "up"; }
+
+  async function loadServers() {
+    const box = $("servers-box");
+    if (!apexReady()) { needKey(box); return; }
+    box.innerHTML = '<p class="hint">Loading…</p>';
+    try {
+      serversData = DEMO
+        ? { Origin_login: { "US-East": { Status: "UP" }, "EU-West": { Status: "UP" } }, EA_novafusion: { "US-East": { Status: "UP" } }, EA_accounts: { "US-East": { Status: "SLOW" } }, ApexOauth_Crossplay: { "US-East": { Status: "UP" } }, otherPlatforms: { "Playstation-Network": { Status: "UP" }, "Xbox-Live": { Status: "UP" } } }
+        : await alsGet("/servers");
+      serversLoadedAt = Date.now();
+      const rows = [];
+      for (const [svc, regions] of Object.entries(serversData || {})) {
+        if (!regions || typeof regions !== "object") continue;
+        if (svc === "otherPlatforms") {
+          for (const [plat, v] of Object.entries(regions)) rows.push({ name: plat.replace(/-/g, " "), cls: statusClass(v && v.Status) });
+        } else if (SERVICE_NAMES[svc]) {
+          const list = Object.values(regions).map((v) => statusClass(v && v.Status));
+          if (list.length) rows.push({ name: SERVICE_NAMES[svc], cls: worst(list) });
+        }
+      }
+      const overall = worst(rows.map((r) => r.cls));
+      const label = { up: "Up", slow: "Slow", down: "Down" };
+      box.innerHTML =
+        '<p class="srv-summary">' + (overall === "up" ? "✅ Everything is up" : overall === "slow" ? "⚠️ Some things are slow" : "❌ Something is down") + '</p>' +
+        rows.map((r) => '<div class="srv"><span>' + esc(r.name) + '</span><span class="srv-status ' + r.cls + '"><i></i>' + label[r.cls] + '</span></div>').join("");
+      return overall;
+    } catch (e) {
+      box.innerHTML = '<p class="hint"></p>';
+      box.firstChild.textContent = "Couldn't load server status: " + e.message;
+    }
+  }
+
+  async function answerServers() {
+    const overall = await loadServers();
+    switchTab("apex"); switchApexPane("servers");
+    if (overall) say(overall === "up" ? "Apex servers are up." : overall === "slow" ? "Some Apex services are slow right now." : "Something is down for Apex right now.");
+    else say("I couldn't check the servers.");
+  }
+
+  // ---------- News ----------
+  let newsLoadedAt = 0;
+  async function loadNews() {
+    const box = $("news-box");
+    if (!apexReady()) { needKey(box); return; }
+    box.innerHTML = '<p class="hint">Loading…</p>';
+    const fallback = '<a class="row-link" href="https://www.ea.com/games/apex-legends/apex-legends/news" target="_blank" rel="noopener">📰 Official Apex news (EA) <span>↗</span></a>';
+    try {
+      const items = DEMO
+        ? [{ title: "Season 31: Cipher patch notes", short_desc: "All the legend and weapon changes this season.", link: "#", img: "" }, { title: "New collection event", short_desc: "Limited-time mode and rewards.", link: "#", img: "" }]
+        : await alsGet("/news?lang=en-US");
+      newsLoadedAt = Date.now();
+      if (!Array.isArray(items) || !items.length) throw new Error("no news");
+      box.innerHTML = items.slice(0, 8).map((n) =>
+        '<a class="news" target="_blank" rel="noopener" href="' + esc(n.link || "#") + '">' +
+          '<span class="news-img"' + (n.img ? ' style="background-image:url(\'' + encodeURI(n.img) + '\')"' : "") + '></span>' +
+          '<span><p class="news-title">' + esc(n.title) + '</p><p class="news-desc">' + esc(n.short_desc || "") + '</p></span>' +
+        '</a>').join("") + fallback;
+    } catch (_) {
+      newsLoadedAt = Date.now();
+      box.innerHTML = '<p class="hint">News isn\'t available from the free feed right now.</p>' + fallback;
+    }
   }
 
   function showApexKeyForm() {
-    const box = $("apex-modes");
+    const box = $("apex-key-box");
     box.innerHTML =
       '<form class="text-form" id="apex-key-form">' +
         '<input id="apex-key-input" type="password" placeholder="Paste your Apex API key" autocomplete="off">' +
@@ -578,6 +830,7 @@
       if (!key) return;
       localStorage.setItem("apex_key", key);
       APEX_KEY = key;
+      $("apex-key-box").innerHTML = "";
       initApex();
     };
   }
@@ -585,8 +838,14 @@
   let apexStarted = false;
   function initApex() {
     renderMeta();
-    $("apex-refresh").onclick = loadApex;
-    if (!DEMO && !APEX_KEY) { showApexKeyForm(); return; }
+    document.querySelectorAll(".seg-btn").forEach((b) => { b.onclick = () => switchApexPane(b.dataset.apex); });
+    $("apex-refresh").onclick = () => {
+      if (apexPane === "maps") loadApex();
+      else if (apexPane === "stats") renderStatsPane(true);
+      else if (apexPane === "servers") loadServers();
+      else loadNews();
+    };
+    if (!DEMO && !APEX_KEY) { showApexKeyForm(); needKey($("apex-modes")); return; }
     loadApex();
     if (apexStarted) return;
     apexStarted = true;
@@ -732,6 +991,10 @@
       setStatus("Preview", "ok");
       const h = location.hash.slice(1);
       if (h === "music" || h === "apex") switchTab(h);
+      if (h.startsWith("apex-")) {
+        if (!getAccounts().length) setAccounts([{ name: "Naviendha", platform: "PC" }, { name: "Account 2", platform: "PC" }]);
+        switchTab("apex"); switchApexPane(h.slice(5));
+      }
       if (h === "ask") setTimeout(() => { switchTab("jarvis"); heardEl.textContent = "“Play my gym playlist”"; replyEl.textContent = "Playing Gym on your iPhone."; }, 200);
       return;
     }
