@@ -18,6 +18,8 @@
 
   // ---------- small helpers ----------
   const $ = (id) => document.getElementById(id);
+  // Version name: build 22 shows as 1.022 (Sage's naming)
+  const verLabel = () => { const n = Number(window.JARVIS_VERSION || 0); return n >= 22 ? "1." + String(n).padStart(3, "0") : String(n || "?"); };
   const statusEl = $("status");
   const heardEl = $("heard");
   const replyEl = $("reply");
@@ -374,6 +376,9 @@
     if (/^(resume|continue|unpause|play|keep playing|play music)$/.test(t)) return { type: "resume" };
     if (/^(next|skip|next song|skip (this )?(song|track)|next track)$/.test(t)) return { type: "next" };
     if (/^(previous|back|go back|last song|previous (song|track))$/.test(t)) return { type: "previous" };
+    if (/^(replay|play (that|this|it) again|restart|restart (the |this )?(song|track)|start (the |this )?(song|track) over|from the top)$/.test(t)) return { type: "replay" };
+    if (/^(shuffle|toggle shuffle|shuffle (on|off)|turn (on|off) shuffle|turn shuffle (on|off))$/.test(t)) return { type: "shufflemode", want: /\bon\b/.test(t) ? true : /\boff\b/.test(t) ? false : null };
+    if (/^(repeat|toggle repeat|repeat (off|on|this song|this track|the song|song|playlist|the playlist|one)|loop (this|the) (song|track)|stop repeating|turn (off|on) repeat)$/.test(t)) return { type: "repeatmode", want: /off|stop/.test(t) ? "off" : /song|track|one/.test(t) ? "track" : /playlist|\bon\b/.test(t) ? "context" : null };
     if (/volume up|louder|turn it up/.test(t)) return { type: "volume", delta: 15 };
     if (/volume down|quieter|softer|turn it down/.test(t)) return { type: "volume", delta: -15 };
     if (/whats playing|what is playing|what song is this|whats this song/.test(t)) return { type: "nowplaying" };
@@ -414,7 +419,7 @@
       const cmd = parseCommand(text);
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
-      pendingAck = /^(toggle|pause|resume|next|previous|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
+      pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
       if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
@@ -438,6 +443,28 @@
           await spotify("POST", "/me/player/next");
           say(quip("Skipping.", ["Skipping.", "Next. That one wasn't working for me either.", "Skipped. No hard feelings."]));
           break;
+        case "replay":
+          await spotify("PUT", "/me/player/seek?position_ms=0");
+          say(quip("From the top.", ["From the top.", "Once more, from the beginning.", "Encore, as requested."]));
+          setTimeout(refreshMusic, 600);
+          break;
+        case "shufflemode": {
+          const st = lastState || await spotify("GET", "/me/player");
+          const on = cmd.want == null ? !(st && st.shuffle_state) : cmd.want;
+          await spotify("PUT", "/me/player/shuffle?state=" + on);
+          say(on ? quip("Shuffle on.", ["Shuffle on.", "Shuffle on. Chaos, but curated."]) : quip("Shuffle off.", ["Shuffle off.", "Shuffle off. Order restored."]));
+          setTimeout(refreshMusic, 600);
+          break;
+        }
+        case "repeatmode": {
+          const st = lastState || await spotify("GET", "/me/player");
+          const cur = (st && st.repeat_state) || "off";
+          const next = cmd.want || (cur === "off" ? "context" : cur === "context" ? "track" : "off");
+          await spotify("PUT", "/me/player/repeat?state=" + next);
+          say(next === "track" ? quip("Repeating this song.", ["Repeating this song.", "On a loop. You must really like this one."]) : next === "context" ? "Repeating the playlist." : "Repeat off.");
+          setTimeout(refreshMusic, 600);
+          break;
+        }
         case "previous":
           await spotify("POST", "/me/player/previous");
           say(quip("Going back.", ["Going back.", "Once more, with feeling.", "Rewinding."]));
@@ -1306,12 +1333,36 @@
     $("gm-play").textContent = isPlaying ? "⏸" : "▶";
   }
 
+  // v22: soft player UI (icon state, shuffle/repeat, progress line)
+  let npTick = null;
+  const fmtMs = (ms) => { const t = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+  function setPlayerUI(st) {
+    const playing = !!(st && st.is_playing);
+    $("play-btn").classList.toggle("is-playing", playing);
+    const sh = !!(st && st.shuffle_state);
+    const rep = (st && st.repeat_state) || "off";
+    $("shuffle-btn").classList.toggle("on", sh); $("shuffle-btn").setAttribute("aria-pressed", sh);
+    $("repeat-btn").classList.toggle("on", rep !== "off"); $("repeat-btn").classList.toggle("one", rep === "track");
+    $("repeat-btn").setAttribute("aria-pressed", rep !== "off");
+    $("repeat-btn").setAttribute("aria-label", rep === "track" ? "Repeat: this song" : rep === "context" ? "Repeat: playlist" : "Repeat: off");
+    const dur = st && st.item && st.item.duration_ms || 0;
+    let pos = st && st.progress_ms || 0;
+    const start = Date.now();
+    const paint = () => {
+      const p = Math.min(dur, pos + (playing ? Date.now() - start : 0));
+      $("np-fill").style.width = dur ? (p / dur * 100).toFixed(2) + "%" : "0%";
+      $("np-pos").textContent = fmtMs(p); $("np-dur").textContent = fmtMs(dur);
+    };
+    clearInterval(npTick); paint();
+    if (playing && dur && !DEMO) npTick = setInterval(paint, 1000);
+  }
+
   async function refreshMusic() {
     if (DEMO) {
       renderGlanceMusic({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }], album: { images: [{ url: "demo-cover.png" }] } }, true);
       renderNowPlaying({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }], album: { images: [{ url: "demo-cover.png" }] } });
       renderDeviceBtn(DEMO_DEVICES.find((d) => d.is_active));
-      $("play-btn").textContent = "⏸";
+      setPlayerUI({ is_playing: true, progress_ms: 83000, shuffle_state: true, repeat_state: "off", item: { duration_ms: 200000 } });
       renderPlaylists([{ name: "Gym" }, { name: "Chill Vibes" }, { name: "Road Trip" }, { name: "Late Night" }]);
       return;
     }
@@ -1322,7 +1373,7 @@
       renderNowPlaying(st && st.item);
       renderGlanceMusic(st && st.item, st && st.is_playing);
       renderDeviceBtn(st && st.device);
-      $("play-btn").textContent = st && st.is_playing ? "⏸" : "▶";
+      setPlayerUI(st);
       $("play-btn").setAttribute("aria-label", st && st.is_playing ? "Pause" : "Play");
       const dev = st && st.device;
       const slider = $("vol-slider");
@@ -3085,7 +3136,7 @@
       ["VOICE MODULE", v ? v.name.toUpperCase() : "DEFAULT", "ok"],
       ["MEMORY BANKS", L.todo.filter((t) => !t.done).length + " TASKS · " + L.notes.length + " NOTES", "ok"],
       ["UPTIME", Math.floor(up / 60) + "m " + (up % 60) + "s", ""],
-      ["BUILD", "v" + (window.JARVIS_VERSION || "?"), ""],
+      ["BUILD", "v" + verLabel(), ""],
     ];
     const issues = rows.filter((r) => r[2] === "warn" || r[2] === "bad").length;
     holo({ kicker: "SYSTEM DIAGNOSTICS", big: issues ? issues + " SYSTEM" + (issues > 1 ? "S" : "") + " ON STANDBY" : "ALL SYSTEMS NOMINAL", tone: issues ? "amber" : "", rows, stay: 15000 });
@@ -3273,7 +3324,7 @@
     ];
     const log = $("boot-log"), pct = $("boot-pct"), bar = $("boot-bar"), clock = $("boot-clock"), hex = $("boot-hex");
     $("boot-greet").textContent = greeting().toUpperCase();
-    $("boot-build").textContent = "// BUILD " + (window.JARVIS_VERSION || "");
+    $("boot-build").textContent = "// BUILD " + verLabel();
     const tick = setInterval(() => {
       const d = new Date();
       clock.textContent = d.toTimeString().slice(0, 8);
