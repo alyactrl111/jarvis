@@ -14,9 +14,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&family=Anton&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Reenie+Beanie&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 25;</script>
+  <script>window.JARVIS_VERSION = 27;</script>
   <script>try { var th = localStorage.getItem("theme"); if (th && th !== "jarvis") document.documentElement.dataset.theme = th; } catch (e) {}</script>
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
@@ -24,7 +24,7 @@
   <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
   <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.025</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.027</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -220,6 +220,7 @@
       </button>
       <div class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <p id="orb-label" class="orb-label">Tap to talk</p>
+      <button id="alfred-note" class="alfred-note" type="button" hidden><span></span><i>— A.</i></button>
 
       <div class="convo">
         <p id="heard" class="heard"></p>
@@ -295,7 +296,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.024</p>
+      <p class="version">Jarvis v1.026</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -337,6 +338,17 @@
       </div>
 
       <div id="alerts-box" class="alerts-box" hidden></div>
+
+      <div class="citymap-card" id="citymap-card">
+        <p class="lab-h">CITY MAP <small>your area, after dark</small></p>
+        <div id="city-map" class="city-map" hidden></div>
+        <form id="cm-form" class="list-form cm-form" hidden>
+          <input id="cm-name" type="text" maxlength="30" placeholder="Name this spot (e.g. Gym)" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="btn-add">Pin</button><button type="button" id="cm-cancel" class="cm-x">✕</button>
+        </form>
+        <p id="cm-note" class="hint">Opens a dark map of your area. It uses free map pictures from CARTO and OpenStreetMap.</p>
+        <button id="cm-open" class="cm-open" type="button">Open city map</button>
+      </div>
 
       <div class="tab-title-row"><h3 class="sub-title">Today's news</h3><button id="news-read" class="brief-read">🔊 Read</button></div>
       <div class="news-sec">
@@ -397,6 +409,27 @@
       <div class="deck">
         <p id="np-title" class="np-title-big">Nothing playing</p>
         <p id="np-artist" class="np-artist-big">Pick a playlist below</p>
+        <svg class="dash" viewBox="0 0 300 150" aria-hidden="true">
+          <g class="dial big">
+            <circle cx="100" cy="80" r="66" class="d-face"/>
+            <path class="d-arc" d="M49.8 109.0A58 58 0 1 1 150.2 109.0"/>
+            <path class="d-red" d="M157.1 69.9A58 58 0 0 1 150.2 109.0"/>
+            <path class="d-tick" d="M59.3 103.5L49.8 109.0M50.5 96.1L44.8 97.9M48.3 85.4L42.3 86.1M48.3 74.6L42.3 73.9M55.3 65.5L44.8 62.1M55.0 54.0L49.8 51.0M61.4 45.2L56.9 41.2M69.4 37.9L65.9 33.1M80.9 37.1L76.4 27.0M89.2 29.1L87.9 23.3M100.0 28.0L100.0 22.0M110.8 29.1L112.1 23.3M119.1 37.1L123.6 27.0M130.6 37.9L134.1 33.1M138.6 45.2L143.1 41.2M145.0 54.0L150.2 51.0M144.7 65.5L155.2 62.1M151.7 74.6L157.7 73.9M151.7 85.4L157.7 86.1M149.5 96.1L155.2 97.9M140.7 103.5L150.2 109.0"/>
+            <g class="d-num"><text x="65.4" y="103.0" text-anchor="middle">0</text><text x="62.0" y="70.6" text-anchor="middle">20</text><text x="83.7" y="46.5" text-anchor="middle">40</text><text x="116.3" y="46.5" text-anchor="middle">60</text><text x="138.0" y="70.6" text-anchor="middle">80</text><text x="134.6" y="103.0" text-anchor="middle">100</text></g>
+            <text x="100" y="112" text-anchor="middle" class="d-lbl">TRACK %</text>
+            <text x="100" y="128" text-anchor="middle" class="d-read" id="dash-pos">0:00</text>
+            <g class="d-needle" id="dash-n1"><path d="M100 80L100 30"/><circle cx="100" cy="80" r="5"/></g>
+          </g>
+          <g class="dial small">
+            <circle cx="232" cy="80" r="50" class="d-face"/>
+            <path class="d-arc" d="M194.8 101.5A43 43 0 1 1 269.2 101.5"/>
+            <path class="d-tick" d="M203.4 96.5L194.8 101.5M194.2 84.0L189.2 84.5M195.9 68.3L191.1 66.7M203.8 54.6L200.0 51.2M216.5 45.3L214.5 40.7M232.0 47.0L232.0 37.0M247.5 45.3L249.5 40.7M260.2 54.6L264.0 51.2M268.1 68.3L272.9 66.7M269.8 84.0L274.8 84.5M260.6 96.5L269.2 101.5"/>
+            <g class="d-num"><text x="207.8" y="97.0" text-anchor="middle">0</text><text x="232.0" y="55.0" text-anchor="middle"></text><text x="256.2" y="97.0" text-anchor="middle">MAX</text></g>
+            <text x="232" y="105" text-anchor="middle" class="d-lbl">VOL</text>
+            <g class="d-needle" id="dash-n2"><path d="M232 80L232 45"/><circle cx="232" cy="80" r="4"/></g>
+          </g>
+          <circle cx="166" cy="40" r="3" class="d-led" id="dash-led"/>
+        </svg>
         <div class="np-progress" aria-hidden="true">
           <div class="np-bar"><span id="np-fill"></span></div>
           <div class="np-times"><span id="np-pos">0:00</span><span id="np-dur">0:00</span></div>
@@ -612,6 +645,28 @@
         <ul id="mission-log" class="mission-log"></ul>
       </div>
 
+      <div class="lab-card journal-card" id="journal-card">
+        <p class="lab-h">ALFRED'S JOURNAL <small>written from your day, kept on this phone</small></p>
+        <div id="journal-page" class="journal-page"></div>
+        <div class="journal-nav"><button id="journal-prev" type="button">‹ Earlier</button><span id="journal-count"></span><button id="journal-next" type="button">Later ›</button></div>
+      </div>
+
+      <div class="lab-card cipher-card" id="cipher-card">
+        <p class="lab-h">CIPHER OF THE DAY <small>crack the message · up to 40 XP</small></p>
+        <div id="cipher-box" class="cipher-box"></div>
+        <form id="cipher-form" class="list-form cipher-form">
+          <input id="cipher-input" type="text" placeholder="Type the message…" autocomplete="off" autocapitalize="characters" enterkeyhint="done">
+          <button type="submit" class="btn-add">Decode</button>
+        </form>
+        <div class="cipher-row"><button id="cipher-hint" type="button">Ask Alfred for a hint</button><span id="cipher-msg"></span></div>
+      </div>
+
+      <div class="lab-card cave-card" id="cave-card">
+        <p class="lab-h">THE CAVE <small>3D view · drag to look around</small></p>
+        <p class="cave-sub" id="cave-sub">A quiet place under the house. Monitors, the car under a sheet, rain through the skylight.</p>
+        <button id="cave-open" class="btn-add cave-btn" type="button">Enter the cave</button>
+      </div>
+
       <div class="lab-card theme-card" id="theme-card">
         <p class="lab-h">THEMES <small>say “Batcomputer mode” or tap one</small></p>
         <div id="theme-grid" class="theme-grid"></div>
@@ -693,9 +748,10 @@
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
   </nav>
 
-  <script src="config.js?v=25"></script>
-  <script src="meta.js?v=25"></script>
-  <script src="shop.js?v=25"></script>
-  <script src="app.js?v=25"></script>
+  <script src="config.js?v=27"></script>
+  <script src="meta.js?v=27"></script>
+  <script src="shop.js?v=27"></script>
+  <script src="app.js?v=27"></script>
+<div id="cave" class="cave" hidden><canvas id="cave-cv"></canvas><div class="cave-hud"><span id="cave-title">THE CAVE</span><small>drag to look · pinch to zoom</small></div><button id="cave-close" class="cave-close" type="button" aria-label="Close">✕</button></div>
 </body>
 </html>

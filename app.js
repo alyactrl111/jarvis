@@ -50,6 +50,7 @@
   // ---------- tabs ----------
   let currentTab = "jarvis";
   function switchTab(name) {
+    if (name !== currentTab) tabFx();
     currentTab = name;
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
     document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
@@ -62,6 +63,15 @@
     if (name === "shop") renderShop();
   }
 
+  // v1.026: lens blink (Red Rain) / screen flicker (Batcomputer) when changing tabs.
+  function tabFx() {
+    const th = document.documentElement.dataset.theme;
+    if (th !== "noir" && th !== "bat") return;
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let fx = document.getElementById("tab-fx");
+    if (!fx) { fx = document.createElement("div"); fx.id = "tab-fx"; fx.setAttribute("aria-hidden", "true"); document.body.appendChild(fx); }
+    fx.className = ""; void fx.offsetWidth; fx.className = th === "noir" ? "blink" : "flicker";
+  }
   let cachedVoice = null;
   function pickVoice() {
     if (cachedVoice) return cachedVoice;
@@ -118,35 +128,60 @@
   // A polite, varied opener for things Jarvis actually does.
   let pendingAck = false;
   const ACKS = ["Right away.", "Of course.", "Certainly.", "On it.", "Done.", "As you wish.", "Very good."];
+  // v1.024: in the Batman themes the assistant becomes an Alfred-style butler (original lines).
+  const ALFRED_ACKS = ["Very good.", "Consider it done.", "Already seen to.", "Right away.", "As you like.", "Of course."];
+  const isAlfred = () => /^(bat|noir)$/.test(document.documentElement.dataset.theme || "");
   function withAck(text) {
     if (!pendingAck) return text;
     pendingAck = false;
-    if (/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which)/i.test(text)) return text;
-    return ACKS[Math.floor(Math.random() * ACKS.length)] + " " + text;
+    if (/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which|music works)/i.test(text)) return text;
+    const A = isAlfred() ? ALFRED_ACKS : ACKS;
+    return A[Math.floor(Math.random() * A.length)] + " " + text;
   }
 
+  // Alfred hands jobs to the computer: Alfred's line, then the computer's reply in a flatter voice.
+  const ALFRED_ASKS = ["Computer, if you would.", "Computer, see to it.", "Computer, take care of that, please.", "I'll have the computer handle it.", "Computer, make it so."];
+  function computerVoice() {
+    const voices = (window.speechSynthesis && speechSynthesis.getVoices()) || [], mine = pickVoice();
+    const en = voices.filter((x) => /^en/i.test(x.lang) && x !== mine);
+    return en.find((x) => /fred|samantha|karen|moira|rishi|tessa|en[-_]US/i.test(x.name + " " + x.lang)) || en[0] || mine;
+  }
+  function speakParts(parts) {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    parts.forEach(([text, who], i) => {
+      const u = new SpeechSynthesisUtterance(text);
+      const v = who === "computer" ? computerVoice() : pickVoice();
+      if (v) u.voice = v;
+      u.lang = v ? v.lang : "en-GB";
+      const alf = isAlfred();
+      u.rate = who === "computer" ? 1.08 : alf ? 0.94 : 1.0;
+      u.pitch = who === "computer" ? 1.15 : alf ? 0.86 : 0.95;
+      if (i === 0) u.onstart = () => orbState("speaking");
+      u.onboundary = () => { orb.classList.remove("word"); void orb.offsetWidth; orb.classList.add("word"); };
+      if (i === parts.length - 1) u.onend = u.onerror = () => { if (orb.classList.contains("speaking")) orbState(null); };
+      speechSynthesis.speak(u);
+    });
+  }
   function say(text) {
-    text = withAck(text);
-    typeOut(replyEl, text);
-    if (currentTab !== "jarvis") toast(text);
-    blip(/^(sorry|something went wrong|voice didn|i couldn)/i.test(text) ? "error" : "done");
-    try {
-      if ("speechSynthesis" in window) {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        // Prefer a calm British voice built into the phone (e.g. "Daniel" on iPhone).
-        const v = pickVoice();
-        if (v) u.voice = v;
-        u.lang = v ? v.lang : "en-GB";
-        u.rate = 1.0;
-        u.pitch = 0.95;
-        u.onstart = () => orbState("speaking");
-        // the orb "pulses" on each word as it speaks
-        u.onboundary = () => { orb.classList.remove("word"); void orb.offsetWidth; orb.classList.add("word"); };
-        u.onend = u.onerror = () => { if (orb.classList.contains("speaking")) orbState(null); };
-        speechSynthesis.speak(u);
-      }
-    } catch (_) { /* speaking out loud is optional */ }
+    let parts;
+    if (isAlfred() && pendingAck && !/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which|music works)/i.test(text)) {
+      pendingAck = false;
+      const lead = pick(["Very good.", "Right away.", "Of course.", "As you like."]) + " " + pick(ALFRED_ASKS);
+      parts = [[lead, "alfred"], [text, "computer"]];
+      typeOut(replyEl, "ALFRED: " + lead + "\nCOMPUTER: " + text);
+      const tag = $("bc-status") , ns = $("nb-status");
+      if (tag) tag.textContent = "REQUEST FROM ALFRED: EXECUTING";
+      if (ns) ns.textContent = "ALFRED'S REQUEST";
+    } else {
+      text = withAck(text);
+      parts = [[text, "alfred"]];
+      typeOut(replyEl, text);
+    }
+    const shown = parts.map((p) => p[0]).join(" ");
+    if (currentTab !== "jarvis") toast(shown);
+    blip(/^(sorry|something went wrong|voice didn|i couldn)/i.test(shown) ? "error" : "done");
+    try { speakParts(parts); } catch (_) { /* speaking out loud is optional */ }
   }
 
   let connected = false;
@@ -313,7 +348,7 @@
   }
 
   function parseCommand(raw) {
-    const t = normalize(raw).replace(/^(hey |ok |okay )?jarvis /, "").replace(/ please$/, "").replace(/^please /, "");
+    const t = normalize(raw).replace(/^(hey |ok |okay )?(jarvis|alfred) /, "").replace(/ please$/, "").replace(/^please /, "");
     if (t === "toggle") return { type: "toggle" };
     const alias = getAliases()[t];
     if (alias && normalize(alias) !== t) return parseCommand(alias);
@@ -326,6 +361,14 @@
     if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
     if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
     if (/^(how much (money )?(did i|have i) (make|made)|did i (make|get) (any )?(money|sales))( today)?$/.test(t)) return { type: "shop", kind: "sum" };
+    if (/^(i ate|i just ate|just ate|i(ve| have) eaten|i had (some )?(breakfast|lunch|dinner|food|a meal|a snack))$/.test(t)) return { type: "meal", log: true };
+    if (/^(have i eaten( today)?|did i eat( today)?)$/.test(t)) return { type: "meal", log: false };
+    if (/^(suit up|time to suit up|lets suit up)$/.test(t)) return { type: "suitup" };
+    if (/^((open |enter |show me )?(the )?(bat ?cave|cave)|go to the (bat ?cave|cave))$/.test(t)) return { type: "cave" };
+    if (/^((show |open )?(me )?(the |my )?(city )?map|show me the city|(open )?crime map)$/.test(t)) return { type: "citymap" };
+    if (/^((show |open |read )?(me )?(the |my |alfreds )?(journal|diary|notebook)( entry)?|what did i do (today|yesterday)|how was my day)$/.test(t)) return { type: "journal" };
+    if (/^((show |open )?(the |my |todays |daily )?(cipher|code|puzzle)( of the day)?|(any|whats the) (cipher|puzzle)( today)?)$/.test(t)) return { type: "cipher" };
+    if (/^(any advice|alfreds? (advice|note)|what would alfred say|what do you think i should do( now)?)$/.test(t)) return { type: "alfred" };
     if (/^(batcomputer|bat computer|batcave|bat cave)( mode| theme| on)?$|^(switch|change|go) to (the )?(batcomputer|bat computer|batcave)( mode| theme)?$/.test(t)) return { type: "theme", id: "bat" };
     let thm = t.match(/^(?:(?:switch|change|go|set) (?:to |the )?(?:theme (?:to )?)?)?(?:the )?(jarvis|classic|normal|default|night ops|night|desert)(?: mode| theme| look)$|^(?:(?:change|switch|set) (?:the )?)?theme (?:to )?(?:the )?(jarvis|classic|normal|night ops|night|desert|batcomputer|bat computer)$/);
     if (thm) { const w = thm[1] || thm[2]; return { type: "theme", id: /night/.test(w) ? "night" : /desert/.test(w) ? "desert" : /bat/.test(w) ? "bat" : "jarvis" }; }
@@ -438,8 +481,9 @@
       const cmd = parseCommand(text);
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
-      pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget)/.test(cmd.type) && !connected) {
+      pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
+        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop)$/.test(cmd.type));
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -569,6 +613,45 @@
         case "challenge":
           answerChallenge();
           break;
+        case "meal": {
+          const M = loadJ("meals", {}), k = dayKey();
+          if (cmd.log) {
+            M[k] = (M[k] || 0) + 1; for (const d of Object.keys(M)) if (d < dayKey(new Date(Date.now() - 14 * 864e5))) delete M[d]; saveJ("meals", M);
+            bonusXP("meal", 3, 5, "meal");
+            say(isAlfred() ? pick(["Good. That's one less thing for me to worry about.", "Excellent. A well-fed hero is a useful hero.", "Noted, with some relief."]) : "Logged a meal. Good.");
+          } else say(M[k] ? "Yes, " + M[k] + (M[k] > 1 ? " times" : " time") + " today." : isAlfred() ? "Not that I've seen. Something small, at least?" : "No meals logged today.");
+          renderAlfred();
+          break;
+        }
+        case "suitup": {
+          const P = getProtocols(), g = P.find((x) => /gym/i.test(x.name)) || P[0];
+          say(isAlfred() ? "Suit's pressed. Starting " + (g ? g.name : "your") + " protocol." : "Starting " + (g ? g.name : "your") + " protocol.");
+          if (g) setTimeout(() => runProtocol(g.name), 1800);
+          break;
+        }
+        case "alfred":
+          say(alfredLine());
+          break;
+        case "cave":
+          openCave();
+          say(isAlfred() ? "Down to the cave. Mind the steps." : "Opening the cave.");
+          break;
+        case "citymap":
+          switchTab("today"); setTimeout(() => { const c = $("citymap-card"); if (c) c.scrollIntoView({ block: "center" }); openCityMap(); }, 200);
+          say(isAlfred() ? "The city, as requested." : "Here's your area.");
+          break;
+        case "journal": {
+          switchTab("lab"); setTimeout(() => { const c = $("journal-card"); if (c) c.scrollIntoView({ block: "center" }); }, 150);
+          const P = journalPage(dayKey());
+          say(P.lines.length ? P.lines.slice(0, 3).join(" ") + " " + P.close : P.close);
+          break;
+        }
+        case "cipher": {
+          switchTab("lab"); setTimeout(() => { const c = $("cipher-card"); if (c) c.scrollIntoView({ block: "center" }); }, 150);
+          const C = cipherState();
+          say(C.solved ? "You've already cracked today's cipher." : isAlfred() ? "Today's message is waiting. Start with the short words." : "Here's today's cipher.");
+          break;
+        }
         case "theme":
           if (cmd.id) say(setTheme(cmd.id));
           else { switchTab("lab"); setTimeout(() => { const c = $("theme-card"); if (c) c.scrollIntoView({ block: "center" }); }, 150); say("Pick a look. Batcomputer, Batman Red Rain, Night Ops or Desert."); }
@@ -1400,6 +1483,9 @@
       const p = Math.min(dur, pos + (playing ? Date.now() - start : 0));
       $("np-fill").style.width = dur ? (p / dur * 100).toFixed(2) + "%" : "0%";
       $("np-pos").textContent = fmtMs(p); $("np-dur").textContent = fmtMs(dur);
+      const n1 = $("dash-n1"); if (n1) n1.setAttribute("transform", "rotate(" + (-120 + 240 * (dur ? p / dur : 0)).toFixed(1) + " 100 80)");
+      const dp = $("dash-pos"); if (dp) dp.textContent = fmtMs(p) + " / " + fmtMs(dur);
+      const led = $("dash-led"); if (led) led.classList.toggle("on", playing);
     };
     clearInterval(npTick); paint();
     if (playing && dur && !DEMO) npTick = setInterval(paint, 1000);
@@ -1569,6 +1655,7 @@
         }
       }
       wxLoadedAt = Date.now();
+      setRainLevel();
       renderWeather(loc);
     } catch (_) {
       $("weather-card").hidden = true;
@@ -1979,6 +2066,11 @@
       return quip("You're welcome.", ["Always a pleasure.", "Anytime. Literally, I don't sleep.", "Don't mention it. I'll log it anyway."]);
     if (/^(hi|hello|hey|yo|sup|whats up|good evening|good afternoon)( jarvis)?$/.test(t))
       return quip("Hello. How can I help?", [greeting() + ". What are we doing today?", "Hello. I was just organising your to-dos. Mostly by looking at them.", "At your service. As always."]);
+    if (isAlfred()) {
+      if (/^(thanks|thank you|cheers|appreciate it)( alfred)?$/.test(t)) return pick(["Always.", "It's what I'm here for.", "Don't mention it. Now, have you eaten?"]);
+      if (/^(alfred|are you there|you there|hey alfred)$/.test(t)) return pick(["I'm here. I'm always here.", "Right here.", "Yes? I was just tidying up."]);
+      if (/^(who are you|what are you|whats your name|introduce yourself)$/.test(t)) return "Call me Alfred. I keep the lights on, the schedule straight, and you in one piece.";
+    }
     if (/^(are you there|you there|jarvis)$/.test(t)) return quip("I'm here.", ["At your service.", "Present and accounted for.", "Where else would I be?"]);
     if (/^(who are you|what are you|whats your name|introduce yourself)$/.test(t))
       return quip("I'm Jarvis, your assistant.", ["I'm Jarvis. Your personal assistant, running on a phone and a great deal of optimism.", "Jarvis. I handle music, maps, weather and, occasionally, your life choices."]);
@@ -3232,6 +3324,7 @@
     const before = levelOf(X.total);
     for (const k in (cnt || {})) X.c[k] = (X.c[k] || 0) + cnt[k];
     X.total += pts; X.day.xp += pts;
+    try { const XH = loadJ("xp_hist", {}); XH[dayKey()] = X.day.xp; const ks = Object.keys(XH).sort(); while (ks.length > 60) delete XH[ks.shift()]; saveJ("xp_hist", XH); } catch (_) {}
     const h = new Date().getHours();
     if (h >= 4 && h < 8) X.c.early = 1;
     if (h >= 23 || h < 4) X.c.night = 1;
@@ -3511,11 +3604,11 @@
   const PRIV_GROUPS = [
     ["list", "Lists, reminders & notes", ["lists"]],
     ["target", "Habits, challenge & chores", ["habits", "daily", "challenge_streak", "my_chores", "focus_at", "focus_len"]],
-    ["medal", "XP, levels & badges", ["xp"]],
+    ["medal", "XP, levels & badges", ["xp", "xp_hist"]],
     ["smile", "Mood & countdowns", ["mood_log", "countdowns"]],
     ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
     ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
-    ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
+    ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "meals", "cipher", "map_pins", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
   ];
   const lsKeys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) a.push(localStorage.key(i)); return a; };
   const kb = (keys) => { const b = keys.reduce((s, k) => s + (localStorage.getItem(k) || "").length + k.length, 0); return b < 1024 ? b + " B" : (b / 1024).toFixed(1) + " KB"; };
@@ -3752,7 +3845,8 @@
     const T = themeOf(id), lv = myLevel();
     if (lv < T.lvl) return T.n + " unlocks at level " + T.lvl + ". You're level " + lv + ". Keep at it.";
     localStorage.setItem("theme", T.id);
-    applyTheme(T); renderThemes(); renderWidgetMock(); blip("done");
+    applyTheme(T); renderThemes(); renderWidgetMock(); alfredText = ""; renderAlfred(); blip("done");
+    if (T.id === "bat" && !witOn()) return "Batcomputer online. Alfred here.";
     if (T.id === "bat") return quip("Batcomputer online.", ["Batcomputer online. The night is ours.", "Batcomputer online. I'll keep the lights low.", "Switching to the Batcomputer. Very dramatic."]);
     if (T.id === "noir") return quip("Signal's up.", ["Signal's up. It's raining, naturally.", "Lens cam on. The city's all yours.", "Red rain mode. I've dimmed the lights."]);
     if (T.id === "jarvis") return quip("Back to the classic look.", ["Back to the classic look. It suits you.", "Classic blue restored."]);
@@ -3780,7 +3874,8 @@
     const hex = (h) => h.replace("#", "");
     const P = { v: 1, at: Date.now(), date: dayKey(), lvl: n, rank: rankName(n), into: X.total - lo, need: hi - lo, today: X.day.xp, goal: XP_GOAL,
       ch: { t: CHALLENGES[D.ch].t, done: !!D.done }, chores: D.chores.map((c) => ({ t: c.t, done: !!c.done })),
-      th: { name: T.name, bg: hex(T.sw[0]), c: hex(T.sw[1]), a: hex(T.sw[2]) } };
+      th: { id: T.id, name: T.name, bg: hex(T.sw[0]), c: hex(T.sw[1]), a: hex(T.sw[2]) } };
+    if (T.id === "bat" || T.id === "noir") { try { P.alfred = alfredLine(); } catch (_) {} }
     try {
       const br = apexData && apexData.battle_royale, rk = apexData && apexData.ranked;
       if (br && br.current) P.map = { now: br.current.map, end: br.current.end || 0, next: br.next && br.next.map, ranked: rk && rk.current && rk.current.map };
@@ -3793,7 +3888,7 @@
     const mp = P.map || (DEMO ? { now: "World's Edge", next: "Olympus", ranked: "E-District", end: Math.floor(Date.now() / 1000) + 2460 } : null);
     const left = mp && mp.end ? formatLeft(Math.max(0, mp.end - Math.floor(Date.now() / 1000))) : "";
     host.innerHTML =
-      '<div class="wmock" style="--wbg:#' + P.th.bg + ";--wc:#" + P.th.c + ";--wa:#" + P.th.a + '">' +
+      '<div class="wmock t-' + P.th.id + '" style="--wbg:#' + P.th.bg + ";--wc:#" + P.th.c + ";--wa:#" + P.th.a + '">' +
         '<div class="wm-top"><span>' + esc(P.th.name) + '</span><span>LVL ' + P.lvl + " · " + esc(P.rank.toUpperCase()) + "</span></div>" +
         '<div class="wm-bar"><i style="width:' + Math.min(100, P.into / P.need * 100).toFixed(0) + '%"></i></div>' +
         '<div class="wm-cols"><div class="wm-l"><p class="wm-h">TODAY · ' + P.today + "/" + P.goal + " XP</p>" +
@@ -3802,7 +3897,7 @@
         '<div class="wm-r"><p class="wm-h">APEX · PUBS</p>' +
           (mp ? '<p class="wm-map">' + esc(mp.now) + '</p><p class="wm-sub">' + esc(left) + '</p><p class="wm-sub">Next: ' + esc(mp.next || "?") + '</p><p class="wm-h">RANKED</p><p class="wm-sub b">' + esc(mp.ranked || "?") + "</p>"
               : '<p class="wm-sub">Add your Apex key in the Apex tab</p>') +
-        "</div></div></div>" +
+        "</div></div>" + (P.alfred ? '<p class="wm-alf">' + esc(P.alfred) + " — A.</p>" : "") + "</div>" +
       '<p class="wm-cap">How it will look on your home screen (medium widget)</p>';
     const at = Number(localStorage.getItem("widget_at") || 0);
     const w = $("widget-when"); if (w) w.textContent = at ? "Last sent to the widget: " + new Date(at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "Not sent to the widget yet.";
@@ -3828,15 +3923,334 @@
     if (DEMO) { toast("Demo: would open Scriptable now."); return; }
     location.href = url;
   }
+
+  // ======================================================================
+  // v1.026: Daily cipher. Original symbol alphabet (drawn on a 3x3 dot grid),
+  // a new short message every day, hints from Alfred, XP for solving.
+  // ======================================================================
+  const CIPHER_PHRASES = [
+    "CHECK THE DOCKS", "FOLLOW THE RAIN", "LOOK UP", "WATCH THE BRIDGE", "NOTHING IS RANDOM", "LIGHTS OUT AT MIDNIGHT",
+    "THE KEY IS IN THE CLOCK", "MEET ME UNDER THE SIGNAL", "TRUST NO ONE", "THE TRUTH IS ON THE ROOF", "DRINK SOME WATER",
+    "FINISH THE DISHES", "GO TO BED EARLY", "THE MAP HAS A SECRET", "COUNT THE STAIRS", "THE NORTH TOWER", "SILENCE IS LOUD",
+    "THREE KNOCKS THEN WAIT", "THE CITY IS WATCHING", "FIND THE RED DOOR", "EVERY CLUE MATTERS", "THE TRAIN LEAVES AT TWO",
+    "STAY IN THE SHADOWS", "THE ANSWER IS NEAR", "READ BETWEEN THE LINES", "WIN ONE MORE GAME", "CLEAN YOUR ROOM DETECTIVE",
+    "ALFRED KNOWS", "THE RAIN HIDES FOOTSTEPS", "WALK THE LONG WAY HOME",
+  ];
+  // Each letter = a few strokes between points of a 3x3 grid. Generated once from a fixed seed.
+  const CIPHER_GLYPHS = (() => {
+    const pts = [[3, 3], [10, 3], [17, 3], [3, 10], [10, 10], [17, 10], [3, 17], [10, 17], [17, 17]];
+    let h = 7331; const rnd = () => { h = (Math.imul(h ^ (h >>> 13), 1103515245) + 12345) >>> 0; return h / 4294967296; };
+    const seen = new Set(), out = {};
+    for (const L of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+      let d, key;
+      do {
+        const n = 2 + Math.floor(rnd() * 2), segs = [];
+        for (let i = 0; i < n; i++) { const a = Math.floor(rnd() * 9); let b = Math.floor(rnd() * 9); if (b === a) b = (a + 4) % 9; segs.push([a, b].sort().join("-")); }
+        key = [...new Set(segs)].sort().join("|");
+        d = key.split("|").map((sg) => { const [a, b] = sg.split("-").map(Number); return "M" + pts[a].join(" ") + "L" + pts[b].join(" "); }).join("") + (rnd() < 0.5 ? "M" + pts[Math.floor(rnd() * 9)].join(" ") + "h.01" : "");
+      } while (seen.has(key));
+      seen.add(key); out[L] = d;
+    }
+    return out;
+  })();
+  const glyph = (L) => '<svg class="cg" viewBox="0 0 20 20" aria-hidden="true"><path d="' + CIPHER_GLYPHS[L] + '"/></svg>';
+  function cipherState() {
+    let C = loadJ("cipher", null);
+    if (!C || C.date !== dayKey()) { C = { date: dayKey(), p: seeded(CIPHER_PHRASES.length, "cipher"), hints: 0, solved: false }; saveJ("cipher", C); }
+    return C;
+  }
+  function cipherRevealed(C) {
+    const phrase = CIPHER_PHRASES[C.p], freq = {};
+    for (const ch of phrase.replace(/ /g, "")) freq[ch] = (freq[ch] || 0) + 1;
+    const order = Object.keys(freq).sort((a, b) => freq[b] - freq[a] || a.localeCompare(b));
+    return new Set(C.solved ? order : order.slice(0, 2 + C.hints));
+  }
+  function renderCipher() {
+    const box = $("cipher-box"); if (!box) return;
+    const C = cipherState(), phrase = CIPHER_PHRASES[C.p], rev = cipherRevealed(C);
+    box.innerHTML = phrase.split(" ").map((w) => '<span class="cw">' + [...w].map((L) =>
+      '<span class="cl' + (rev.has(L) ? " rev" : "") + '">' + glyph(L) + "<b>" + (rev.has(L) ? L : "") + "</b></span>").join("") + "</span>").join("");
+    $("cipher-card").classList.toggle("solved", C.solved);
+    $("cipher-msg").textContent = C.solved ? "Solved. Well done, detective." : "Hints used: " + C.hints + " of 3 · worth " + Math.max(10, 40 - C.hints * 10) + " XP";
+    $("cipher-hint").disabled = C.solved || C.hints >= 3;
+    $("cipher-input").disabled = C.solved;
+  }
+  function initCipher() {
+    const f = $("cipher-form"); if (!f) return;
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const C = cipherState(), want = CIPHER_PHRASES[C.p].replace(/[^A-Z]/g, ""), got = $("cipher-input").value.toUpperCase().replace(/[^A-Z]/g, "");
+      if (!got) return;
+      if (got === want) {
+        C.solved = true; saveJ("cipher", C); renderCipher();
+        bonusXP("cipher", 1, Math.max(10, 40 - C.hints * 10), "cipher", { ciphers: 1 });
+        say(isAlfred() ? "Cracked it. I'd expect nothing less." : "Cipher cracked. Nicely done.");
+      } else { toast(isAlfred() ? "Not quite. Look at the short words first." : "Not quite. Try again."); blip("error"); }
+    };
+    $("cipher-hint").onclick = () => {
+      const C = cipherState(); if (C.solved || C.hints >= 3) return;
+      C.hints++; saveJ("cipher", C); renderCipher();
+      toast(isAlfred() ? "Alfred: I've filled in another letter. Don't tell anyone." : "Another letter revealed.");
+    };
+    renderCipher();
+  }
+
+
+  // ======================================================================
+  // v1.026: Alfred's journal. A handwritten page for each day, written from
+  // what Jarvis already logs on this phone (nothing new is collected).
+  // ======================================================================
+  let journalIdx = 0;
+  function journalDays() {
+    const L = loadJ("mission_log", {}), XH = loadJ("xp_hist", {}), M = loadJ("mood_log", {}), F = loadJ("meals", {});
+    const days = new Set([...Object.keys(L), ...Object.keys(XH), ...Object.keys(M), ...Object.keys(F), dayKey()]);
+    return [...days].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().slice(0, 30);
+  }
+  function journalPage(k) {
+    const d = loadJ("mission_log", {})[k] || {}, xp = loadJ("xp_hist", {})[k] || 0, mood = loadJ("mood_log", {})[k], meals = loadJ("meals", {})[k] || 0;
+    const dt = new Date(k + "T12:00:00"), night = Math.floor((dt - new Date(dt.getFullYear(), 0, 0)) / 864e5);
+    const lines = [];
+    if (xp) lines.push(xp + " XP earned." + (xp >= XP_GOAL ? " Goal met, I'll note." : ""));
+    if (d.chores) lines.push(d.chores + " small job" + (d.chores > 1 ? "s" : "") + " done around the house.");
+    if (d.challenge) lines.push("Took on the day's challenge, and won.");
+    if (d.habits && d.habits.length) lines.push("Kept up with " + d.habits.join(" and ").toLowerCase() + ".");
+    if (d.todos) lines.push(d.todos + " thing" + (d.todos > 1 ? "s" : "") + " crossed off the list.");
+    if (d.focus) lines.push(d.focus + " minutes of proper focus.");
+    if (d.rp) lines.push(d.rp > 0 ? "Ranked went well: +" + d.rp + " RP." : "Ranked was unkind: " + d.rp + " RP. It happens.");
+    if (d.music && d.music.length) lines.push("Music of the day: " + d.music.slice(-2).join(", ") + ".");
+    if (meals) lines.push("Ate " + (meals > 1 ? meals + " times" : "once") + ". Good.");
+    if (mood) lines.push("Mood: " + MOODS[mood - 1][1].toLowerCase() + ".");
+    let close;
+    if (!lines.length) close = k === dayKey() ? "Nothing written yet tonight. The page is waiting." : "A quiet day. Those are allowed.";
+    else if (xp >= XP_GOAL || (d.rp || 0) > 0) close = "A good day's work. I'm proud of you, for what it's worth.";
+    else if (mood && mood <= 2) close = "A hard one. Tomorrow is a fresh page.";
+    else close = "Steady progress. That's how it's done.";
+    return { title: "Night " + night, date: dt.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }), lines, close };
+  }
+  function renderJournal() {
+    const box = $("journal-page"); if (!box) return;
+    const days = journalDays(); journalIdx = Math.max(0, Math.min(journalIdx, days.length - 1));
+    const P = journalPage(days[journalIdx]);
+    box.innerHTML = '<p class="jp-h">' + esc(P.title) + ' <small>' + esc(P.date) + '</small></p>' +
+      P.lines.map((l) => '<p class="jp-l">' + esc(l) + "</p>").join("") + '<p class="jp-c">' + esc(P.close) + '</p><p class="jp-s">— A.</p>';
+    $("journal-prev").disabled = journalIdx >= days.length - 1;
+    $("journal-next").disabled = journalIdx <= 0;
+    $("journal-count").textContent = "page " + (days.length - journalIdx) + " of " + days.length;
+    box.classList.remove("turn"); void box.offsetWidth; box.classList.add("turn");
+  }
+  function initJournal() {
+    const p = $("journal-prev"), n = $("journal-next"); if (!p) return;
+    p.onclick = () => { journalIdx++; renderJournal(); blip("tap"); };
+    n.onclick = () => { journalIdx--; renderJournal(); blip("tap"); };
+    renderJournal();
+  }
+
+
+  // ======================================================================
+  // v1.026: Dark city map. Free CARTO dark map tiles (OpenStreetMap data),
+  // pinned to the weather location already saved on this phone. Pins you add
+  // stay on this phone. Leaflet is bundled with the app (vendor/leaflet).
+  // ======================================================================
+  let cityMap = null, mapPinsLayer = null, leafletLoading = null;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    if (leafletLoading) return leafletLoading;
+    leafletLoading = new Promise((ok, bad) => {
+      const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/leaflet/leaflet.css"; document.head.appendChild(css);
+      const js = document.createElement("script"); js.src = "vendor/leaflet/leaflet.js"; js.onload = ok; js.onerror = bad; document.head.appendChild(js);
+    });
+    return leafletLoading;
+  }
+  const getPins = () => loadJ("map_pins", []);
+  function pinIcon(kind) { return L.divIcon({ className: "cm-pin " + kind, html: "<i></i>", iconSize: [18, 18], iconAnchor: [9, 9] }); }
+  function drawPins(loc) {
+    if (!cityMap) return;
+    if (mapPinsLayer) mapPinsLayer.remove();
+    mapPinsLayer = L.layerGroup().addTo(cityMap);
+    L.marker([loc.lat, loc.lon], { icon: pinIcon("home") }).addTo(mapPinsLayer).bindTooltip(isAlfred() ? "Home base" : "Home", { permanent: true, direction: "right", className: "cm-tip" });
+    for (const a of (wxAlerts || []).slice(0, 2)) {
+      L.circle([loc.lat, loc.lon], { radius: 6000, className: "cm-alert" }).addTo(mapPinsLayer);
+      L.marker([loc.lat + 0.03, loc.lon - 0.05], { icon: pinIcon("alert") }).addTo(mapPinsLayer).bindTooltip("⚠ " + (a.event || "Alert"), { permanent: true, direction: "right", className: "cm-tip alert" });
+    }
+    getPins().forEach((p, i) => {
+      const m = L.marker([p.lat, p.lon], { icon: pinIcon("spot") }).addTo(mapPinsLayer).bindTooltip(p.name, { permanent: true, direction: "right", className: "cm-tip" });
+      m.on("click", () => { if (confirmRemovePin === i) { const P = getPins(); P.splice(i, 1); saveJ("map_pins", P); confirmRemovePin = -1; drawPins(loc); toast("Pin removed."); } else { confirmRemovePin = i; toast("Tap the pin again to remove " + p.name + "."); } });
+    });
+  }
+  let confirmRemovePin = -1, pendingPin = null;
+
+  // v1.026: 3D cave (three.js, loaded only when opened; all shapes drawn in code)
+  let caveRun = null;
+  async function openCave() {
+    const box = $("cave"); if (!box || caveRun) return;
+    box.hidden = false; document.body.classList.add("cave-open");
+    const T = currentTheme(); $("cave-title").textContent = T.id === "jarvis" ? "THE WORKSHOP" : T.id === "desert" ? "THE BUNKER" : "THE CAVE";
+    let THREE;
+    try { THREE = await import("./vendor/three.module.min.js"); } catch (_) { toast("The 3D view couldn't load."); closeCave(); return; }
+    const cv = $("cave-cv"), rgb = (n, f) => (themeRGB(n, f)).split(",").map((x) => +x / 255);
+    const C = rgb("--c", "120,200,255"), A = rgb("--a", "255,190,80");
+    const col = (a) => new THREE.Color(a[0], a[1], a[2]);
+    const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: DEMO });
+    R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05070b); scene.fog = new THREE.FogExp2(0x05070b, 0.055);
+    const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
+    scene.add(new THREE.HemisphereLight(col(C), 0x020304, 0.35));
+    const key = new THREE.PointLight(col(C), 30, 18); key.position.set(0, 3.2, -3.2); scene.add(key);
+    const warm = new THREE.PointLight(col(A), 14, 12); warm.position.set(3, 1.5, 2); scene.add(warm);
+    const sky = new THREE.SpotLight(0x9fb4d0, 40, 20, 0.35, 0.6); sky.position.set(-2, 9, 1); sky.target.position.set(-2, 0, 1); scene.add(sky, sky.target);
+    // floor + water sheen
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 48), new THREE.MeshStandardMaterial({ color: 0x0b0e13, roughness: 0.35, metalness: 0.6 }));
+    floor.rotation.x = -Math.PI / 2; scene.add(floor);
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.25, 6), new THREE.MeshStandardMaterial({ color: 0x151a22, roughness: 0.5, metalness: 0.7 }));
+    deck.position.set(0, 0.12, -2.2); scene.add(deck);
+    // rock walls + stalactites
+    const rock = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 1, flatShading: true });
+    const wall = new THREE.Mesh(new THREE.IcosahedronGeometry(14, 2), rock); wall.material.side = THREE.BackSide;
+    const wp = wall.geometry.attributes.position; for (let i = 0; i < wp.count; i++) { const k = 0.85 + Math.random() * 0.3; wp.setXYZ(i, wp.getX(i) * k, wp.getY(i) * k * 0.55, wp.getZ(i) * k); }
+    wall.geometry.computeVertexNormals(); wall.position.y = 3; scene.add(wall);
+    for (let i = 0; i < 46; i++) { const h = 0.6 + Math.random() * 2.4, m = new THREE.Mesh(new THREE.ConeGeometry(0.12 + Math.random() * 0.3, h, 5), rock);
+      const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 9; m.position.set(Math.cos(a) * r, 8.6 - h / 2 - Math.random() * 1.2, Math.sin(a) * r); m.rotation.x = Math.PI; scene.add(m); }
+    // monitor wall: canvas textures (redrawn live)
+    const screens = [];
+    const mkScreen = (w, h, x, y, z, ry, kind) => { const c = document.createElement("canvas"); c.width = 512; c.height = Math.round(512 * h / w);
+      const tex = new THREE.CanvasTexture(c); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+      m.position.set(x, y, z); m.rotation.y = ry; scene.add(m);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.08), new THREE.MeshStandardMaterial({ color: 0x0a0c10, metalness: 0.8, roughness: 0.4 }));
+      frame.position.copy(m.position); frame.rotation.y = ry; frame.translateZ(-0.05); scene.add(frame);
+      screens.push({ c, g: c.getContext("2d"), tex, kind }); };
+    mkScreen(3.2, 1.8, 0, 2.2, -4.4, 0, "main");
+    mkScreen(1.6, 1.0, -2.55, 2.5, -3.85, 0.55, "text"); mkScreen(1.6, 1.0, 2.55, 2.5, -3.85, -0.55, "map");
+    mkScreen(1.4, 0.8, -2.4, 1.35, -3.95, 0.55, "bars"); mkScreen(1.4, 0.8, 2.4, 1.35, -3.95, -0.55, "text");
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 1), new THREE.MeshStandardMaterial({ color: 0x111419, metalness: 0.6, roughness: 0.5 }));
+    desk.position.set(0, 0.95, -3.1); scene.add(desk);
+    const chair = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.3, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0x0c0d10 })); chair.position.set(0, 0.7, -1.9); scene.add(chair);
+    // the car, under a sheet (low lumpy shape, no badge, no specific design)
+    const sheetG = new THREE.SphereGeometry(1, 40, 20); const sp = sheetG.attributes.position;
+    for (let i = 0; i < sp.count; i++) { let x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i); y = Math.max(y, -0.05); const bump = Math.sin(x * 7 + z * 3) * 0.03 + Math.sin(z * 11) * 0.02; sp.setXYZ(i, x * 2.4, y * (0.55 - 0.15 * Math.abs(x)) + bump, z * 1.1); }
+    sheetG.computeVertexNormals();
+    const car = new THREE.Mesh(sheetG, new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.95 })); car.position.set(3.9, 0.05, -0.2); car.rotation.y = -1.0; scene.add(car);
+    // skylight rain
+    const N = 900, rp = new Float32Array(N * 3); for (let i = 0; i < N; i++) { rp[i * 3] = -2 + (Math.random() - 0.5) * 3; rp[i * 3 + 1] = Math.random() * 8.5; rp[i * 3 + 2] = 1 + (Math.random() - 0.5) * 3; }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute("position", new THREE.BufferAttribute(rp, 3));
+    const rain = new THREE.Points(rg, new THREE.PointsMaterial({ color: 0xaac4e0, size: 0.035, transparent: true, opacity: 0.7 })); scene.add(rain);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.5, 32), new THREE.MeshBasicMaterial({ color: col(C), transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(-2, 0.02, 1); scene.add(ring);
+    // controls: drag to orbit, pinch/wheel to zoom
+    let yaw = 0.35, pitch = 0.22, dist = innerWidth < innerHeight ? 11 : 7.5, drag = null, pinch = 0;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    cv.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = (e) => { if (!drag) return; yaw -= (e.clientX - drag.x) * 0.006; pitch = Math.max(-0.05, Math.min(0.9, pitch + (e.clientY - drag.y) * 0.004)); drag = { x: e.clientX, y: e.clientY }; };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    cv.onwheel = (e) => { e.preventDefault(); dist = Math.max(3.5, Math.min(14, dist + e.deltaY * 0.01)); };
+    cv.ontouchmove = (e) => { if (e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pinch) dist = Math.max(3.5, Math.min(14, dist - (d - pinch) * 0.02)); pinch = d; } };
+    cv.ontouchend = () => { pinch = 0; };
+    const ink = `rgb(${C.map((v) => Math.round(v * 255)).join(",")})`, amb = `rgb(${A.map((v) => Math.round(v * 255)).join(",")})`;
+    const lines = [() => "SYS " + new Date().toTimeString().slice(0, 8), () => "LVL " + myLevel() + " · XP " + xpState().total, () => "WX " + (wxData && wxData.current ? Math.round(wxData.current.temperature_2m) + "°" : "--"), () => "NIGHT WATCH ACTIVE", () => "SIGNAL " + (navigator.onLine ? "CLEAR" : "LOCAL")];
+    const draw = (S, t) => { const g = S.g, w = S.c.width, h = S.c.height; g.fillStyle = "#03060a"; g.fillRect(0, 0, w, h); g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 2;
+      if (S.kind === "main") { g.globalAlpha = 0.25; for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } g.globalAlpha = 1;
+        g.beginPath(); for (let x = 0; x < w; x += 4) { const y = h / 2 + Math.sin(x / 30 + t * 2) * 40 * Math.sin(t + x / 200); x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+        g.font = "bold 34px monospace"; g.fillText($("cave-title").textContent, 20, 46); g.fillStyle = amb; g.font = "22px monospace"; g.fillText(new Date().toTimeString().slice(0, 8), w - 150, 40); }
+      else if (S.kind === "text") { g.font = "26px monospace"; lines.forEach((f, i) => { g.globalAlpha = (Math.floor(t * 2) + i) % 5 === 0 ? 0.5 : 1; g.fillText(f(), 18, 50 + i * 54); }); g.globalAlpha = 1; }
+      else if (S.kind === "bars") { for (let i = 0; i < 12; i++) { const v = 0.3 + 0.6 * Math.abs(Math.sin(t * 1.5 + i)); g.fillRect(20 + i * 40, h - 20 - v * (h - 50), 26, v * (h - 50)); } }
+      else { g.beginPath(); g.arc(w / 2, h / 2, h * 0.4, 0, 7); g.stroke(); g.beginPath(); g.arc(w / 2, h / 2, h * 0.2, 0, 7); g.stroke(); const a = t * 1.4; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w / 2 + Math.cos(a) * h * 0.4, h / 2 + Math.sin(a) * h * 0.4); g.stroke(); g.fillStyle = amb; g.beginPath(); g.arc(w / 2 + 50, h / 2 - 30, 7, 0, 7); g.fill(); }
+      S.tex.needsUpdate = true; };
+    const size = () => { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+    size(); addEventListener("resize", size);
+    let last = 0, alive = true;
+    const loop = (ms) => { if (!alive) return; requestAnimationFrame(loop); const t = ms / 1000;
+      if (!drag && !still) yaw += 0.0012;
+      cam.position.set(Math.sin(yaw) * dist * Math.cos(pitch), 1.6 + Math.sin(pitch) * dist, Math.cos(yaw) * dist * Math.cos(pitch) - 1); cam.lookAt(0, 1.6, -2);
+      if (!still) { const p = rg.attributes.position; for (let i = 0; i < N; i++) { let y = p.getY(i) - 0.12; if (y < 0) y = 8.5; p.setY(i, y); } p.needsUpdate = true; key.intensity = 28 + Math.sin(t * 3) * 2; }
+      if (t - last > 0.25) { last = t; screens.forEach((S) => draw(S, t)); }
+      R.render(scene, cam); };
+    requestAnimationFrame(loop);
+    caveRun = () => { alive = false; removeEventListener("resize", size); R.dispose(); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); };
+  }
+  function closeCave() { const box = $("cave"); if (caveRun) caveRun(); caveRun = null; if (box) box.hidden = true; document.body.classList.remove("cave-open"); }
+  async function openCityMap() {
+    const host = $("city-map"), note = $("cm-note");
+    if (!host) return;
+    const loc = DEMO ? { name: "Your city", lat: 26.56, lon: -81.87 } : getLoc();
+    if (!loc) { note.textContent = "Set your weather location above first. The map centres on it."; return; }
+    note.textContent = "Loading the map…";
+    try { await loadLeaflet(); } catch (_) { note.textContent = "Couldn't load the map. Check your internet."; return; }
+    if (!cityMap) {
+      cityMap = L.map(host, { zoomControl: false, attributionControl: true }).setView([loc.lat, loc.lon], 12);
+      if (DEMO) {
+        // preview only: draw a fake street grid instead of real tiles
+        const G = L.GridLayer.extend({ createTile(c) { const t = document.createElement("canvas"); t.width = t.height = 256; const x = t.getContext("2d"); x.fillStyle = "#0e1013"; x.fillRect(0, 0, 256, 256); x.strokeStyle = "rgba(150,160,175,0.35)"; let s = (c.x * 73856093) ^ (c.y * 19349663); const r = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); for (let i = 0; i < 9; i++) { x.lineWidth = r() < 0.25 ? 3 : 1; x.beginPath(); const v = r() * 256; if (r() < 0.5) { x.moveTo(v, 0); x.lineTo(v + (r() - 0.5) * 40, 256); } else { x.moveTo(0, v); x.lineTo(256, v + (r() - 0.5) * 40); } x.stroke(); } x.fillStyle = "rgba(40,60,80,0.5)"; if (r() < 0.3) x.fillRect(r() * 200, r() * 200, 60, 40); return t; } });
+        new G().addTo(cityMap);
+      } else {
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 18, subdomains: "abcd",
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' }).addTo(cityMap);
+      }
+      cityMap.on("click", (e) => { pendingPin = e.latlng; $("cm-form").hidden = false; $("cm-name").focus(); });
+      $("cm-form").onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("cm-name").value.trim().slice(0, 30);
+        if (!name || !pendingPin) return;
+        const P = getPins(); P.push({ name, lat: +pendingPin.lat.toFixed(4), lon: +pendingPin.lng.toFixed(4) }); saveJ("map_pins", P.slice(-20));
+        $("cm-name").value = ""; $("cm-form").hidden = true; pendingPin = null; drawPins(loc); blip("done");
+      };
+      $("cm-cancel").onclick = () => { $("cm-form").hidden = true; pendingPin = null; };
+    }
+    host.hidden = false; setTimeout(() => cityMap.invalidateSize(), 50);
+    drawPins(loc);
+    note.textContent = "Tap the map to pin a favourite spot. Pins stay on this phone.";
+    $("cm-open").hidden = true;
+  }
+
+  // Alfred's handwritten note under the main screen (Batman themes only).
+  function alfredLine() {
+    const now = new Date(), h = now.getHours(), D = dailyState(), left = D.chores.filter((c) => !c.done).length;
+    const ate = (loadJ("meals", {})[dayKey()] || 0) > 0, time = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (h >= 23 || h < 4) return pick(["It's " + time + ". Even this city sleeps eventually. Bed, please.", "Still up at " + time + "? I'll keep the lights on, but not for much longer.", "The night will still be here tomorrow. You need rest more than it needs you."]);
+    if (h >= 4 && h < 11) return ate ? "Morning. Breakfast done, good. Now, the list." : "Morning. Water first, then something to eat, then the world.";
+    if (!ate && h >= 13) return "Have you eaten today? I'd feel better if you had. Tell me when you have.";
+    if (left) return left + " small job" + (left > 1 ? "s" : "") + " left around the house. I've seen you handle far worse.";
+    if (!D.done) return "Today's challenge is still waiting: " + CHALLENGES[D.ch].t.toLowerCase() + ".";
+    return pick(["Everything's in order. Well done. Truly.", "All done for today. I'm rather proud, if you don't mind me saying."]);
+  }
+  let alfredText = "", alfredAt = 0;
+  function renderAlfred() {
+    const el = $("alfred-note"); if (!el) return;
+    if (!isAlfred()) { el.hidden = true; return; }
+    if (!alfredText || Date.now() - alfredAt > 10 * 60e3) { alfredText = alfredLine(); alfredAt = Date.now(); }
+    el.hidden = false;
+    el.querySelector("span").textContent = alfredText;
+  }
+  // v1.026: rain in Red Rain follows the real weather (Open-Meteo weather codes).
+  function setRainLevel(force) {
+    const code = force != null ? force : wxData && wxData.current ? Number(wxData.current.weather_code) : -1;
+    let lvl = "mid";
+    if (code >= 0 && code <= 2) lvl = "none";
+    else if (code === 3 || code === 45 || code === 48) lvl = "mist";
+    else if ((code >= 51 && code <= 57) || code === 61 || code === 80) lvl = "light";
+    else if ((code >= 63 && code <= 67) || code === 81 || code === 82 || code >= 95) lvl = "heavy";
+    else if (code >= 71 && code <= 86) lvl = "snow";
+    document.documentElement.dataset.rain = lvl;
+  }
   function initThemesAndWidget() {
     applyTheme(currentTheme());
+    renderAlfred(); setInterval(renderAlfred, 60e3);
+    initCipher(); initJournal();
+    const cmo = $("cm-open"); if (cmo) cmo.onclick = openCityMap;
+    const cvo = $("cave-open"); if (cvo) cvo.onclick = openCave;
+    const cvc = $("cave-close"); if (cvc) cvc.onclick = closeCave;
+    // v1.026: offline support (app files only; never sign-ins or live data)
+    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+    const net = () => { document.documentElement.classList.toggle("offline", !navigator.onLine); if (!navigator.onLine) toast(isAlfred() ? "No signal. The computer's running on local systems." : "No signal. Lists, chores, XP and themes still work."); };
+    window.addEventListener("offline", net); window.addEventListener("online", () => { document.documentElement.classList.remove("offline"); toast("Back online."); });
+    if (!navigator.onLine) net();
+    setTimeout(() => { try { if (!wxData && (DEMO || getLoc())) loadWeather().catch(() => {}); } catch (_) {} }, 3500);
+    const an = $("alfred-note"); if (an) an.onclick = () => { alfredText = ""; renderAlfred(); say(alfredText); };
     setInterval(() => { const lt = $("ls-time"); if (lt && document.documentElement.dataset.theme === "noir" && !document.hidden) lt.textContent = new Date().toTimeString().slice(0, 8); }, 1000);
     setInterval(() => { const ck = $("bc-clock"); if (ck && document.documentElement.dataset.theme === "bat" && !document.hidden) ck.textContent = new Date().toTimeString().slice(0, 5); }, 1000);
     const c = $("widget-copy"), s = $("widget-send");
     if (c) c.onclick = copyWidgetCode;
     if (s) s.onclick = sendToWidget;
   }
-  function renderV24Lab() { renderThemes(); renderWidgetMock(); loadWidgetCode(); }
+  function renderV24Lab() { renderThemes(); renderWidgetMock(); loadWidgetCode(); renderCipher(); renderJournal(); }
 
   function holo(spec) {
     const host = $("holo");
@@ -4014,13 +4428,17 @@
       else saveHabits([mk("Gym", [1,1,1,1,1,1,0]), mk("Water", [1,1,1,1,1,1,1])]);
       saveJ("mission_log", { [dayKey()]: { focus: 75, music: ["Gym"], rp: location.hash === "#mood-concern" ? -90 : 140 } });
       setTimeout(() => { applyMood(); if (location.hash === "#notebook") { switchTab("lab"); setTimeout(() => $("notebook").scrollIntoView({ block: "center" }), 100); } }, 300); return; }
-    if (/^#(themes|widget|theme-(bat|noir|night|desert|jarvis))$/.test(location.hash)) {
+    if (/^#(themes|widget|cipher|journal|citymap|cave|theme-(bat|noir|night|desert|jarvis))$/.test(location.hash)) {
       const h = location.hash.slice(1);
       saveJ("xp", { total: h === "themes" ? 720 : 1180, c: { chores: 24, challenges: 6 }, b: { first: dayKey(), ch1: dayKey() }, day: { date: dayKey(), xp: 65 } });
       const D = dailyState(); D.chores[0].done = true; saveDaily(D);
+      if (h === "journal") { const k1 = dayKey(new Date(Date.now() - 864e5)); saveJ("mission_log", { [dayKey()]: { chores: 2, habits: ["Gym"], rp: 140, music: ["Gym"] }, [k1]: { chores: 3, challenge: "Win one ranked match", focus: 40, rp: -60 } }); saveJ("xp_hist", { [dayKey()]: 85, [k1]: 120 }); saveJ("mood_log", { [dayKey()]: 4, [k1]: 3 }); saveJ("meals", { [dayKey()]: 2 }); }
       if (h.startsWith("theme-")) { localStorage.setItem("theme", h.slice(6)); applyTheme(currentTheme()); }
+      const rq = new URLSearchParams(location.search).get("rain"); if (rq) setTimeout(() => setRainLevel(+rq), 4000);
       fetchApex().catch(() => {});
-      if (h === "themes" || h === "widget") setTimeout(() => { switchTab("lab"); setTimeout(() => { const e = $(h === "themes" ? "theme-card" : "widget-card"); if (e) e.scrollIntoView({ block: "start" }); window.scrollBy(0, -90); }, 150); }, 300);
+      if (h === "cave") setTimeout(openCave, 600);
+      if (h === "citymap") setTimeout(() => { switchTab("today"); setTimeout(() => { const c = $("citymap-card"); c.scrollIntoView({ block: "start" }); window.scrollBy(0, -90); openCityMap(); }, 300); }, 300);
+      if (/^(themes|widget|cipher|journal)$/.test(h)) setTimeout(() => { switchTab("lab"); setTimeout(() => { const e = $({ themes: "theme-card", widget: "widget-card", cipher: "cipher-card", journal: "journal-card" }[h]); if (e) e.scrollIntoView({ block: "start" }); window.scrollBy(0, -90); }, 150); }, 300);
       return; }
     if (/^#(rank|reward-badge|reward-level|reward-perfect|breath|mind|countdowns|privacy|erase[123]|undo|lab23|quote-holo)$/.test(location.hash)) {
       const h = location.hash.slice(1), now = new Date();
@@ -4264,6 +4682,8 @@
     initDaily();
     initV23();
     initThemesAndWidget();
+    const vs = $("vol-slider"), setVolNeedle = () => { const n2 = $("dash-n2"); if (n2 && vs) n2.setAttribute("transform", "rotate(" + (-120 + 2.4 * Number(vs.value || 0)).toFixed(1) + " 232 80)"); };
+    if (vs) { vs.addEventListener("input", setVolNeedle); vs.addEventListener("change", setVolNeedle); setVolNeedle(); }
     renderSuggestions();
     startWave();
     applyMood();

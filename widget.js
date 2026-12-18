@@ -69,14 +69,19 @@ async function build() {
   const fresh = D.date === today();
   const w = new ListWidget();
   w.backgroundColor = BG;
+  const TID = th.id || "jarvis";
+  if (TID === "noir") { const g = new LinearGradient(); g.colors = [new Color("#0d0f12"), new Color("#2a0a0c")]; g.locations = [0, 1]; w.backgroundGradient = g; }
+  if (TID === "bat") { const g = new LinearGradient(); g.colors = [new Color("#13204a"), new Color("#070b18")]; g.locations = [0, 1]; w.backgroundGradient = g; }
   w.url = APP_URL;
   w.setPadding(12, 14, 12, 14);
 
   // top line: name + level
   const top = w.addStack(); top.centerAlignContent();
-  txt(top, th.name, mono(11), C1);
+  if (TID === "bat") { top.backgroundColor = C1; top.setPadding(2, 6, 2, 6); txt(top, th.name, mono(11), new Color("#111111")); }
+  else if (TID === "noir") { const f = new Font("Futura-CondensedExtraBold", 15); txt(top, "BATMAN", f, C1); }
+  else txt(top, th.name, mono(11), C1);
   top.addSpacer();
-  if (D.lvl) txt(top, "LVL " + D.lvl + (fam === "small" ? "" : " · " + String(D.rank || "").toUpperCase()), mono(11), C1);
+  if (D.lvl) txt(top, (TID === "bat" ? " " : "") + "LVL " + D.lvl + (fam === "small" ? "" : " · " + String(D.rank || "").toUpperCase()), mono(11), C1);
   w.addSpacer(6);
   if (D.need) { const im = w.addImage(bar(D.into / D.need, fam === "small" ? 140 : 300)); im.imageSize = new Size(fam === "small" ? 140 : 300, 6); }
   w.addSpacer(8);
@@ -117,6 +122,12 @@ async function build() {
     R.addSpacer(4);
     const left = (D.chores || []).filter((c) => !c.done).length;
     txt(R, left ? left + " chores left" : "Chores done ✓", Font.systemFont(11.5), WHITE);
+  }
+
+  // Alfred's line of the day (Batman themes)
+  if (D.alfred && fam !== "small" && (TID === "noir" || TID === "bat")) {
+    w.addSpacer(4);
+    const t = txt(w, D.alfred + "  — A.", TID === "noir" ? Font.italicSystemFont(10.5) : Font.semiboldSystemFont(10.5), TID === "noir" ? new Color("#e6dfcf", 0.85) : C1, 1);
   }
 
   // refresh when the map changes, or in 15 minutes
