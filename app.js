@@ -2499,13 +2499,20 @@
       throw new Error(navigator.onLine ? "Your phone couldn't get an answer from Gumroad (network blocked). Your token was kept. Tap ↻ to try again."
                                        : "You're offline. Connect to the internet and tap ↻.");
     }
+    // Some Gumroad setups only accept the token in a header. If the first try is refused, ask again that way.
+    if (res.status === 401) {
+      try {
+        const res2 = await fetch("https://api.gumroad.com/v2" + path, { headers: { Authorization: "Bearer " + GUMROAD_TOKEN } });
+        if (res2.status !== 401) res = res2;
+      } catch (_) { /* header blocked by the browser: keep the first answer */ }
+    }
     let body = null;
     try { body = await res.json(); } catch (_) {}
     const said = (body && (body.message || body.error_description || body.error)) || "";
     const detail = " (Gumroad said: " + (said ? said.slice(0, 120) : "error " + res.status) + ")";
     if (res.status === 401) {
       forgetShop();
-      throw new Error("That code isn't a working access token. Copy the long code that shows up after you tap Generate access token, not the Application ID or Secret." + detail);
+      throw new Error("Gumroad doesn't recognise that code (error 401). It's usually the Application ID or Secret instead of the Access token. If you're sure it's the Access token, delete the app in Gumroad, make a new one and generate a fresh token." + (said ? detail : ""));
     }
     if (res.status === 403 || (body && body.success === false && /not authorized|scope/i.test(said))) {
       forgetShop();
