@@ -13,14 +13,18 @@
   <title>Jarvis</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 23;</script>
-  <link rel="stylesheet" href="style.css?v=23">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&family=Anton&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Reenie+Beanie&display=swap" rel="stylesheet">
+  <script>window.JARVIS_VERSION = 25;</script>
+  <script>try { var th = localStorage.getItem("theme"); if (th && th !== "jarvis") document.documentElement.dataset.theme = th; } catch (e) {}</script>
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
+  <div class="bat-scan" aria-hidden="true"></div>
+  <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
+  <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.023</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.025</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -32,6 +36,15 @@
         <circle cx="100" cy="100" r="62" class="b3"/>
         <circle cx="100" cy="100" r="50" class="b4"/>
         <g class="b5"><path d="M100 18 L104 26 L96 26 Z M182 100 L174 104 L174 96 Z M100 182 L96 174 L104 174 Z M18 100 L26 96 L26 104 Z"/></g>
+      </svg>
+      <svg viewBox="0 0 200 110" class="boot-bat" aria-hidden="true">
+        <path class="bb-scan" d="M0 10H200M0 30H200M0 50H200M0 70H200M0 90H200"/>
+        <path class="bb-wing" pathLength="100" d="M100 30L94 20L91 34L80 36L60 25L30 21L6 34L25 40L31 55L46 48L58 61L72 52L86 71L100 88L114 71L128 52L142 61L154 48L169 55L175 40L194 34L170 21L140 25L120 36L109 34L106 20Z"/>
+      </svg>
+      <svg viewBox="0 0 200 200" class="boot-cowl" aria-hidden="true">
+        <path class="bc-rim" d="M28 200C34 168 58 156 74 150C70 138 68 124 70 108L66 52L84 92C94 88 106 88 116 92L134 52L130 108C132 124 130 138 126 150C142 156 166 168 172 200Z"/>
+        <path class="bc-cowl" d="M28 200C34 168 58 156 74 150C70 138 68 124 70 108L66 52L84 92C94 88 106 88 116 92L134 52L130 108C132 124 130 138 126 150C142 156 166 168 172 200Z"/>
+        <g transform="translate(70 166) scale(0.3)"><path class="bc-emb" d="M100 38L96 25L93 40L84 41L70 30L47 27L21 35L3 50L30 46L36 61L50 54L60 67L74 58L86 77L100 98L114 77L126 58L140 67L150 54L164 61L170 46L197 50L179 35L153 27L130 30L116 41L107 40L104 25Z"/></g>
       </svg>
       <div class="boot-pct"><span id="boot-pct">000</span><small>%</small></div>
     </div>
@@ -65,6 +78,7 @@
         <p class="greet-big">How can I help?</p>
         <p id="mood-line" class="mood-line" hidden></p>
         <p class="sys-line"><span class="blink">▮</span> <span id="sys-text">ALL SYSTEMS ONLINE</span></p>
+        <button id="xp-line" class="xp-line" type="button"></button>
       </div>
 
       <button id="mic-btn" class="orb" aria-label="Tap and speak">
@@ -72,13 +86,13 @@
           <defs>
             <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stop-color="#ffffff"/>
-              <stop offset="30%" stop-color="#bff6ff"/>
-              <stop offset="60%" stop-color="#3fd0ff" stop-opacity="0.55"/>
-              <stop offset="100%" stop-color="#3fd0ff" stop-opacity="0"/>
+              <stop offset="30%" style="stop-color:rgb(var(--ink))"/>
+              <stop offset="60%" style="stop-color:rgb(var(--c))" stop-opacity="0.55"/>
+              <stop offset="100%" style="stop-color:rgb(var(--c))" stop-opacity="0"/>
             </radialGradient>
             <linearGradient id="sweepGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#4fd8ff" stop-opacity="0.45"/>
-              <stop offset="100%" stop-color="#4fd8ff" stop-opacity="0"/>
+              <stop offset="0%" style="stop-color:rgb(var(--c))" stop-opacity="0.45"/>
+              <stop offset="100%" style="stop-color:rgb(var(--c))" stop-opacity="0"/>
             </linearGradient>
             <path id="textRing" d="M100,100 m-87,0 a87,87 0 1,1 174,0 a87,87 0 1,1 -174,0"/>
             <path id="readRing" d="M27,100 a73,73 0 0,0 146,0"/>
@@ -107,6 +121,100 @@
           <!-- speaking: expanding ripple -->
           <circle cx="100" cy="100" r="30" class="ripple r1"/>
           <circle cx="100" cy="100" r="30" class="ripple r2"/>
+        </svg>
+        <svg class="bat-console" viewBox="0 0 340 236" aria-hidden="true">
+          <defs>
+            <linearGradient id="bcScreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:#16305e"/><stop offset="1" style="stop-color:#081428"/></linearGradient>
+            <pattern id="bcDots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.7" fill="rgba(140,190,255,0.22)"/></pattern>
+            <clipPath id="bcMainClip"><rect x="88" y="21" width="164" height="122"/></clipPath>
+          </defs>
+          <!-- ceiling struts -->
+          <path class="bc-strut" d="M120 0V20M220 0V20M40 0V30M300 0V30"/>
+          <!-- left monitors (angled) -->
+          <g transform="skewY(7) translate(0,-2)">
+            <rect class="bc-bezel" x="6" y="28" width="72" height="54"/><rect class="bc-scr" x="9" y="31" width="66" height="48"/>
+            <text class="bc-t" x="13" y="40">CASE FILE</text>
+            <path class="bc-ln" d="M13 47h44M13 53h52M13 59h36M13 65h48M13 71h28"/>
+            <rect class="bc-bezel" x="6" y="88" width="72" height="54"/><rect class="bc-scr" x="9" y="91" width="66" height="48"/>
+            <text class="bc-t" x="13" y="100">THREAT LVL</text>
+            <rect class="bc-meter m1" x="13" y="106" width="8" height="28"/><rect class="bc-meter m2" x="25" y="106" width="8" height="28"/><rect class="bc-meter m3" x="37" y="106" width="8" height="28"/><rect class="bc-meter m4" x="49" y="106" width="8" height="28"/><rect class="bc-meter m5" x="61" y="106" width="8" height="28"/>
+          </g>
+          <!-- right monitors (angled) -->
+          <g transform="skewY(-7) translate(0,39)">
+            <rect class="bc-bezel" x="262" y="28" width="72" height="54"/><rect class="bc-scr" x="265" y="31" width="66" height="48"/>
+            <text class="bc-t" x="269" y="40">CITY GRID</text>
+            <path class="bc-grid" d="M269 45h58M269 53h58M269 61h58M269 69h58M279 44v32M291 44v32M303 44v32M315 44v32"/>
+            <circle class="bc-ping" cx="297" cy="57" r="3"/><circle class="bc-ping-ring" cx="297" cy="57" r="3"/>
+            <rect class="bc-bezel" x="262" y="88" width="72" height="54"/><rect class="bc-scr" x="265" y="91" width="66" height="48"/>
+            <text class="bc-t" x="269" y="100">UPLINK</text>
+            <rect class="bc-sig s1" x="270" y="124" width="6" height="8"/><rect class="bc-sig s2" x="279" y="119" width="6" height="13"/><rect class="bc-sig s3" x="288" y="114" width="6" height="18"/><rect class="bc-sig s4" x="297" y="109" width="6" height="23"/>
+            <text class="bc-clock" x="329" y="100" text-anchor="end" id="bc-clock">00:00</text>
+          </g>
+          <!-- main screen -->
+          <rect class="bc-bezel main" x="84" y="17" width="172" height="130"/>
+          <rect x="88" y="21" width="164" height="122" fill="url(#bcScreen)"/>
+          <rect x="88" y="21" width="164" height="122" fill="url(#bcDots)"/>
+          <g clip-path="url(#bcMainClip)">
+            <rect class="bc-head" x="88" y="21" width="164" height="12"/>
+            <text class="bc-ht" x="92" y="30">BATCOMPUTER // VOICE ANALYSIS</text>
+            <g class="bc-city"><rect x="89" y="124" width="12" height="18"/><rect x="102" y="128" width="8" height="14"/><rect x="112" y="120" width="8" height="22"/><rect x="122" y="112" width="8" height="30"/><rect x="130" y="128" width="8" height="14"/><rect x="139" y="128" width="14" height="14"/><rect x="153" y="112" width="8" height="30"/><rect x="162" y="112" width="8" height="30"/><rect x="170" y="106" width="10" height="36"/><rect x="182" y="112" width="8" height="30"/><rect x="192" y="128" width="14" height="14"/><rect x="206" y="112" width="8" height="30"/><rect x="214" y="116" width="12" height="26"/><rect x="226" y="112" width="8" height="30"/><rect x="235" y="128" width="10" height="14"/><rect x="247" y="120" width="10" height="22"/></g>
+            <circle class="bc-radar" cx="170" cy="70" r="30"/><circle class="bc-radar thin" cx="170" cy="70" r="18"/>
+            <path class="bc-radar thin" d="M136 70h68M170 36v68"/>
+            <g class="bc-sweep"><path d="M170 70L170 40A30 30 0 0 1 196 55Z"/></g>
+            <circle class="bc-dot" cx="182" cy="60" r="2"/>
+            <path class="bc-sym" transform="translate(155 62) scale(0.15)" d="M100 30L94 20L91 34L80 36L60 25L30 21L6 34L25 40L31 55L46 48L58 61L72 52L86 71L100 88L114 71L128 52L142 61L154 48L169 55L175 40L194 34L170 21L140 25L120 36L109 34L106 20Z"/>
+            <rect class="bc-bar" x="101.0" y="112" width="3.6" height="18" style="animation-delay:-0.00s"/><rect class="bc-bar" x="107.2" y="112" width="3.6" height="18" style="animation-delay:-0.14s"/><rect class="bc-bar" x="113.4" y="112" width="3.6" height="18" style="animation-delay:-0.27s"/><rect class="bc-bar" x="119.6" y="112" width="3.6" height="18" style="animation-delay:-0.41s"/><rect class="bc-bar" x="125.8" y="112" width="3.6" height="18" style="animation-delay:-0.55s"/><rect class="bc-bar" x="132.0" y="112" width="3.6" height="18" style="animation-delay:-0.69s"/><rect class="bc-bar" x="138.2" y="112" width="3.6" height="18" style="animation-delay:-0.82s"/><rect class="bc-bar" x="144.4" y="112" width="3.6" height="18" style="animation-delay:-0.06s"/><rect class="bc-bar" x="150.6" y="112" width="3.6" height="18" style="animation-delay:-0.20s"/><rect class="bc-bar" x="156.8" y="112" width="3.6" height="18" style="animation-delay:-0.33s"/><rect class="bc-bar" x="163.0" y="112" width="3.6" height="18" style="animation-delay:-0.47s"/><rect class="bc-bar" x="169.2" y="112" width="3.6" height="18" style="animation-delay:-0.61s"/><rect class="bc-bar" x="175.4" y="112" width="3.6" height="18" style="animation-delay:-0.74s"/><rect class="bc-bar" x="181.6" y="112" width="3.6" height="18" style="animation-delay:-0.88s"/><rect class="bc-bar" x="187.8" y="112" width="3.6" height="18" style="animation-delay:-0.12s"/><rect class="bc-bar" x="194.0" y="112" width="3.6" height="18" style="animation-delay:-0.26s"/><rect class="bc-bar" x="200.2" y="112" width="3.6" height="18" style="animation-delay:-0.39s"/><rect class="bc-bar" x="206.4" y="112" width="3.6" height="18" style="animation-delay:-0.53s"/><rect class="bc-bar" x="212.6" y="112" width="3.6" height="18" style="animation-delay:-0.67s"/><rect class="bc-bar" x="218.8" y="112" width="3.6" height="18" style="animation-delay:-0.80s"/><rect class="bc-bar" x="225.0" y="112" width="3.6" height="18" style="animation-delay:-0.04s"/><rect class="bc-bar" x="231.2" y="112" width="3.6" height="18" style="animation-delay:-0.18s"/><rect class="bc-bar" x="237.4" y="112" width="3.6" height="18" style="animation-delay:-0.31s"/><rect class="bc-bar" x="243.6" y="112" width="3.6" height="18" style="animation-delay:-0.45s"/>
+            <text class="bc-status" x="170" y="139" text-anchor="middle" id="bc-status">STANDBY · TAP TO TALK</text>
+            <rect class="bc-scan" x="88" y="21" width="164" height="3"/>
+          </g>
+          <!-- console desk + keys -->
+          <path class="bc-desk" d="M60 160H280L326 232H14Z"/>
+          <path class="bc-keys" d="M78 172H262M70 184H270M62 196H278M54 208H286M46 220H294"/>
+          <rect class="bc-key lit" x="150" y="164" width="40" height="5"/>
+          <path class="bc-stand" d="M160 147v13M180 147v13"/>
+        </svg>
+        <svg class="noir-board" viewBox="0 0 340 260" aria-hidden="true">
+          <defs>
+            <clipPath id="lensClip"><circle cx="170" cy="130" r="116"/></clipPath>
+            <linearGradient id="lsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:#0c0b0f"/><stop offset="0.55" style="stop-color:#2a0d0d"/><stop offset="1" style="stop-color:#6e1010"/></linearGradient>
+            <radialGradient id="lsSpot" cx="50%" cy="50%" r="50%"><stop offset="0" style="stop-color:#f4e4c8"/><stop offset="0.55" style="stop-color:#d9b98e;stop-opacity:0.85"/><stop offset="1" style="stop-color:#b98a5a;stop-opacity:0"/></radialGradient>
+            <linearGradient id="lsBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:#f2dcb4;stop-opacity:0.55"/><stop offset="1" style="stop-color:#f2dcb4;stop-opacity:0.05"/></linearGradient>
+            <filter id="lsBlur"><feGaussianBlur stdDeviation="6"/></filter>
+            <filter id="lsGrain"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0.22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+          </defs>
+          <g clip-path="url(#lensClip)">
+            <rect x="40" y="0" width="260" height="260" fill="url(#lsSky)"/>
+            <!-- clouds -->
+            <g filter="url(#lsBlur)" class="ls-clouds"><ellipse cx="120" cy="60" rx="70" ry="22"/><ellipse cx="220" cy="48" rx="80" ry="24"/><ellipse cx="180" cy="86" rx="90" ry="18"/></g>
+            <!-- the signal: beam + light on the clouds + my own rough emblem -->
+            <path class="ls-beam" d="M252 214L140 54L206 46Z" fill="url(#lsBeam)"/>
+            <ellipse cx="172" cy="52" rx="44" ry="25" fill="url(#lsSpot)" class="ls-spot"/>
+            <g transform="translate(144 37) scale(0.28 0.30)"><path class="ls-emblem" d="M100 38L96 25L93 40L84 41L70 30L47 27L21 35L3 50L30 46L36 61L50 54L60 67L74 58L86 77L100 98L114 77L126 58L140 67L150 54L164 61L170 46L197 50L179 35L153 27L130 30L116 41L107 40L104 25Z"/><path class="ls-weld" d="M100 44V92M60 52L86 62M140 52L114 62"/></g>
+            <!-- skyline (original) -->
+            <path class="ls-city" d="M40 260V176h14v-14h10v-30h8l4-18 4 18h8v44h12v-22h16v40h10v-58h6v-10h8v10h6v58h14v-30h18v-16h10v16h8v46h12v-64l10-12 10 12v64h10v-34h16v-14h12v48h14v-26h10v-20h8v20h6v90z"/>
+            <g class="ls-win"><rect x="62" y="150" width="3" height="4"/><rect x="104" y="170" width="3" height="4"/><rect x="132" y="140" width="3" height="4"/><rect x="138" y="158" width="3" height="4"/><rect x="200" y="160" width="3" height="4"/><rect x="236" y="130" width="3" height="4"/><rect x="242" y="150" width="3" height="4"/><rect x="270" y="176" width="3" height="4"/></g>
+            <path class="ls-rain" d="M60 0l-14 260M84 0l-14 260M108 0l-14 260M132 0l-14 260M156 0l-14 260M180 0l-14 260M204 0l-14 260M228 0l-14 260M252 0l-14 260M276 0l-14 260M300 0l-14 260M324 0l-14 260"/>
+            <rect x="40" y="0" width="260" height="260" filter="url(#lsGrain)"/>
+            <!-- lens HUD -->
+            <g class="ls-hud">
+              <path d="M110 70h14M110 70v14M230 70h-14M230 70v14M110 190h14M110 190v-14M230 190h-14M230 190v-14"/>
+              <circle cx="170" cy="130" r="34" class="ls-ret"/><path d="M170 90v14M170 156v14M130 130h14M196 130h14"/>
+              <rect x="150" y="112" width="40" height="36" class="ls-lock"/>
+            </g>
+            <text x="96" y="64" class="ls-t">LENS CAM</text>
+            <text x="96" y="74" class="ls-t r" id="ls-rec">● REC</text>
+            <text x="246" y="64" text-anchor="end" class="ls-t" id="ls-time">00:00:00</text>
+            <text x="170" y="214" text-anchor="middle" class="ls-t big" id="nb-status">TAP TO REPORT</text>
+            <g class="ls-meter"><rect x="140" y="222" width="3" height="8"/><rect x="146" y="222" width="3" height="8"/><rect x="152" y="222" width="3" height="8"/><rect x="158" y="222" width="3" height="8"/><rect x="164" y="222" width="3" height="8"/><rect x="170" y="222" width="3" height="8"/><rect x="176" y="222" width="3" height="8"/><rect x="182" y="222" width="3" height="8"/><rect x="188" y="222" width="3" height="8"/><rect x="194" y="222" width="3" height="8"/></g>
+            <rect class="ls-scan" x="40" y="10" width="260" height="2"/>
+            <rect class="ls-flare" x="40" y="50" width="260" height="3"/>
+            <g class="ls-drops"><circle cx="118" cy="96" r="5"/><circle cx="226" cy="150" r="7"/><circle cx="96" cy="170" r="3.5"/><circle cx="250" cy="96" r="3"/><circle cx="160" cy="190" r="4"/></g>
+            <text x="194" y="110" class="ls-t m" id="ls-match">MATCH 87%</text>
+          </g>
+          <!-- lens rim -->
+          <circle cx="170" cy="130" r="117" class="ls-rim"/>
+          <circle cx="170" cy="130" r="123" class="ls-rim2"/>
+          <path class="ls-glint" d="M84 66A116 116 0 0 1 132 22"/>
         </svg>
         <canvas id="wave" class="wave" width="480" height="480" aria-hidden="true"></canvas>
       </button>
@@ -176,6 +284,7 @@
         <p>Don't understand something? I'll ask what you meant and remember it.</p>
         <p>"Focus for 25 minutes" · "Weekly report" · "Open the lab"</p>
         <p>"What's my challenge?" · "Challenge done" · "What chores?" · "Did the dishes"</p>
+        <p>"What level am I?" · "Breathe" · "I feel good" · "How long until my birthday?" · "Give me a quote" · "Privacy panel"</p>
         <p>"Be serious" turns the jokes off · "Be funny" turns them back on</p>
         <p class="help-h">🎙️ Hey Siri, Jarvis</p>
         <p>Shortcuts app → <b>+</b> → add <b>Dictate Text</b> → add <b>URL Encode</b> → add <b>Open URLs</b> with<br><b>alyactrl111.github.io/jarvis/?say=</b> then the Encoded text → name it <b>Jarvis</b>.</p>
@@ -186,7 +295,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.022</p>
+      <p class="version">Jarvis v1.024</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -200,6 +309,12 @@
         <div class="brief-head"><span class="brief-dot"></span>HEADS UP</div>
         <ul id="brief-rows" class="brief-rows"></ul>
         <button id="brief-read" class="brief-read">🔊 Read my day</button>
+      </div>
+
+      <div class="quote-card">
+        <p class="quote-k"><i class="ic-i" data-ic="pillar"></i> THOUGHT FOR THE DAY</p>
+        <p id="quote-text" class="quote-text"></p>
+        <p id="quote-ref" class="quote-ref"></p>
       </div>
 
       <div id="loc-box"></div>
@@ -386,6 +501,22 @@
         <button id="lab-week" class="icon-btn" aria-label="Weekly report" title="Weekly report">⌁</button>
       </div>
 
+      <div class="lab-card rank-card" id="rank-card">
+        <div class="rank-top">
+          <div class="rank-emblem"><svg viewBox="0 0 64 64" aria-hidden="true"><polygon class="re-out" points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5"/><polygon class="re-in" points="32,10 51,21 51,43 32,54 13,43 13,21"/></svg><span id="rank-lvl">1</span></div>
+          <div class="rank-info">
+            <p class="lab-h">SERVICE RECORD</p>
+            <p class="rank-name" id="rank-name">Initiate</p>
+            <div class="xp-bar"><span id="rank-fill"></span></div>
+            <p class="rank-xp" id="rank-xp"></p>
+          </div>
+        </div>
+        <div class="goal-row"><span class="goal-l">TODAY</span><div class="goal-bar"><span id="goal-fill"></span></div><span class="goal-t" id="goal-text"></span></div>
+        <p class="lab-h badges-h">BADGES <small id="badge-count"></small></p>
+        <div id="badge-shelf" class="badge-shelf"></div>
+        <p class="rank-how">XP: chore 10 · habit 15 · challenge 30+ · to-do 5 · focus 1/min · breathing 20 · mood 10 · tap a badge to see how to earn it</p>
+      </div>
+
       <div class="lab-card daily" id="daily-card">
         <p class="lab-h">DAILY CHALLENGE <small id="ch-streak"></small></p>
         <div class="ch-box">
@@ -401,6 +532,24 @@
         <form id="chore-form" class="list-form">
           <input id="chore-input" type="text" placeholder="Add your own quick chore…" autocomplete="off" enterkeyhint="done">
           <button type="submit" class="btn-add">＋ Add</button>
+        </form>
+      </div>
+
+      <div class="lab-card mind-card" id="mind-card">
+        <p class="lab-h">MIND <small>mood check-in + calm</small></p>
+        <p class="mood-q" id="mood-q"></p>
+        <div id="mood-faces" class="mood-faces"></div>
+        <svg id="mood-chart" class="mood-chart" viewBox="0 0 284 96" aria-label="Mood, last 7 days"></svg>
+        <button id="breath-go" class="breath-go" type="button"><i class="ic-i" data-ic="wind"></i> Breathe · 1 minute</button>
+      </div>
+
+      <div class="lab-card cd-card">
+        <p class="lab-h">COUNTDOWNS <small>birthdays, paydays, trips</small></p>
+        <ul id="cd-list" class="cd-list"></ul>
+        <form id="cd-form" class="cd-form">
+          <input id="cd-name" type="text" placeholder="What's coming up?" maxlength="60" autocomplete="off">
+          <input id="cd-date" type="date" aria-label="Date">
+          <button type="submit">+ ADD</button>
         </form>
       </div>
 
@@ -462,6 +611,34 @@
         <p class="lab-h">MISSION LOG <small>written automatically, kept on this phone</small></p>
         <ul id="mission-log" class="mission-log"></ul>
       </div>
+
+      <div class="lab-card theme-card" id="theme-card">
+        <p class="lab-h">THEMES <small>say “Batcomputer mode” or tap one</small></p>
+        <div id="theme-grid" class="theme-grid"></div>
+      </div>
+
+      <div class="lab-card widget-card" id="widget-card">
+        <p class="lab-h">HOME SCREEN WIDGET <small>XP · chores · Apex map</small></p>
+        <div id="widget-mock" class="widget-mock"></div>
+        <ol class="widget-steps">
+          <li>Get <b>Scriptable</b> from the App Store. It's free, made by an independent developer, and needs no account. <a href="https://apps.apple.com/us/app/scriptable/id1405459188" target="_blank" rel="noopener">Open App Store ›</a></li>
+          <li>Tap <b>Copy widget code</b> below. In Scriptable tap <b>＋</b>, paste, and name the script <b>Jarvis</b>.</li>
+          <li>Come back here and tap <b>Send to widget</b>. That passes today's XP and chores to it.</li>
+          <li>Hold your home screen › <b>Edit</b> › <b>Add Widget</b> › Scriptable › medium size. Tap the widget, pick script <b>Jarvis</b>.</li>
+        </ol>
+        <div class="widget-btns"><button id="widget-copy" type="button">Copy widget code</button><button id="widget-send" class="go" type="button">Send to widget</button></div>
+        <p id="widget-when" class="priv-when"></p>
+      </div>
+
+      <div class="lab-card privacy-card" id="privacy-card">
+        <p class="lab-h">PRIVACY &amp; BACKUP <small>what I keep, and where</small></p>
+        <p class="priv-note"><i class="ic-i" data-ic="shield"></i><span>Everything here lives only on this phone. Nothing is sent to me or anyone else, and sign-ins never go into backups.</span></p>
+        <ul id="priv-list" class="priv-list"></ul>
+        <p id="backup-when" class="priv-when"></p>
+        <div class="priv-btns"><button id="backup-save" type="button"><i class="ic-i" data-ic="save"></i> Save backup</button><button id="backup-load" type="button"><i class="ic-i" data-ic="restore"></i> Restore</button></div>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+        <button id="erase-open" class="priv-erase" type="button">Erase data…</button>
+      </div>
     </section>
 
     <!-- ===== Tab: Shop (Gumroad + Etsy) ===== -->
@@ -491,6 +668,19 @@
     </section>
 
   </main>
+  <!-- v1.023 overlays -->
+  <div id="breath" class="breath" hidden>
+    <div class="breath-orb">
+      <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96" class="bo-ring r1"/><circle cx="100" cy="100" r="84" class="bo-ring r2"/><circle cx="100" cy="100" r="70" class="bo-ring r3"/></svg>
+      <div class="breath-core"></div>
+    </div>
+    <p id="breath-word" class="breath-word">Breathe in</p>
+    <p id="breath-count" class="breath-count">4</p>
+    <p id="breath-left" class="breath-sub">Round 1 of 4</p>
+    <button id="breath-stop" class="breath-stop" type="button">End</button>
+  </div>
+  <div id="reward" class="reward" hidden></div>
+  <div id="guard" class="guard" hidden role="dialog" aria-modal="true"></div>
 
   <!-- Bottom tab bar -->
   <nav class="tabbar">
@@ -503,9 +693,9 @@
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
   </nav>
 
-  <script src="config.js?v=23"></script>
-  <script src="meta.js?v=23"></script>
-  <script src="shop.js?v=23"></script>
-  <script src="app.js?v=23"></script>
+  <script src="config.js?v=25"></script>
+  <script src="meta.js?v=25"></script>
+  <script src="shop.js?v=25"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>
