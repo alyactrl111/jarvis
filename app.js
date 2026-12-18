@@ -111,6 +111,7 @@
     ["listening", "thinking", "speaking"].forEach((c) => orb.classList.toggle(c, c === state));
     const label = { listening: "Listening…", thinking: "Working on it…", speaking: "Speaking" }[state] || "Tap to talk";
     const el = $("orb-label"); if (el) el.textContent = label;
+    const ns = $("nb-status"); if (ns) ns.textContent = { listening: "I'm listening...", thinking: "connecting the dots...", speaking: "noted." }[state] || "tap to report";
     const bs = $("bc-status"); if (bs) bs.textContent = { listening: "VOICE PRINT: RECORDING", thinking: "SEARCHING DATABASE…", speaking: "TRANSMITTING" }[state] || "STANDBY · TAP TO TALK";
   }
 
@@ -328,6 +329,7 @@
     if (/^(batcomputer|bat computer|batcave|bat cave)( mode| theme| on)?$|^(switch|change|go) to (the )?(batcomputer|bat computer|batcave)( mode| theme)?$/.test(t)) return { type: "theme", id: "bat" };
     let thm = t.match(/^(?:(?:switch|change|go|set) (?:to |the )?(?:theme (?:to )?)?)?(?:the )?(jarvis|classic|normal|default|night ops|night|desert)(?: mode| theme| look)$|^(?:(?:change|switch|set) (?:the )?)?theme (?:to )?(?:the )?(jarvis|classic|normal|night ops|night|desert|batcomputer|bat computer)$/);
     if (thm) { const w = thm[1] || thm[2]; return { type: "theme", id: /night/.test(w) ? "night" : /desert/.test(w) ? "desert" : /bat/.test(w) ? "bat" : "jarvis" }; }
+    if (/^((switch|change|go) to )?(the )?(noir|detective|rain|night journal|case file)( mode| theme| look)?$/.test(t) && !/^(rain)$/.test(t)) return { type: "theme", id: "noir" };
     if (/^(change|switch) (the )?(theme|look|colou?rs?)$|^(themes|show themes|what themes (are there|do you have))$/.test(t)) return { type: "theme", id: "" };
     if (/^(update|sync|send to|refresh) (my |the )?(home screen )?widget$/.test(t)) return { type: "widget" };
     if (/^(what level am i|whats my level|my level|my xp|how much xp|(show )?(my )?(achievements|badges|rank card)|service record|level)$/.test(t)) return { type: "rank" };
@@ -569,7 +571,7 @@
           break;
         case "theme":
           if (cmd.id) say(setTheme(cmd.id));
-          else { switchTab("lab"); setTimeout(() => { const c = $("theme-card"); if (c) c.scrollIntoView({ block: "center" }); }, 150); say("Pick a look. Batcomputer, Night Ops or Desert."); }
+          else { switchTab("lab"); setTimeout(() => { const c = $("theme-card"); if (c) c.scrollIntoView({ block: "center" }); }, 150); say("Pick a look. Batcomputer, Noir Detective, Night Ops or Desert."); }
           break;
         case "widget":
           say("Sending today's numbers to your widget.");
@@ -3708,6 +3710,8 @@
     { id: "jarvis", n: "Jarvis", d: "Classic blue HUD", lvl: 1, sw: ["#05070d", "#4fd8ff", "#ffb347"], name: "JARVIS", meta: "#05070d" },
     { id: "bat", n: "Batcomputer", d: "Comic-book night console", lvl: 1, sw: ["#070b18", "#ffd400", "#76b6ff"], name: "BATCOMPUTER", meta: "#070b18",
       ring: "BATCOMPUTER · NIGHT WATCH · ALL SENSORS ONLINE · CASE FILES SECURED · VOICE LINK ACTIVE · ", greet: "What's the case?" },
+    { id: "noir", n: "Noir Detective", d: "Rain, red light, case files", lvl: 1, sw: ["#0b0909", "#d8262a", "#e0a050"], name: "NIGHT JOURNAL", meta: "#0b0909",
+      greet: "Where do we start?", tab: "Case", os: "CASE FILE", label: "Night Journal" },
     { id: "night", n: "Night Ops", d: "Violet stars", lvl: 3, sw: ["#06040e", "#967cff", "#ff80c4"], name: "JARVIS", meta: "#06040e" },
     { id: "desert", n: "Desert", d: "Sand and sunset", lvl: 5, sw: ["#0e0905", "#f2a858", "#5cd4c8"], name: "JARVIS", meta: "#0e0905" },
   ];
@@ -3732,9 +3736,9 @@
     if (brand) brand.lastChild.textContent = T.name;
     const ring = document.querySelector('textPath[href="#textRing"]'); if (ring) ring.textContent = T.ring || DEFAULT_RING;
     const big = document.querySelector(".greet-big"); if (big) big.textContent = T.greet || "How can I help?";
-    const bc = document.querySelector(".boot-corner.tl"); if (bc && bc.firstChild) bc.firstChild.textContent = T.name + " OS ";
-    const tb = document.querySelector('.tabbtn[data-tab="jarvis"]'); if (tb && tb.lastChild) tb.lastChild.textContent = T.id === "bat" ? "Console" : "Jarvis";
-    const ver = document.querySelector(".version"); if (ver) ver.textContent = (T.id === "bat" ? "Batcomputer" : "Jarvis") + " v" + verLabel();
+    const bc = document.querySelector(".boot-corner.tl"); if (bc && bc.firstChild) bc.firstChild.textContent = (T.os || T.name + " OS") + " ";
+    const tb = document.querySelector('.tabbtn[data-tab="jarvis"]'); if (tb && tb.lastChild) tb.lastChild.textContent = T.tab || (T.id === "bat" ? "Console" : "Jarvis");
+    const ver = document.querySelector(".version"); if (ver) ver.textContent = (T.label || (T.id === "bat" ? "Batcomputer" : "Jarvis")) + " v" + verLabel();
   }
   // Returns a sentence for Jarvis to say.
   function setTheme(id) {
@@ -3743,6 +3747,7 @@
     localStorage.setItem("theme", T.id);
     applyTheme(T); renderThemes(); renderWidgetMock(); blip("done");
     if (T.id === "bat") return quip("Batcomputer online.", ["Batcomputer online. The night is ours.", "Batcomputer online. I'll keep the lights low.", "Switching to the Batcomputer. Very dramatic."]);
+    if (T.id === "noir") return quip("Night journal open.", ["Night journal open. It's raining, naturally.", "Case files out. Let's get to work.", "Noir mode. I've dimmed the lights and cued the rain."]);
     if (T.id === "jarvis") return quip("Back to the classic look.", ["Back to the classic look. It suits you.", "Classic blue restored."]);
     return T.n + " theme on.";
   }
@@ -3818,6 +3823,7 @@
   }
   function initThemesAndWidget() {
     applyTheme(currentTheme());
+    const nn = $("nb-num"); if (nn) { const d = new Date(), y0 = new Date(d.getFullYear(), 0, 0); nn.textContent = "#" + String(Math.floor((d - y0) / 864e5)).padStart(3, "0"); }
     setInterval(() => { const ck = $("bc-clock"); if (ck && document.documentElement.dataset.theme === "bat" && !document.hidden) ck.textContent = new Date().toTimeString().slice(0, 5); }, 1000);
     const c = $("widget-copy"), s = $("widget-send");
     if (c) c.onclick = copyWidgetCode;
@@ -3834,7 +3840,7 @@
     host.className = "holo " + (spec.tone || "");
     host.innerHTML =
       '<div class="holo-card">' +
-        '<div class="holo-head"><span class="holo-kicker">' + esc(spec.kicker || (document.documentElement.dataset.theme === "bat" ? "BATCOMPUTER" : "JARVIS")) + '</span>' +
+        '<div class="holo-head"><span class="holo-kicker">' + esc(spec.kicker || ({ bat: "BATCOMPUTER", noir: "CASE NOTE" }[document.documentElement.dataset.theme] || "JARVIS")) + '</span>' +
           '<button class="holo-x" aria-label="Close">✕</button></div>' +
         (spec.img ? '<div class="holo-img" style="background-image:url(\'' + encodeURI(spec.img) + '\')"></div>' : "") +
         (spec.big ? '<p class="holo-big">' + esc(spec.big) + '</p>' : "") +
@@ -4001,7 +4007,7 @@
       else saveHabits([mk("Gym", [1,1,1,1,1,1,0]), mk("Water", [1,1,1,1,1,1,1])]);
       saveJ("mission_log", { [dayKey()]: { focus: 75, music: ["Gym"], rp: location.hash === "#mood-concern" ? -90 : 140 } });
       setTimeout(() => { applyMood(); if (location.hash === "#notebook") { switchTab("lab"); setTimeout(() => $("notebook").scrollIntoView({ block: "center" }), 100); } }, 300); return; }
-    if (/^#(themes|widget|theme-(bat|night|desert|jarvis))$/.test(location.hash)) {
+    if (/^#(themes|widget|theme-(bat|noir|night|desert|jarvis))$/.test(location.hash)) {
       const h = location.hash.slice(1);
       saveJ("xp", { total: h === "themes" ? 720 : 1180, c: { chores: 24, challenges: 6 }, b: { first: dayKey(), ch1: dayKey() }, day: { date: dayKey(), xp: 65 } });
       const D = dailyState(); D.chores[0].done = true; saveDaily(D);
