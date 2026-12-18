@@ -1621,3 +1621,76 @@ html[data-theme="noir"] body.hud .boot { background: radial-gradient(ellipse 90%
 html[data-theme="noir"] .boot-pct { font-family: "Special Elite", monospace; color: rgb(var(--ink)); text-shadow: 0 0 14px rgba(216,38,42,0.8); }
 html[data-theme="noir"] .tabbtn[data-tab="jarvis"] .ti { display: block; margin: 3px auto 4px; width: 26px; height: 14px; font-size: 0; background: currentColor; clip-path: polygon(50.0% 27.3%, 47.0% 18.2%, 45.5% 30.9%, 40.0% 32.7%, 30.0% 22.7%, 15.0% 19.1%, 3.0% 30.9%, 12.5% 36.4%, 15.5% 50.0%, 23.0% 43.6%, 29.0% 55.5%, 36.0% 47.3%, 43.0% 64.5%, 50.0% 80.0%, 57.0% 64.5%, 64.0% 47.3%, 71.0% 55.5%, 77.0% 43.6%, 84.5% 50.0%, 87.5% 36.4%, 97.0% 30.9%, 85.0% 19.1%, 70.0% 22.7%, 60.0% 32.7%, 54.5% 30.9%, 53.0% 18.2%); }
 html[data-theme="noir"] :is(.boot-log b, .boot-corner b) { color: rgb(var(--a)); }
+
+/* =========================================================
+   v1.024 Batman · Red Rain, research pass (Dec 18):
+   - title: heavy condensed red-on-black lettering (free stand-in: Anton)
+   - credits/UI: clean, utilitarian type (Inter, IBM Plex Mono)
+   - colour: crushed but "dirty" blacks, cool desaturated mid-tones,
+     saturated red accents, Batmobile dash in yellow/orange
+   - lens: anamorphic flares, soft vignette, grain, halation, rain on glass
+   - journal: obsessive handwriting (Reenie Beanie), cipher marks
+   ========================================================= */
+html[data-theme="noir"] {
+  --c: 204,24,40; --c2: 236,52,52; --a: 255,140,46; --ink: 226,230,232;
+  --bg0: 9,10,12; --bg1: 20,24,27; --bg2: 5,6,7; --bg3: 14,17,19; --bg4: 28,34,38;
+  --text: #e2e6e8; --muted: #8a959b; --line: rgba(200,220,230,0.08); --panel: rgba(20,24,27,0.9);
+}
+html[data-theme="noir"] body.hud { font-family: "Inter", -apple-system, sans-serif; }
+html[data-theme="noir"] body.hud .hud-bg {
+  background:
+    radial-gradient(ellipse 80% 35% at 50% 110%, rgba(204,24,40,0.30), transparent 70%),
+    radial-gradient(ellipse 50% 30% at 85% -5%, rgba(255,140,46,0.14), transparent 70%),
+    linear-gradient(180deg, #0d1013, #090a0c 55%, #120809);
+}
+/* lens overlay on top of everything (never blocks taps) */
+.noir-lens { display: none; }
+html[data-theme="noir"] .noir-lens { display: block; position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.noir-lens b { position: absolute; inset: 0; }
+.noir-lens .flare { top: 14%; bottom: auto; height: 2px; background: linear-gradient(90deg, transparent, rgba(255,90,70,0.0) 10%, rgba(255,110,80,0.55) 50%, rgba(255,90,70,0) 90%, transparent); filter: blur(1px); box-shadow: 0 0 18px 2px rgba(255,60,40,0.25); animation: nlFlare 9s ease-in-out infinite; }
+@keyframes nlFlare { 0%, 100% { opacity: 0.25; transform: scaleX(0.7); } 50% { opacity: 0.8; transform: scaleX(1.05); } }
+.noir-lens .drops { background:
+    radial-gradient(circle at 12% 22%, rgba(255,255,255,0.05) 0 4px, rgba(255,255,255,0.12) 5px, transparent 6px),
+    radial-gradient(circle at 86% 34%, rgba(255,255,255,0.04) 0 6px, rgba(255,255,255,0.10) 7px, transparent 8px),
+    radial-gradient(circle at 70% 78%, rgba(255,255,255,0.04) 0 3px, rgba(255,255,255,0.10) 4px, transparent 5px),
+    radial-gradient(circle at 24% 64%, rgba(255,255,255,0.04) 0 2px, rgba(255,255,255,0.09) 3px, transparent 4px),
+    radial-gradient(ellipse 120% 90% at 50% 45%, transparent 55%, rgba(0,0,0,0.55) 100%); }
+.noir-lens .grain { opacity: 0.10; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)'/%3E%3C/svg%3E"); animation: nlGrain .5s steps(4) infinite; }
+@keyframes nlGrain { 0% { transform: translate(0,0); } 25% { transform: translate(-8px,6px); } 50% { transform: translate(6px,-4px); } 75% { transform: translate(-4px,-8px); } }
+@media (prefers-reduced-motion: reduce) { .noir-lens b { animation: none !important; } }
+/* type */
+html[data-theme="noir"] body.hud .brand { font-family: "Anton", sans-serif; font-size: 17px; letter-spacing: 0.32em; color: rgb(var(--c)); text-shadow: 0 0 12px rgba(204,24,40,0.55); }
+html[data-theme="noir"] body.hud :is(.greet-big, .tab-title) { font-family: "Anton", sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em; color: rgb(var(--c)); transform: none;
+  text-shadow: 0 0 16px rgba(204,24,40,0.55), 0 0 2px rgba(255,80,80,0.6); background: none;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 2.25'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23d)'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 2.25'/%3E%3C/filter%3E%3Crect width='120' height='60' filter='url(%23d)'/%3E%3C/svg%3E"); }
+html[data-theme="noir"] body.hud .greet-big { font-size: 52px; line-height: 1; }
+html[data-theme="noir"] body.hud .tab-title { font-size: 34px; }
+html[data-theme="noir"] body.hud :is(.tab-kicker, .lab-h, .xp-line, .orb-label, .holo-kicker) { font-family: "IBM Plex Mono", monospace; font-weight: 500; color: #9aa5ab; letter-spacing: 0.18em; }
+html[data-theme="noir"] body.hud .lab-h { color: rgb(var(--c)); }
+html[data-theme="noir"] body.hud :is(.greet-small, .mood-line, .reply) { font-family: "Reenie Beanie", cursive; font-size: 22px; letter-spacing: 0.02em; color: #d6d2c8; text-transform: none; font-style: normal; }
+html[data-theme="noir"] body.hud .sys-line { font-family: "IBM Plex Mono", monospace; color: rgb(var(--a)); }
+/* cards: cool, gritty, red hairline on top; no tape */
+html[data-theme="noir"] body.hud .lab-card::before { content: none; }
+html[data-theme="noir"] body.hud :is(.glance-card, .brief-card, .meta-card, .map-card, .now-card, .legend-card, .player-card, .help-box, .srv, .todo, .news-item, .lab-card, .stat, .form-col, .news, .habit, .alert, .holo-card, .shop-tile, .shop-prod, .shop-store) {
+  border: 1px solid rgba(200,220,230,0.07) !important; border-top: 1px solid rgba(204,24,40,0.7) !important; border-radius: 0 !important;
+  background: linear-gradient(180deg, rgba(24,28,32,0.94), rgba(13,15,17,0.96)) !important; box-shadow: 0 10px 24px rgba(0,0,0,0.6);
+}
+/* now playing card = Batmobile dash: orange/yellow, analogue ticks */
+html[data-theme="noir"] body.hud #glance-music { border-top-color: rgba(255,140,46,0.8) !important;
+  background: repeating-linear-gradient(90deg, rgba(255,140,46,0.10) 0 1px, transparent 1px 9px) 0 100% / 100% 6px no-repeat, linear-gradient(180deg, rgba(30,22,14,0.95), rgba(14,11,8,0.97)) !important; }
+html[data-theme="noir"] body.hud #glance-music :is(.glance-k, small, .kicker, b) { color: rgb(var(--a)); }
+/* cipher marks */
+html[data-theme="noir"] body.hud .lab-card::after { content: "◭⟟ ⌖⊼ ⟊⍜ ⏃"; font-family: "IBM Plex Mono", monospace; color: rgba(204,24,40,0.5); }
+/* lens screen extras */
+.noir-board .ls-flare { fill: rgba(255,120,90,0.55); filter: blur(1.2px); animation: nlFlare 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.noir-board .ls-drops circle { fill: rgba(255,255,255,0.06); stroke: rgba(255,255,255,0.22); stroke-width: 0.6; }
+.noir-board .ls-t { font-family: "IBM Plex Mono", monospace; }
+.noir-board .ls-t.big { font-family: "Anton", sans-serif; font-size: 12px; letter-spacing: 0.3em; fill: #f1e9e4; }
+.noir-board .ls-t.m { opacity: 0; fill: #ff5a4e; font-size: 7px; }
+.orb.thinking .noir-board .ls-t.m { opacity: 1; animation: bcBlink .8s steps(2) infinite; }
+/* start-up: red title on black */
+html[data-theme="noir"] body.hud .boot { background: radial-gradient(ellipse 90% 40% at 50% 108%, rgba(204,24,40,0.3), transparent 70%), #08090a; }
+html[data-theme="noir"] .boot-greet { font-family: "Anton", sans-serif; color: rgb(var(--c)); letter-spacing: 0.3em; font-size: 34px; text-shadow: 0 0 20px rgba(204,24,40,0.7); }
+html[data-theme="noir"] .boot-online { font-family: "IBM Plex Mono", monospace; color: #9aa5ab; }
+html[data-theme="noir"] :is(.boot-log, .boot-corner, .boot-pct) { font-family: "IBM Plex Mono", monospace; }

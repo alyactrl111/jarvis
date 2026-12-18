@@ -4106,7 +4106,7 @@
       ["NEWS UPLINK", "OK"], ["COMBAT INTEL · APEX", (DEMO || APEX_KEY) ? "OK" : "STANDBY"], ["SECURITY PROTOCOLS", "ENGAGED"],
     ];
     const log = $("boot-log"), pct = $("boot-pct"), bar = $("boot-bar"), clock = $("boot-clock"), hex = $("boot-hex");
-    $("boot-greet").textContent = greeting().toUpperCase();
+    $("boot-greet").textContent = document.documentElement.dataset.theme === "noir" ? "BATMAN" : greeting().toUpperCase();
     $("boot-build").textContent = "// BUILD " + verLabel();
     const tick = setInterval(() => {
       const d = new Date();

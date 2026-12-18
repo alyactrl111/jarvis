@@ -13,7 +13,7 @@
   <title>Jarvis</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&family=Anton&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Reenie+Beanie&display=swap" rel="stylesheet">
   <script>window.JARVIS_VERSION = 24;</script>
   <script>try { var th = localStorage.getItem("theme"); if (th && th !== "jarvis") document.documentElement.dataset.theme = th; } catch (e) {}</script>
   <link rel="stylesheet" href="style.css?v=24">
@@ -22,6 +22,7 @@
   <div class="hud-bg" aria-hidden="true"></div>
   <div class="bat-scan" aria-hidden="true"></div>
   <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
+  <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
     <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.024</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
@@ -206,6 +207,9 @@
             <text x="170" y="214" text-anchor="middle" class="ls-t big" id="nb-status">TAP TO REPORT</text>
             <g class="ls-meter"><rect x="140" y="222" width="3" height="8"/><rect x="146" y="222" width="3" height="8"/><rect x="152" y="222" width="3" height="8"/><rect x="158" y="222" width="3" height="8"/><rect x="164" y="222" width="3" height="8"/><rect x="170" y="222" width="3" height="8"/><rect x="176" y="222" width="3" height="8"/><rect x="182" y="222" width="3" height="8"/><rect x="188" y="222" width="3" height="8"/><rect x="194" y="222" width="3" height="8"/></g>
             <rect class="ls-scan" x="40" y="10" width="260" height="2"/>
+            <rect class="ls-flare" x="40" y="50" width="260" height="3"/>
+            <g class="ls-drops"><circle cx="118" cy="96" r="5"/><circle cx="226" cy="150" r="7"/><circle cx="96" cy="170" r="3.5"/><circle cx="250" cy="96" r="3"/><circle cx="160" cy="190" r="4"/></g>
+            <text x="194" y="110" class="ls-t m" id="ls-match">MATCH 87%</text>
           </g>
           <!-- lens rim -->
           <circle cx="170" cy="130" r="117" class="ls-rim"/>
