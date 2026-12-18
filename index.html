@@ -40,6 +40,11 @@
         <path class="bb-scan" d="M0 10H200M0 30H200M0 50H200M0 70H200M0 90H200"/>
         <path class="bb-wing" pathLength="100" d="M100 30L94 20L91 34L80 36L60 25L30 21L6 34L25 40L31 55L46 48L58 61L72 52L86 71L100 88L114 71L128 52L142 61L154 48L169 55L175 40L194 34L170 21L140 25L120 36L109 34L106 20Z"/>
       </svg>
+      <svg viewBox="0 0 200 200" class="boot-cowl" aria-hidden="true">
+        <path class="bc-rim" d="M28 200C34 168 58 156 74 150C70 138 68 124 70 108L66 52L84 92C94 88 106 88 116 92L134 52L130 108C132 124 130 138 126 150C142 156 166 168 172 200Z"/>
+        <path class="bc-cowl" d="M28 200C34 168 58 156 74 150C70 138 68 124 70 108L66 52L84 92C94 88 106 88 116 92L134 52L130 108C132 124 130 138 126 150C142 156 166 168 172 200Z"/>
+        <g transform="translate(70 166) scale(0.3)"><path class="bc-emb" d="M100 38L96 25L93 40L84 41L70 30L47 27L21 35L3 50L30 46L36 61L50 54L60 67L74 58L86 77L100 98L114 77L126 58L140 67L150 54L164 61L170 46L197 50L179 35L153 27L130 30L116 41L107 40L104 25Z"/></g>
+      </svg>
       <div class="boot-pct"><span id="boot-pct">000</span><small>%</small></div>
     </div>
     <div class="boot-ready">
@@ -167,59 +172,45 @@
           <rect class="bc-key lit" x="150" y="164" width="40" height="5"/>
           <path class="bc-stand" d="M160 147v13M180 147v13"/>
         </svg>
-        <svg class="noir-board" viewBox="0 0 340 250" aria-hidden="true">
+        <svg class="noir-board" viewBox="0 0 340 260" aria-hidden="true">
           <defs>
-            <filter id="nbGrain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0.35 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
-            <radialGradient id="nbLamp" cx="50%" cy="0%" r="90%"><stop offset="0" style="stop-color:#5a3a22"/><stop offset="0.6" style="stop-color:#1c1512"/><stop offset="1" style="stop-color:#0d0a09"/></radialGradient>
+            <clipPath id="lensClip"><circle cx="170" cy="130" r="116"/></clipPath>
+            <linearGradient id="lsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:#0c0b0f"/><stop offset="0.55" style="stop-color:#2a0d0d"/><stop offset="1" style="stop-color:#6e1010"/></linearGradient>
+            <radialGradient id="lsSpot" cx="50%" cy="50%" r="50%"><stop offset="0" style="stop-color:#f4e4c8"/><stop offset="0.55" style="stop-color:#d9b98e;stop-opacity:0.85"/><stop offset="1" style="stop-color:#b98a5a;stop-opacity:0"/></radialGradient>
+            <linearGradient id="lsBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:#f2dcb4;stop-opacity:0.55"/><stop offset="1" style="stop-color:#f2dcb4;stop-opacity:0.05"/></linearGradient>
+            <filter id="lsBlur"><feGaussianBlur stdDeviation="6"/></filter>
+            <filter id="lsGrain"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0.22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
           </defs>
-          <!-- the board -->
-          <rect x="4" y="4" width="332" height="242" rx="3" class="nb-frame"/>
-          <rect x="10" y="10" width="320" height="230" fill="url(#nbLamp)"/>
-          <rect x="10" y="10" width="320" height="230" filter="url(#nbGrain)"/>
-          <!-- red string (drawn under the papers) -->
-          <g class="nb-string">
-            <path d="M62 40L170 120"/><path d="M282 44L170 120"/><path d="M58 198L170 120"/><path d="M286 200L170 120"/><path d="M62 40L282 44"/>
+          <g clip-path="url(#lensClip)">
+            <rect x="40" y="0" width="260" height="260" fill="url(#lsSky)"/>
+            <!-- clouds -->
+            <g filter="url(#lsBlur)" class="ls-clouds"><ellipse cx="120" cy="60" rx="70" ry="22"/><ellipse cx="220" cy="48" rx="80" ry="24"/><ellipse cx="180" cy="86" rx="90" ry="18"/></g>
+            <!-- the signal: beam + light on the clouds + my own rough emblem -->
+            <path class="ls-beam" d="M252 214L140 54L206 46Z" fill="url(#lsBeam)"/>
+            <ellipse cx="172" cy="52" rx="44" ry="25" fill="url(#lsSpot)" class="ls-spot"/>
+            <g transform="translate(144 37) scale(0.28 0.30)"><path class="ls-emblem" d="M100 38L96 25L93 40L84 41L70 30L47 27L21 35L3 50L30 46L36 61L50 54L60 67L74 58L86 77L100 98L114 77L126 58L140 67L150 54L164 61L170 46L197 50L179 35L153 27L130 30L116 41L107 40L104 25Z"/><path class="ls-weld" d="M100 44V92M60 52L86 62M140 52L114 62"/></g>
+            <!-- skyline (original) -->
+            <path class="ls-city" d="M40 260V176h14v-14h10v-30h8l4-18 4 18h8v44h12v-22h16v40h10v-58h6v-10h8v10h6v58h14v-30h18v-16h10v16h8v46h12v-64l10-12 10 12v64h10v-34h16v-14h12v48h14v-26h10v-20h8v20h6v90z"/>
+            <g class="ls-win"><rect x="62" y="150" width="3" height="4"/><rect x="104" y="170" width="3" height="4"/><rect x="132" y="140" width="3" height="4"/><rect x="138" y="158" width="3" height="4"/><rect x="200" y="160" width="3" height="4"/><rect x="236" y="130" width="3" height="4"/><rect x="242" y="150" width="3" height="4"/><rect x="270" y="176" width="3" height="4"/></g>
+            <path class="ls-rain" d="M60 0l-14 260M84 0l-14 260M108 0l-14 260M132 0l-14 260M156 0l-14 260M180 0l-14 260M204 0l-14 260M228 0l-14 260M252 0l-14 260M276 0l-14 260M300 0l-14 260M324 0l-14 260"/>
+            <rect x="40" y="0" width="260" height="260" filter="url(#lsGrain)"/>
+            <!-- lens HUD -->
+            <g class="ls-hud">
+              <path d="M110 70h14M110 70v14M230 70h-14M230 70v14M110 190h14M110 190v-14M230 190h-14M230 190v-14"/>
+              <circle cx="170" cy="130" r="34" class="ls-ret"/><path d="M170 90v14M170 156v14M130 130h14M196 130h14"/>
+              <rect x="150" y="112" width="40" height="36" class="ls-lock"/>
+            </g>
+            <text x="96" y="64" class="ls-t">LENS CAM</text>
+            <text x="96" y="74" class="ls-t r" id="ls-rec">● REC</text>
+            <text x="246" y="64" text-anchor="end" class="ls-t" id="ls-time">00:00:00</text>
+            <text x="170" y="214" text-anchor="middle" class="ls-t big" id="nb-status">TAP TO REPORT</text>
+            <g class="ls-meter"><rect x="140" y="222" width="3" height="8"/><rect x="146" y="222" width="3" height="8"/><rect x="152" y="222" width="3" height="8"/><rect x="158" y="222" width="3" height="8"/><rect x="164" y="222" width="3" height="8"/><rect x="170" y="222" width="3" height="8"/><rect x="176" y="222" width="3" height="8"/><rect x="182" y="222" width="3" height="8"/><rect x="188" y="222" width="3" height="8"/><rect x="194" y="222" width="3" height="8"/></g>
+            <rect class="ls-scan" x="40" y="10" width="260" height="2"/>
           </g>
-          <!-- photo: rainy rooftops (original drawing) -->
-          <g transform="rotate(-7 62 64)">
-            <rect x="24" y="32" width="76" height="66" class="nb-paper"/>
-            <rect x="29" y="37" width="66" height="46" fill="#1a1d24"/>
-            <path class="nb-rain" d="M33 38l-4 12M45 38l-4 12M57 38l-4 12M69 38l-4 12M81 38l-4 12M93 38l-4 12M39 56l-4 12M51 56l-4 12M63 56l-4 12M75 56l-4 12M87 56l-4 12"/>
-            <path fill="#07080b" d="M29 83V64h7v-6h5v6h6V52h9v31zM56 83V60h4v-8h3v8h5v23zM68 83V66h10v-5h6v22zM84 83V58h11v25z"/>
-            <circle cx="78" cy="49" r="3" fill="#d8262a" opacity="0.8"/>
-            <text x="31" y="94" class="nb-hand s">rooftops, 1am</text>
-          </g>
-          <!-- map scrap -->
-          <g transform="rotate(6 282 66)">
-            <rect x="246" y="32" width="74" height="62" class="nb-paper map"/>
-            <path class="nb-map" d="M246 48h74M246 64h74M246 80h74M262 32v62M282 32v62M302 32v62M250 90L316 36"/>
-            <circle cx="290" cy="58" r="9" class="nb-circle"/>
-          </g>
-          <!-- index card -->
-          <g transform="rotate(5 60 196)">
-            <rect x="22" y="172" width="82" height="52" class="nb-paper card"/>
-            <path class="nb-rule" d="M24 186h78M24 197h78M24 208h78M24 219h78"/>
-            <text x="27" y="184" class="nb-hand">2:14 AM</text>
-            <text x="27" y="206" class="nb-hand">the docks?</text>
-          </g>
-          <!-- clipping -->
-          <g transform="rotate(-4 286 200)">
-            <rect x="246" y="172" width="80" height="56" class="nb-paper news"/>
-            <text x="251" y="184" class="nb-type b">LATE EDITION</text>
-            <path class="nb-col" d="M251 192h70M251 199h62M251 206h70M251 213h48M251 220h66"/>
-          </g>
-          <!-- center: the case note you talk to -->
-          <g class="nb-note">
-            <rect x="112" y="82" width="116" height="84" class="nb-paper note"/>
-            <text x="120" y="98" class="nb-type">CASE NOTE</text>
-            <text x="219" y="98" text-anchor="end" class="nb-type r" id="nb-num">#024</text>
-            <path class="nb-rule" d="M118 104h104"/>
-            <text x="170" y="126" text-anchor="middle" class="nb-hand big" id="nb-status">tap to report</text>
-            <g class="nb-wave"><rect x="141" y="140" width="3" height="12"/><rect x="147" y="140" width="3" height="12"/><rect x="153" y="140" width="3" height="12"/><rect x="159" y="140" width="3" height="12"/><rect x="165" y="140" width="3" height="12"/><rect x="171" y="140" width="3" height="12"/><rect x="177" y="140" width="3" height="12"/><rect x="183" y="140" width="3" height="12"/><rect x="189" y="140" width="3" height="12"/><rect x="195" y="140" width="3" height="12"/></g>
-            <text x="222" y="161" text-anchor="end" class="nb-stamp" id="nb-stamp">REC</text>
-          </g>
-          <!-- pins -->
-          <g class="nb-pins"><circle cx="62" cy="40" r="4.5"/><circle cx="282" cy="44" r="4.5"/><circle cx="58" cy="198" r="4.5"/><circle cx="286" cy="200" r="4.5"/><circle cx="170" cy="86" r="5"/></g>
+          <!-- lens rim -->
+          <circle cx="170" cy="130" r="117" class="ls-rim"/>
+          <circle cx="170" cy="130" r="123" class="ls-rim2"/>
+          <path class="ls-glint" d="M84 66A116 116 0 0 1 132 22"/>
         </svg>
         <canvas id="wave" class="wave" width="480" height="480" aria-hidden="true"></canvas>
       </button>
