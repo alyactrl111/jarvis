@@ -324,6 +324,11 @@
     if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
     if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
     if (/^(how much (money )?(did i|have i) (make|made)|did i (make|get) (any )?(money|sales))( today)?$/.test(t)) return { type: "shop", kind: "sum" };
+    if (/^(batcomputer|bat computer|batcave|bat cave)( mode| theme| on)?$|^(switch|change|go) to (the )?(batcomputer|bat computer|batcave)( mode| theme)?$/.test(t)) return { type: "theme", id: "bat" };
+    let thm = t.match(/^(?:(?:switch|change|go|set) (?:to |the )?(?:theme (?:to )?)?)?(?:the )?(jarvis|classic|normal|default|night ops|night|desert)(?: mode| theme| look)$|^(?:(?:change|switch|set) (?:the )?)?theme (?:to )?(?:the )?(jarvis|classic|normal|night ops|night|desert|batcomputer|bat computer)$/);
+    if (thm) { const w = thm[1] || thm[2]; return { type: "theme", id: /night/.test(w) ? "night" : /desert/.test(w) ? "desert" : /bat/.test(w) ? "bat" : "jarvis" }; }
+    if (/^(change|switch) (the )?(theme|look|colou?rs?)$|^(themes|show themes|what themes (are there|do you have))$/.test(t)) return { type: "theme", id: "" };
+    if (/^(update|sync|send to|refresh) (my |the )?(home screen )?widget$/.test(t)) return { type: "widget" };
     if (/^(what level am i|whats my level|my level|my xp|how much xp|(show )?(my )?(achievements|badges|rank card)|service record|level)$/.test(t)) return { type: "rank" };
     if (/^(breathe|breathing|lets breathe|breathing exercise|help me (calm down|relax|breathe)|i need to (calm down|relax|breathe)|calm me down)$/.test(t)) return { type: "breathe" };
     let mm = t.match(/^(?:log my mood(?: as)?|my mood is|mood|today was|i feel|im feeling|i am feeling|feeling)\s+(.+)$/);
@@ -431,7 +436,7 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -560,6 +565,14 @@
         }
         case "challenge":
           answerChallenge();
+          break;
+        case "theme":
+          if (cmd.id) say(setTheme(cmd.id));
+          else { switchTab("lab"); setTimeout(() => { const c = $("theme-card"); if (c) c.scrollIntoView({ block: "center" }); }, 150); say("Pick a look. Batcomputer, Night Ops or Desert."); }
+          break;
+        case "widget":
+          say("Sending today's numbers to your widget.");
+          setTimeout(sendToWidget, 1200);
           break;
         case "rank":
           answerRank();
@@ -3492,7 +3505,7 @@
     ["smile", "Mood & countdowns", ["mood_log", "countdowns"]],
     ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
     ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
-    ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
+    ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
   ];
   const lsKeys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) a.push(localStorage.key(i)); return a; };
   const kb = (keys) => { const b = keys.reduce((s, k) => s + (localStorage.getItem(k) || "").length + k.length, 0); return b < 1024 ? b + " B" : (b / 1024).toFixed(1) + " KB"; };
@@ -3684,7 +3697,130 @@
     }
     renderRank(); renderQuote();
   }
-  function renderV23Lab() { renderRank(); renderMood(); renderCountdowns(); renderPrivacy(); }
+  function renderV23Lab() { renderRank(); renderMood(); renderCountdowns(); renderPrivacy(); renderV24Lab(); }
+
+  // ======================================================================
+  // v1.024: Themes (Batcomputer, Night Ops, Desert) + home screen widget.
+  // All looks are original designs: no logos, film art or sounds.
+  // ======================================================================
+  const THEMES = [
+    { id: "jarvis", n: "Jarvis", d: "Classic blue HUD", lvl: 1, sw: ["#05070d", "#4fd8ff", "#ffb347"], name: "JARVIS", meta: "#05070d" },
+    { id: "bat", n: "Batcomputer", d: "Black glass, gold signal", lvl: 1, sw: ["#030304", "#ffc530", "#c4d6e8"], name: "BATCOMPUTER", meta: "#030304",
+      ring: "BATCOMPUTER · NIGHT WATCH · ALL SENSORS ONLINE · CASE FILES SECURED · VOICE LINK ACTIVE · ", greet: "What's the case?" },
+    { id: "night", n: "Night Ops", d: "Violet stars", lvl: 3, sw: ["#06040e", "#967cff", "#ff80c4"], name: "JARVIS", meta: "#06040e" },
+    { id: "desert", n: "Desert", d: "Sand and sunset", lvl: 5, sw: ["#0e0905", "#f2a858", "#5cd4c8"], name: "JARVIS", meta: "#0e0905" },
+  ];
+  const DEFAULT_RING = "JARVIS · VOICE INTERFACE · SYSTEMS NOMINAL · NEURAL LINK ACTIVE · AUDIO ONLINE · ";
+  let themeRGBCache = {};
+  function themeRGB(name, fallback) {
+    if (!(name in themeRGBCache)) themeRGBCache[name] = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return themeRGBCache[name] || fallback;
+  }
+  const themeOf = (id) => THEMES.find((T) => T.id === id) || THEMES[0];
+  const myLevel = () => levelOf(xpState().total);
+  function currentTheme() {
+    const T = themeOf(localStorage.getItem("theme") || "jarvis");
+    return myLevel() >= T.lvl ? T : THEMES[0];
+  }
+  function applyTheme(T) {
+    const root = document.documentElement;
+    if (T.id === "jarvis") delete root.dataset.theme; else root.dataset.theme = T.id;
+    themeRGBCache = {};
+    const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute("content", T.meta);
+    const brand = document.querySelector(".brand");
+    if (brand) brand.lastChild.textContent = T.name;
+    const ring = document.querySelector('textPath[href="#textRing"]'); if (ring) ring.textContent = T.ring || DEFAULT_RING;
+    const big = document.querySelector(".greet-big"); if (big) big.textContent = T.greet || "How can I help?";
+    const bc = document.querySelector(".boot-corner.tl"); if (bc && bc.firstChild) bc.firstChild.textContent = T.name + " OS ";
+    const ver = document.querySelector(".version"); if (ver) ver.textContent = (T.id === "bat" ? "Batcomputer" : "Jarvis") + " v" + verLabel();
+  }
+  // Returns a sentence for Jarvis to say.
+  function setTheme(id) {
+    const T = themeOf(id), lv = myLevel();
+    if (lv < T.lvl) return T.n + " unlocks at level " + T.lvl + ". You're level " + lv + ". Keep at it.";
+    localStorage.setItem("theme", T.id);
+    applyTheme(T); renderThemes(); renderWidgetMock(); blip("done");
+    if (T.id === "bat") return quip("Batcomputer online.", ["Batcomputer online. The night is ours.", "Batcomputer online. I'll keep the lights low.", "Switching to the Batcomputer. Very dramatic."]);
+    if (T.id === "jarvis") return quip("Back to the classic look.", ["Back to the classic look. It suits you.", "Classic blue restored."]);
+    return T.n + " theme on.";
+  }
+  function renderThemes() {
+    const g = $("theme-grid"); if (!g) return;
+    const cur = currentTheme(), lv = myLevel();
+    g.innerHTML = "";
+    for (const T of THEMES) {
+      const b = document.createElement("button");
+      const locked = lv < T.lvl;
+      b.type = "button";
+      b.className = "theme-sw" + (T.id === cur.id ? " on" : "") + (locked ? " locked" : "");
+      b.innerHTML = '<span class="sw">' + T.sw.map((c, i) => '<i style="background:' + c + ";flex:" + (i ? 1 : 2) + '"></i>').join("") + "</span>" +
+        "<b>" + esc(T.n.toUpperCase()) + "</b><small>" + (locked ? icon("lock") + " Unlocks at level " + T.lvl : T.id === cur.id ? "● ACTIVE" : esc(T.d)) + "</small>";
+      b.onclick = () => { const msg = setTheme(T.id); if (locked) toast(msg); };
+      g.appendChild(b);
+    }
+  }
+
+  // ---------- Home screen widget (via the free Scriptable app) ----------
+  function widgetPayload() {
+    const X = xpState(), n = levelOf(X.total), lo = levelFloor(n), hi = levelFloor(n + 1), D = dailyState(), T = currentTheme();
+    const hex = (h) => h.replace("#", "");
+    const P = { v: 1, at: Date.now(), date: dayKey(), lvl: n, rank: rankName(n), into: X.total - lo, need: hi - lo, today: X.day.xp, goal: XP_GOAL,
+      ch: { t: CHALLENGES[D.ch].t, done: !!D.done }, chores: D.chores.map((c) => ({ t: c.t, done: !!c.done })),
+      th: { name: T.name, bg: hex(T.sw[0]), c: hex(T.sw[1]), a: hex(T.sw[2]) } };
+    try {
+      const br = apexData && apexData.battle_royale, rk = apexData && apexData.ranked;
+      if (br && br.current) P.map = { now: br.current.map, end: br.current.end || 0, next: br.next && br.next.map, ranked: rk && rk.current && rk.current.map };
+    } catch (_) {}
+    return P;
+  }
+  function renderWidgetMock() {
+    const host = $("widget-mock"); if (!host) return;
+    const P = widgetPayload();
+    const mp = P.map || (DEMO ? { now: "World's Edge", next: "Olympus", ranked: "E-District", end: Math.floor(Date.now() / 1000) + 2460 } : null);
+    const left = mp && mp.end ? formatLeft(Math.max(0, mp.end - Math.floor(Date.now() / 1000))) : "";
+    host.innerHTML =
+      '<div class="wmock" style="--wbg:#' + P.th.bg + ";--wc:#" + P.th.c + ";--wa:#" + P.th.a + '">' +
+        '<div class="wm-top"><span>' + esc(P.th.name) + '</span><span>LVL ' + P.lvl + " · " + esc(P.rank.toUpperCase()) + "</span></div>" +
+        '<div class="wm-bar"><i style="width:' + Math.min(100, P.into / P.need * 100).toFixed(0) + '%"></i></div>' +
+        '<div class="wm-cols"><div class="wm-l"><p class="wm-h">TODAY · ' + P.today + "/" + P.goal + " XP</p>" +
+          P.chores.map((c) => '<p class="wm-row' + (c.done ? " done" : "") + '">' + (c.done ? "■" : "□") + " " + esc(c.t) + "</p>").join("") +
+          '<p class="wm-row ch' + (P.ch.done ? " done" : "") + '">' + (P.ch.done ? "★" : "☆") + " " + esc(P.ch.t) + "</p></div>" +
+        '<div class="wm-r"><p class="wm-h">APEX · PUBS</p>' +
+          (mp ? '<p class="wm-map">' + esc(mp.now) + '</p><p class="wm-sub">' + esc(left) + '</p><p class="wm-sub">Next: ' + esc(mp.next || "?") + '</p><p class="wm-h">RANKED</p><p class="wm-sub b">' + esc(mp.ranked || "?") + "</p>"
+              : '<p class="wm-sub">Add your Apex key in the Apex tab</p>') +
+        "</div></div></div>" +
+      '<p class="wm-cap">How it will look on your home screen (medium widget)</p>';
+    const at = Number(localStorage.getItem("widget_at") || 0);
+    const w = $("widget-when"); if (w) w.textContent = at ? "Last sent to the widget: " + new Date(at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "Not sent to the widget yet.";
+  }
+  let widgetCode = "";
+  function loadWidgetCode() {
+    if (widgetCode) return Promise.resolve(widgetCode);
+    return fetch("widget.js?v=" + (window.JARVIS_VERSION || 0)).then((r) => (r.ok ? r.text() : "")).then((t) => (widgetCode = t)).catch(() => "");
+  }
+  async function copyWidgetCode() {
+    const code = widgetCode || (await loadWidgetCode());
+    if (!code) { toast("Couldn't load the widget code. Check your internet."); return; }
+    try { await navigator.clipboard.writeText(code); toast("Copied. Now paste it into a new Scriptable script named Jarvis."); blip("done"); }
+    catch (_) { window.open("widget.js", "_blank"); toast("Opened the code. Tap and hold › Select All › Copy."); }
+  }
+  // Opens Scriptable with today's numbers. Everything stays on this phone.
+  function sendToWidget() {
+    const P = widgetPayload();
+    let url = "scriptable:///run/Jarvis?d=" + encodeURIComponent(JSON.stringify(P));
+    if (APEX_KEY) url += "&k=" + encodeURIComponent(APEX_KEY);
+    localStorage.setItem("widget_at", String(Date.now()));
+    renderWidgetMock();
+    if (DEMO) { toast("Demo: would open Scriptable now."); return; }
+    location.href = url;
+  }
+  function initThemesAndWidget() {
+    applyTheme(currentTheme());
+    const c = $("widget-copy"), s = $("widget-send");
+    if (c) c.onclick = copyWidgetCode;
+    if (s) s.onclick = sendToWidget;
+  }
+  function renderV24Lab() { renderThemes(); renderWidgetMock(); loadWidgetCode(); }
 
   function holo(spec) {
     const host = $("holo");
@@ -3862,6 +3998,14 @@
       else saveHabits([mk("Gym", [1,1,1,1,1,1,0]), mk("Water", [1,1,1,1,1,1,1])]);
       saveJ("mission_log", { [dayKey()]: { focus: 75, music: ["Gym"], rp: location.hash === "#mood-concern" ? -90 : 140 } });
       setTimeout(() => { applyMood(); if (location.hash === "#notebook") { switchTab("lab"); setTimeout(() => $("notebook").scrollIntoView({ block: "center" }), 100); } }, 300); return; }
+    if (/^#(themes|widget|theme-(bat|night|desert|jarvis))$/.test(location.hash)) {
+      const h = location.hash.slice(1);
+      saveJ("xp", { total: h === "themes" ? 720 : 1180, c: { chores: 24, challenges: 6 }, b: { first: dayKey(), ch1: dayKey() }, day: { date: dayKey(), xp: 65 } });
+      const D = dailyState(); D.chores[0].done = true; saveDaily(D);
+      if (h.startsWith("theme-")) { localStorage.setItem("theme", h.slice(6)); applyTheme(currentTheme()); }
+      fetchApex().catch(() => {});
+      if (h === "themes" || h === "widget") setTimeout(() => { switchTab("lab"); setTimeout(() => { const e = $(h === "themes" ? "theme-card" : "widget-card"); if (e) e.scrollIntoView({ block: "start" }); window.scrollBy(0, -90); }, 150); }, 300);
+      return; }
     if (/^#(rank|reward-badge|reward-level|reward-perfect|breath|mind|countdowns|privacy|erase[123]|undo|lab23|quote-holo)$/.test(location.hash)) {
       const h = location.hash.slice(1), now = new Date();
       const B = {}; ["first", "ch1", "chore10", "streak3", "goal", "focus25", "breath1", "mood7", "stoic", "perfect", "early", "lvl5", "backup"].forEach((id) => { B[id] = dayKey(); });
@@ -4025,6 +4169,7 @@
       const r0 = 49 * scale, maxLen = 22 * scale;
       const thinking = orb.classList.contains("thinking");
       ctx.lineCap = "round";
+      const ink = themeRGB("--ink", "150,236,255"), c2 = themeRGB("--c2", "95,225,255");
       for (let i = 0; i < N; i++) {
         const a = (i / N) * Math.PI * 2 - Math.PI / 2;
         const n = Math.sin(i * 0.55 + t * 3.1) * 0.5 + Math.sin(i * 1.7 - t * 2.3) * 0.3 + Math.sin(i * 0.21 + t * 5.3) * 0.2;
@@ -4033,7 +4178,7 @@
         amps[i] += (v - amps[i]) * 0.35;
         const len = amps[i] * maxLen;
         const c = Math.cos(a), sn = Math.sin(a);
-        ctx.strokeStyle = "rgba(150,236,255," + (0.35 + amps[i] * 0.9).toFixed(2) + ")";
+        ctx.strokeStyle = "rgba(" + ink + "," + (0.35 + amps[i] * 0.9).toFixed(2) + ")";
         ctx.lineWidth = 1.3 * scale;
         ctx.beginPath(); ctx.moveTo(cx + c * r0, cx + sn * r0); ctx.lineTo(cx + c * (r0 + len), cx + sn * (r0 + len)); ctx.stroke();
       }
@@ -4044,7 +4189,7 @@
         const x = cx + Math.cos(a) * rr, y = cx + Math.sin(a) * rr;
         i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
       }
-      ctx.strokeStyle = "rgba(95,225,255,0.45)"; ctx.lineWidth = 0.8 * scale; ctx.stroke();
+      ctx.strokeStyle = "rgba(" + c2 + ",0.45)"; ctx.lineWidth = 0.8 * scale; ctx.stroke();
     }
     requestAnimationFrame(frame);
     // live readout on the orb's lower arc
@@ -4102,6 +4247,7 @@
     initLab();
     initDaily();
     initV23();
+    initThemesAndWidget();
     renderSuggestions();
     startWave();
     applyMood();

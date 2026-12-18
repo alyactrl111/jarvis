@@ -14,13 +14,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 23;</script>
-  <link rel="stylesheet" href="style.css?v=23">
+  <script>window.JARVIS_VERSION = 24;</script>
+  <script>try { var th = localStorage.getItem("theme"); if (th && th !== "jarvis") document.documentElement.dataset.theme = th; } catch (e) {}</script>
+  <link rel="stylesheet" href="style.css?v=24">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
+  <div class="bat-scan" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.023</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.024</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -73,13 +75,13 @@
           <defs>
             <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stop-color="#ffffff"/>
-              <stop offset="30%" stop-color="#bff6ff"/>
-              <stop offset="60%" stop-color="#3fd0ff" stop-opacity="0.55"/>
-              <stop offset="100%" stop-color="#3fd0ff" stop-opacity="0"/>
+              <stop offset="30%" style="stop-color:rgb(var(--ink))"/>
+              <stop offset="60%" style="stop-color:rgb(var(--c))" stop-opacity="0.55"/>
+              <stop offset="100%" style="stop-color:rgb(var(--c))" stop-opacity="0"/>
             </radialGradient>
             <linearGradient id="sweepGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stop-color="#4fd8ff" stop-opacity="0.45"/>
-              <stop offset="100%" stop-color="#4fd8ff" stop-opacity="0"/>
+              <stop offset="0%" style="stop-color:rgb(var(--c))" stop-opacity="0.45"/>
+              <stop offset="100%" style="stop-color:rgb(var(--c))" stop-opacity="0"/>
             </linearGradient>
             <path id="textRing" d="M100,100 m-87,0 a87,87 0 1,1 174,0 a87,87 0 1,1 -174,0"/>
             <path id="readRing" d="M27,100 a73,73 0 0,0 146,0"/>
@@ -188,7 +190,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.023</p>
+      <p class="version">Jarvis v1.024</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -505,6 +507,24 @@
         <ul id="mission-log" class="mission-log"></ul>
       </div>
 
+      <div class="lab-card theme-card" id="theme-card">
+        <p class="lab-h">THEMES <small>say “Batcomputer mode” or tap one</small></p>
+        <div id="theme-grid" class="theme-grid"></div>
+      </div>
+
+      <div class="lab-card widget-card" id="widget-card">
+        <p class="lab-h">HOME SCREEN WIDGET <small>XP · chores · Apex map</small></p>
+        <div id="widget-mock" class="widget-mock"></div>
+        <ol class="widget-steps">
+          <li>Get <b>Scriptable</b> from the App Store. It's free, made by an independent developer, and needs no account. <a href="https://apps.apple.com/us/app/scriptable/id1405459188" target="_blank" rel="noopener">Open App Store ›</a></li>
+          <li>Tap <b>Copy widget code</b> below. In Scriptable tap <b>＋</b>, paste, and name the script <b>Jarvis</b>.</li>
+          <li>Come back here and tap <b>Send to widget</b>. That passes today's XP and chores to it.</li>
+          <li>Hold your home screen › <b>Edit</b> › <b>Add Widget</b> › Scriptable › medium size. Tap the widget, pick script <b>Jarvis</b>.</li>
+        </ol>
+        <div class="widget-btns"><button id="widget-copy" type="button">Copy widget code</button><button id="widget-send" class="go" type="button">Send to widget</button></div>
+        <p id="widget-when" class="priv-when"></p>
+      </div>
+
       <div class="lab-card privacy-card" id="privacy-card">
         <p class="lab-h">PRIVACY &amp; BACKUP <small>what I keep, and where</small></p>
         <p class="priv-note"><i class="ic-i" data-ic="shield"></i><span>Everything here lives only on this phone. Nothing is sent to me or anyone else, and sign-ins never go into backups.</span></p>
@@ -568,9 +588,9 @@
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
   </nav>
 
-  <script src="config.js?v=23"></script>
-  <script src="meta.js?v=23"></script>
-  <script src="shop.js?v=23"></script>
-  <script src="app.js?v=23"></script>
+  <script src="config.js?v=24"></script>
+  <script src="meta.js?v=24"></script>
+  <script src="shop.js?v=24"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
