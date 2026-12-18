@@ -124,33 +124,54 @@
   function withAck(text) {
     if (!pendingAck) return text;
     pendingAck = false;
-    if (/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which)/i.test(text)) return text;
+    if (/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which|music works)/i.test(text)) return text;
     const A = isAlfred() ? ALFRED_ACKS : ACKS;
     return A[Math.floor(Math.random() * A.length)] + " " + text;
   }
 
+  // Alfred hands jobs to the computer: Alfred's line, then the computer's reply in a flatter voice.
+  const ALFRED_ASKS = ["Computer, if you would.", "Computer, see to it.", "Computer, take care of that, please.", "I'll have the computer handle it.", "Computer, make it so."];
+  function computerVoice() {
+    const voices = (window.speechSynthesis && speechSynthesis.getVoices()) || [], mine = pickVoice();
+    const en = voices.filter((x) => /^en/i.test(x.lang) && x !== mine);
+    return en.find((x) => /fred|samantha|karen|moira|rishi|tessa|en[-_]US/i.test(x.name + " " + x.lang)) || en[0] || mine;
+  }
+  function speakParts(parts) {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    parts.forEach(([text, who], i) => {
+      const u = new SpeechSynthesisUtterance(text);
+      const v = who === "computer" ? computerVoice() : pickVoice();
+      if (v) u.voice = v;
+      u.lang = v ? v.lang : "en-GB";
+      const alf = isAlfred();
+      u.rate = who === "computer" ? 1.08 : alf ? 0.94 : 1.0;
+      u.pitch = who === "computer" ? 1.15 : alf ? 0.86 : 0.95;
+      if (i === 0) u.onstart = () => orbState("speaking");
+      u.onboundary = () => { orb.classList.remove("word"); void orb.offsetWidth; orb.classList.add("word"); };
+      if (i === parts.length - 1) u.onend = u.onerror = () => { if (orb.classList.contains("speaking")) orbState(null); };
+      speechSynthesis.speak(u);
+    });
+  }
   function say(text) {
-    text = withAck(text);
-    typeOut(replyEl, text);
-    if (currentTab !== "jarvis") toast(text);
-    blip(/^(sorry|something went wrong|voice didn|i couldn)/i.test(text) ? "error" : "done");
-    try {
-      if ("speechSynthesis" in window) {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        // Prefer a calm British voice built into the phone (e.g. "Daniel" on iPhone).
-        const v = pickVoice();
-        if (v) u.voice = v;
-        u.lang = v ? v.lang : "en-GB";
-        u.rate = isAlfred() ? 0.94 : 1.0;
-        u.pitch = isAlfred() ? 0.86 : 0.95;
-        u.onstart = () => orbState("speaking");
-        // the orb "pulses" on each word as it speaks
-        u.onboundary = () => { orb.classList.remove("word"); void orb.offsetWidth; orb.classList.add("word"); };
-        u.onend = u.onerror = () => { if (orb.classList.contains("speaking")) orbState(null); };
-        speechSynthesis.speak(u);
-      }
-    } catch (_) { /* speaking out loud is optional */ }
+    let parts;
+    if (isAlfred() && pendingAck && !/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which|music works)/i.test(text)) {
+      pendingAck = false;
+      const lead = pick(["Very good.", "Right away.", "Of course.", "As you like."]) + " " + pick(ALFRED_ASKS);
+      parts = [[lead, "alfred"], [text, "computer"]];
+      typeOut(replyEl, "ALFRED: " + lead + "\nCOMPUTER: " + text);
+      const tag = $("bc-status") , ns = $("nb-status");
+      if (tag) tag.textContent = "REQUEST FROM ALFRED: EXECUTING";
+      if (ns) ns.textContent = "ALFRED'S REQUEST";
+    } else {
+      text = withAck(text);
+      parts = [[text, "alfred"]];
+      typeOut(replyEl, text);
+    }
+    const shown = parts.map((p) => p[0]).join(" ");
+    if (currentTab !== "jarvis") toast(shown);
+    blip(/^(sorry|something went wrong|voice didn|i couldn)/i.test(shown) ? "error" : "done");
+    try { speakParts(parts); } catch (_) { /* speaking out loud is optional */ }
   }
 
   let connected = false;
@@ -446,7 +467,8 @@
       const cmd = parseCommand(text);
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
-      pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
+      pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
+        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop)$/.test(cmd.type));
       if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
