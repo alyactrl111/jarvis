@@ -1463,3 +1463,50 @@ html[data-theme="bat"] .bat-scan { background: linear-gradient(90deg, transparen
 html[data-theme="bat"] body.hud .orb .hud-line { stroke: rgb(var(--a)); }
 html[data-theme="bat"] body.hud .orb :is(.arc, .arc2, .major, .core-ring) { stroke: rgb(var(--c)); }
 html[data-theme="bat"] .core { fill: #fff8d6; filter: drop-shadow(0 0 14px rgb(var(--c))); }
+
+/* ---- Batcomputer: comic monitor wall replaces the round orb ---- */
+.bat-console { display: none; }
+html[data-theme="bat"] body.hud .orb { width: 340px; max-width: 94vw; height: auto; aspect-ratio: 340 / 236; border-radius: 0; margin-top: 4px; }
+html[data-theme="bat"] body.hud .orb :is(.hud-orb, .wave) { display: none !important; }
+html[data-theme="bat"] body.hud .bat-console { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(4px 4px 0 #000); }
+.bat-console .bc-bezel { fill: #0b0f1a; stroke: #000; stroke-width: 3; }
+.bat-console .bc-bezel.main { stroke-width: 4; fill: #0d1322; }
+.bat-console .bc-scr { fill: #0e2346; }
+.bat-console .bc-strut, .bat-console .bc-stand { stroke: #000; stroke-width: 4; }
+.bat-console .bc-t { font: 700 6.5px "Share Tech Mono", monospace; fill: rgb(var(--c)); letter-spacing: 0.08em; }
+.bat-console .bc-ln { stroke: rgba(var(--a), 0.75); stroke-width: 2; animation: bcType 3.2s steps(4) infinite; stroke-dasharray: 60; }
+@keyframes bcType { 0% { stroke-dashoffset: 60; } 60%, 100% { stroke-dashoffset: 0; } }
+.bat-console .bc-meter { fill: rgba(var(--a), 0.25); stroke: #000; stroke-width: 1; }
+.bat-console .bc-meter.m1, .bat-console .bc-meter.m2 { fill: rgb(var(--a)); }
+.bat-console .bc-meter.m3 { fill: rgb(var(--c)); animation: bcBlink 1.6s steps(2) infinite; }
+.bat-console .bc-grid { stroke: rgba(var(--a), 0.45); stroke-width: 0.8; }
+.bat-console .bc-ping { fill: #ff4b4b; }
+.bat-console .bc-ping-ring { fill: none; stroke: #ff4b4b; stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: bcPing 1.8s ease-out infinite; }
+@keyframes bcPing { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(4); opacity: 0; } }
+.bat-console .bc-sig { fill: rgb(var(--a)); stroke: #000; stroke-width: 1; }
+.bat-console .bc-sig.s4 { animation: bcBlink 1.2s steps(2) infinite; }
+.bat-console .bc-clock { font: 700 8px "Share Tech Mono", monospace; fill: rgb(var(--c)); }
+@keyframes bcBlink { 50% { opacity: 0.25; } }
+.bat-console .bc-head { fill: rgb(var(--c)); }
+.bat-console .bc-ht { font: 700 7px "Share Tech Mono", monospace; fill: #111; letter-spacing: 0.06em; }
+.bat-console .bc-city rect { fill: rgba(4,10,24,0.85); }
+.bat-console .bc-radar { fill: none; stroke: rgba(var(--a), 0.8); stroke-width: 1.4; }
+.bat-console .bc-radar.thin { stroke-width: 0.7; stroke: rgba(var(--a), 0.5); }
+.bat-console .bc-sweep { transform-origin: 170px 70px; animation: spin 4s linear infinite; }
+.bat-console .bc-sweep path { fill: rgba(var(--a), 0.28); }
+.bat-console .bc-dot { fill: rgb(var(--c)); animation: bcBlink 1s steps(2) infinite; }
+.bat-console .bc-bar { fill: rgb(var(--a)); transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0.15); animation: bcBar 1.1s ease-in-out infinite; animation-play-state: paused; }
+@keyframes bcBar { 0%, 100% { transform: scaleY(0.15); } 50% { transform: scaleY(1); } }
+.bat-console .bc-status { font: 700 7.5px "Share Tech Mono", monospace; fill: #fff; letter-spacing: 0.12em; }
+.bat-console .bc-scan { fill: rgba(var(--a), 0.25); animation: bcScan 3.5s linear infinite; }
+@keyframes bcScan { 0% { transform: translateY(0); } 100% { transform: translateY(120px); } }
+.bat-console .bc-desk { fill: #101828; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
+.bat-console .bc-keys { stroke: rgba(var(--a), 0.35); stroke-width: 5; stroke-dasharray: 7 3; }
+.bat-console .bc-key.lit { fill: rgb(var(--c)); stroke: #000; stroke-width: 1.5; }
+/* voice states */
+.orb.listening .bat-console .bc-bar { animation-play-state: running; fill: rgb(var(--c)); }
+.orb.speaking .bat-console .bc-bar { animation-play-state: running; animation-duration: .6s; }
+.orb.thinking .bat-console .bc-sweep { animation-duration: .8s; }
+.orb.thinking .bat-console .bc-ln { animation-duration: .8s; }
+.orb.listening .bat-console .bc-head, .orb.listening .bat-console .bc-key.lit { fill: #ff5252; }
+@media (prefers-reduced-motion: reduce) { .bat-console * { animation: none !important; } }

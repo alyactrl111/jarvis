@@ -111,6 +111,7 @@
     ["listening", "thinking", "speaking"].forEach((c) => orb.classList.toggle(c, c === state));
     const label = { listening: "Listening…", thinking: "Working on it…", speaking: "Speaking" }[state] || "Tap to talk";
     const el = $("orb-label"); if (el) el.textContent = label;
+    const bs = $("bc-status"); if (bs) bs.textContent = { listening: "VOICE PRINT: RECORDING", thinking: "SEARCHING DATABASE…", speaking: "TRANSMITTING" }[state] || "STANDBY · TAP TO TALK";
   }
 
   // A polite, varied opener for things Jarvis actually does.
@@ -3816,6 +3817,7 @@
   }
   function initThemesAndWidget() {
     applyTheme(currentTheme());
+    setInterval(() => { const ck = $("bc-clock"); if (ck && document.documentElement.dataset.theme === "bat" && !document.hidden) ck.textContent = new Date().toTimeString().slice(0, 5); }, 1000);
     const c = $("widget-copy"), s = $("widget-send");
     if (c) c.onclick = copyWidgetCode;
     if (s) s.onclick = sendToWidget;
