@@ -1354,9 +1354,10 @@ body.hud .controls.soft { justify-content: space-between; gap: 4px; }
    All designs are original (no logos or film art).
    ========================================================= */
 html[data-theme="bat"] {
-  --c: 255,197,48; --c2: 255,214,96; --a: 196,214,232; --ink: 240,242,246;
-  --bg0: 3,3,4; --bg1: 16,16,18; --bg2: 1,1,2; --bg3: 9,9,11; --bg4: 30,28,22;
-  --text: #eef0f3; --muted: #8c9098; --line: rgba(255,197,48,0.16); --panel: rgba(16,16,18,0.82);
+  /* comic-book night: blue-black cave, yellow captions, pale monitor blue */
+  --c: 255,212,0; --c2: 255,226,84; --a: 118,182,255; --ink: 236,243,255;
+  --bg0: 7,11,24; --bg1: 16,24,46; --bg2: 3,5,12; --bg3: 10,16,32; --bg4: 26,38,72;
+  --text: #eef3ff; --muted: #93a0c0; --line: rgba(118,182,255,0.22); --panel: rgba(16,24,46,0.9);
 }
 html[data-theme="night"] {
   --c: 150,124,255; --c2: 178,156,255; --a: 255,128,196; --ink: 238,232,255;
@@ -1384,16 +1385,11 @@ html[data-theme="desert"] body.hud .hud-bg {
 /* ---- Batcomputer: black glass, gold signal, sharp edges ---- */
 html[data-theme="bat"] body.hud .hud-bg {
   background:
-    repeating-linear-gradient(45deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 7px),
-    repeating-linear-gradient(-45deg, rgba(255,255,255,0.018) 0 1px, transparent 1px 7px),
-    linear-gradient(rgba(var(--c), 0.04) 1px, transparent 1px) 0 0 / 100% 4px,
-    radial-gradient(640px 420px at 50% 20%, rgba(var(--c), 0.13), transparent 70%);
+    radial-gradient(circle, rgba(118,160,255,0.16) 0.9px, transparent 1.3px) 0 0 / 6px 6px,
+    radial-gradient(ellipse 120% 55% at 50% -8%, rgba(150,190,255,0.30), rgba(60,90,170,0.10) 45%, transparent 70%),
+    linear-gradient(180deg, rgba(20,32,70,0.6), transparent 60%);
+  mask-image: none; -webkit-mask-image: none;
 }
-html[data-theme="bat"] body.hud :is(.lab-h, .tab-kicker, .orb-label, .xp-line, .sys-line) { font-family: "Share Tech Mono", monospace; }
-html[data-theme="bat"] body.hud .greet-big { font-family: "Rajdhani", sans-serif; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 600; }
-html[data-theme="bat"] body.hud .brand { letter-spacing: 0.32em; font-size: 14px; }
-html[data-theme="bat"] .lab-card { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); background: linear-gradient(180deg, rgba(24,24,27,0.9), rgba(8,8,10,0.92)); border-color: rgba(var(--c), 0.28); }
-html[data-theme="bat"] :is(.icon-btn, .meta-card, .stat, .legend-card, .form-col, .srv, .news, .help-box, .brief-card, .news-item, .list-form input, .btn-add, .todo, .habit, .breath-go, .alert, .seg, .text-form button, .focus-go, .xp-line) { border-radius: 2px; }
 html[data-theme="bat"] body.hud .ring-text { letter-spacing: 0.3em; }
 html[data-theme="bat"] .bat-scan { display: block; }
 .bat-scan { display: none; position: fixed; left: 0; right: 0; top: 0; height: 2px; z-index: 1; pointer-events: none;
@@ -1443,3 +1439,27 @@ html[data-theme="bat"] .widget-btns button { border-radius: 2px; }
 html[data-theme] .core { filter: drop-shadow(0 0 12px rgb(var(--c2))); }
 html[data-theme] body.powerdown .orb .core { fill: rgba(var(--ink), 0.45); }
 html[data-theme] body.hud .orb.listening .core { fill: rgb(var(--ink)); }
+
+/* ---- Batcomputer, comic edition: ink outlines, caption boxes, halftone ---- */
+html[data-theme="bat"] body.hud .brand { font-family: "Share Tech Mono", monospace; letter-spacing: 0.3em; font-size: 14px; color: rgb(var(--c)); text-shadow: 2px 2px 0 #000; }
+html[data-theme="bat"] body.hud .greet-big { text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; font-size: 34px; color: #fff; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 0 18px rgba(var(--a), 0.45); }
+/* yellow narration captions, like comic panels */
+html[data-theme="bat"] body.hud :is(.greet-small, .tab-kicker) { display: inline-block; background: rgb(var(--c)); color: #111 !important; font-weight: 700; letter-spacing: 0.14em; padding: 3px 9px; border: 2px solid #000; box-shadow: 3px 3px 0 #000; text-shadow: none; }
+html[data-theme="bat"] body.hud .lab-h { color: rgb(var(--c)); text-shadow: 1px 1px 0 #000; }
+html[data-theme="bat"] body.hud .sys-line { color: rgb(var(--a)); }
+html[data-theme="bat"] body.hud .tab-title { color: #fff; font-weight: 700; text-shadow: 2px 2px 0 #000; }
+/* comic panels: thick ink border + hard drop shadow, no rounded corners */
+html[data-theme="bat"] body.hud :is(.glance-card, .brief-card, .meta-card, .map-card, .now-card, .legend-card, .player-card, .help-box, .srv, .todo, .news-item, .lab-card, .stat, .form-col, .news, .habit, .alert, .wx-card, .holo-card, .tl-cell, .shop-tile, .shop-prod, .shop-store) {
+  border: 2px solid #000 !important; border-radius: 0 !important; clip-path: none;
+  background: linear-gradient(180deg, rgba(28,42,80,0.95), rgba(12,18,38,0.96)) !important;
+  box-shadow: 4px 4px 0 #000, inset 0 0 0 1px rgba(var(--a), 0.35);
+}
+html[data-theme="bat"] body.hud :is(.glance-card, .brief-card, .meta-card, .map-card, .player-card, .help-box)::after { display: none; }
+html[data-theme="bat"] body.hud :is(.icon-btn, .btn-add, .focus-go, .breath-go, .seg, .seg button, .text-form button, .xp-line, .list-form input, .widget-btns button, .theme-sw, .theme-sw .sw, .chip, .quick button) { border-radius: 0 !important; }
+html[data-theme="bat"] body.hud :is(.btn-add, .focus-go, .widget-btns button.go) { background: rgb(var(--c)) !important; color: #111 !important; border: 2px solid #000 !important; box-shadow: 3px 3px 0 #000; font-weight: 700; }
+html[data-theme="bat"] body.hud .theme-sw { border: 2px solid #000; box-shadow: 3px 3px 0 #000; background: rgba(16,24,46,0.9); }
+html[data-theme="bat"] body.hud .theme-sw.on { outline: 2px solid rgb(var(--c)); outline-offset: 0; }
+html[data-theme="bat"] .bat-scan { background: linear-gradient(90deg, transparent, rgba(var(--a), 0.6), transparent); box-shadow: 0 0 12px rgba(var(--a), 0.5); opacity: 0.35; }
+html[data-theme="bat"] body.hud .orb .hud-line { stroke: rgb(var(--a)); }
+html[data-theme="bat"] body.hud .orb :is(.arc, .arc2, .major, .core-ring) { stroke: rgb(var(--c)); }
+html[data-theme="bat"] .core { fill: #fff8d6; filter: drop-shadow(0 0 14px rgb(var(--c))); }

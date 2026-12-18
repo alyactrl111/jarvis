@@ -3705,7 +3705,7 @@
   // ======================================================================
   const THEMES = [
     { id: "jarvis", n: "Jarvis", d: "Classic blue HUD", lvl: 1, sw: ["#05070d", "#4fd8ff", "#ffb347"], name: "JARVIS", meta: "#05070d" },
-    { id: "bat", n: "Batcomputer", d: "Black glass, gold signal", lvl: 1, sw: ["#030304", "#ffc530", "#c4d6e8"], name: "BATCOMPUTER", meta: "#030304",
+    { id: "bat", n: "Batcomputer", d: "Comic-book night console", lvl: 1, sw: ["#070b18", "#ffd400", "#76b6ff"], name: "BATCOMPUTER", meta: "#070b18",
       ring: "BATCOMPUTER · NIGHT WATCH · ALL SENSORS ONLINE · CASE FILES SECURED · VOICE LINK ACTIVE · ", greet: "What's the case?" },
     { id: "night", n: "Night Ops", d: "Violet stars", lvl: 3, sw: ["#06040e", "#967cff", "#ff80c4"], name: "JARVIS", meta: "#06040e" },
     { id: "desert", n: "Desert", d: "Sand and sunset", lvl: 5, sw: ["#0e0905", "#f2a858", "#5cd4c8"], name: "JARVIS", meta: "#0e0905" },
