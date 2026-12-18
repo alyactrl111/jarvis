@@ -1419,7 +1419,7 @@ html[data-theme="bat"] .theme-sw, html[data-theme="bat"] .theme-sw .sw { border-
 .widget-btns button.go { background: rgba(var(--c), 0.22); color: rgb(var(--ink)); }
 html[data-theme="bat"] .widget-btns button { border-radius: 2px; }
 .widget-mock { margin: 6px 0 10px; }
-.wmock { max-width: 338px; margin: 0 auto; aspect-ratio: 338 / 158; overflow: hidden; background: var(--wbg); border-radius: 22px; padding: 12px 14px; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: -apple-system, "SF Pro Text", sans-serif; color: #f1f3f6; }
+.wmock { max-width: 338px; margin: 0 auto; aspect-ratio: 338 / 178; overflow: hidden; background: var(--wbg); border-radius: 22px; padding: 12px 14px; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: -apple-system, "SF Pro Text", sans-serif; color: #f1f3f6; }
 .wm-top { display: flex; justify-content: space-between; font: 600 11px "Share Tech Mono", ui-monospace, monospace; letter-spacing: 0.14em; color: var(--wc); }
 .wm-bar { height: 4px; margin: 6px 0 8px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; }
 .wm-bar i { display: block; height: 100%; background: var(--wc); }
@@ -1707,3 +1707,145 @@ html[data-theme="bat"] .alfred-note { background: rgb(var(--c)); color: #111; bo
 html[data-theme="bat"] .alfred-note :is(span, i) { font-family: "Rajdhani", sans-serif; font-weight: 700; color: #111; }
 html[data-theme] #reply { white-space: pre-line; }
 html[data-theme="noir"] body.hud :is(.reply, .mood-line) { font-family: "IBM Plex Mono", monospace; font-weight: 400; font-size: 13px; line-height: 1.55; letter-spacing: 0.02em; color: #dfe4e6; font-style: normal; text-transform: none; }
+
+/* ---- v1.026: tab-switch effects ---- */
+#tab-fx { position: fixed; inset: 0; z-index: 70; pointer-events: none; opacity: 0; }
+#tab-fx.blink { opacity: 1; background: linear-gradient(#000, #000) top / 100% 0 no-repeat, linear-gradient(#000, #000) bottom / 100% 0 no-repeat; animation: fxBlink .34s ease-in-out forwards; }
+@keyframes fxBlink { 0% { background-size: 100% 0, 100% 0; } 45%, 55% { background-size: 100% 51%, 100% 51%; } 100% { background-size: 100% 0, 100% 0; } }
+#tab-fx.blink::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(204,24,40,0.35), transparent 60%); opacity: 0; animation: fxRed .34s ease-out; }
+@keyframes fxRed { 50% { opacity: 1; } }
+#tab-fx.flicker { opacity: 1; background: repeating-linear-gradient(0deg, rgba(118,182,255,0.12) 0 2px, transparent 2px 4px); animation: fxFlicker .28s steps(5) forwards; }
+@keyframes fxFlicker { 0% { opacity: 1; background-color: rgba(255,212,0,0.15); } 20% { opacity: 0.2; } 40% { opacity: 0.9; background-color: rgba(118,182,255,0.12); } 60% { opacity: 0.1; } 80% { opacity: 0.5; } 100% { opacity: 0; } }
+/* ---- v1.026: rain follows the real weather (Red Rain) ---- */
+html[data-theme="noir"][data-rain="none"] .noir-rain { opacity: 0; }
+html[data-theme="noir"][data-rain="none"] .noir-board .ls-rain { opacity: 0; }
+html[data-theme="noir"][data-rain="mist"] .noir-rain { opacity: 0.35; }
+html[data-theme="noir"][data-rain="mist"] .noir-rain i { animation-duration: 1.2s; }
+html[data-theme="noir"][data-rain="light"] .noir-rain { opacity: 0.6; }
+html[data-theme="noir"][data-rain="light"] .noir-rain i + i { display: none; }
+html[data-theme="noir"][data-rain="heavy"] .noir-rain i { animation-duration: .32s; background-image: repeating-linear-gradient(102deg, transparent 0 12px, rgba(210,220,235,0.16) 12px 13.5px, transparent 13.5px 26px); }
+html[data-theme="noir"][data-rain="heavy"] .noir-rain::after { content: ""; position: absolute; inset: 0; background: rgba(150,160,180,0.05); animation: fxStorm 7s steps(1) infinite; }
+@keyframes fxStorm { 0%, 93%, 96%, 100% { background: rgba(150,160,180,0.04); } 94%, 97% { background: rgba(230,235,255,0.22); } }
+html[data-theme="noir"][data-rain="heavy"] .noir-board .ls-rain { stroke-width: 1.3; animation-duration: .25s; }
+html[data-theme="noir"][data-rain="snow"] .noir-rain i { background: radial-gradient(circle, rgba(255,255,255,0.5) 1px, transparent 1.6px) 0 0 / 34px 34px; animation: fxSnow 6s linear infinite; }
+html[data-theme="noir"][data-rain="snow"] .noir-rain i + i { background-size: 52px 52px; animation-duration: 9s; }
+@keyframes fxSnow { to { transform: translate(0, 102px); } }
+
+/* ---- v1.026: Batmobile dashboard on the Music tab (Batman themes) ---- */
+.dash { display: none; }
+html:is([data-theme="noir"], [data-theme="bat"]) .dash { display: block; width: 100%; max-width: 330px; margin: 4px auto 2px; overflow: visible; }
+html:is([data-theme="noir"], [data-theme="bat"]) .np-bar { display: none; }
+.dash { --dash: #ff8c2e; }
+html[data-theme="bat"] .dash { --dash: #ffd400; }
+.dash .d-face { fill: #0c0906; stroke: #000; stroke-width: 3; }
+html[data-theme="noir"] .dash .d-face { fill: radial-gradient(#1a120a, #070504); fill: #0f0b07; filter: drop-shadow(0 0 10px rgba(255,140,46,0.25)); }
+.dash .d-arc { fill: none; stroke: var(--dash); stroke-width: 1.4; opacity: 0.7; }
+.dash .d-red { fill: none; stroke: #e0262a; stroke-width: 3; }
+.dash .d-tick { stroke: var(--dash); stroke-width: 1.6; }
+.dash .d-num text { font: 500 8.5px "IBM Plex Mono", "Share Tech Mono", monospace; fill: var(--dash); }
+.dash .d-lbl { font: 500 7px "IBM Plex Mono", "Share Tech Mono", monospace; fill: rgba(255,200,140,0.65); letter-spacing: 0.2em; }
+.dash .d-read { font: 600 10px "IBM Plex Mono", "Share Tech Mono", monospace; fill: var(--dash); filter: drop-shadow(0 0 4px var(--dash)); }
+.dash .d-needle path { stroke: #ff3b2a; stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(255,60,40,0.8)); }
+.dash .d-needle circle { fill: #222; stroke: var(--dash); stroke-width: 1.2; }
+.dash .d-needle { transition: transform 1s linear; }
+.dash .d-led { fill: #3a1a0a; }
+.dash .d-led.on { fill: #ff8c2e; filter: drop-shadow(0 0 5px #ff8c2e); }
+html[data-theme="bat"] .dash .d-face { fill: #0e1426; }
+html[data-theme="noir"] body.hud .deck { background: linear-gradient(180deg, rgba(26,18,10,0.92), rgba(10,8,6,0.95)); border-color: rgba(255,140,46,0.25); }
+html[data-theme="noir"] body.hud .np-title-big { font-family: "Anton", sans-serif; letter-spacing: 0.06em; color: #f1e6da; }
+/* ---- v1.026: Apex as case files (Batman themes) ---- */
+html:is([data-theme="noir"], [data-theme="bat"]) #map-list, html:is([data-theme="noir"], [data-theme="bat"]) .apex-maps { counter-reset: casefile; }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .map-card { counter-increment: casefile; position: relative; margin-top: 22px !important; overflow: visible; background-blend-mode: luminosity; background-color: #16110d !important; }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .map-card::before { content: "CASE FILE #0" counter(casefile); position: absolute; inset: auto; left: -1px; top: -19px; height: auto; width: auto; z-index: 2; padding: 3px 12px 2px; font: 500 10px "IBM Plex Mono", "Share Tech Mono", monospace; letter-spacing: 0.2em; }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .map-card::after { content: "ACTIVE"; display: block !important; position: absolute; right: 14px; bottom: 12px; inset: auto 14px 12px auto; width: auto; height: auto; padding: 2px 8px; font: 700 12px "Special Elite", "Share Tech Mono", monospace; letter-spacing: 0.2em; transform: rotate(-8deg); border-radius: 2px; background: none; }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .map-card .map-name { text-transform: uppercase; letter-spacing: 0.06em; }
+html[data-theme="noir"] body.hud .map-card { background-image: linear-gradient(180deg, rgba(40,30,22,0.92), rgba(18,14,11,0.95)) !important; border-top-color: rgba(214,190,150,0.35) !important; }
+html[data-theme="noir"] body.hud .map-card::before { background: #3a2c1f; color: #e2cfae; border: 1px solid rgba(214,190,150,0.25); border-bottom: 0; }
+html[data-theme="noir"] body.hud .map-card::after { color: #d8262a; border: 2px solid #d8262a; opacity: 0.85; }
+html[data-theme="noir"] body.hud .map-card .map-name { font-family: "Anton", sans-serif; color: #f1e6da; }
+html[data-theme="bat"] body.hud .map-card::before { background: rgb(var(--c)); color: #111; border: 2px solid #000; border-bottom: 0; font-weight: 700; }
+html[data-theme="bat"] body.hud .map-card::after { color: rgb(var(--c)); border: 2px solid rgb(var(--c)); }
+/* your stats = suspect file */
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .player-card { position: relative; margin-top: 24px; overflow: visible; }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .player-card::before { content: "SUBJECT FILE"; position: absolute; left: -1px; top: -21px; padding: 3px 12px 2px; font: 500 10px "IBM Plex Mono", "Share Tech Mono", monospace; letter-spacing: 0.2em; }
+html[data-theme="noir"] body.hud .player-card::before { background: #3a2c1f; color: #e2cfae; }
+html[data-theme="bat"] body.hud .player-card::before { background: rgb(var(--c)); color: #111; border: 2px solid #000; border-bottom: 0; font-weight: 700; }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .player-card .rank-img { background-color: #e9e2d2; border: 5px solid #e9e2d2; border-bottom-width: 14px; transform: rotate(-4deg); box-shadow: 0 6px 12px rgba(0,0,0,0.6); border-radius: 0; filter: grayscale(0.4) contrast(1.1); }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .player-card .player-name { text-transform: uppercase; letter-spacing: 0.08em; }
+html[data-theme="noir"] body.hud .player-card .player-name { font-family: "Anton", sans-serif; }
+html[data-theme="bat"] body.hud .map-card { background-image: linear-gradient(180deg, rgba(28,42,80,0.95), rgba(12,18,38,0.96)) !important; }
+html:is([data-theme="noir"], [data-theme="bat"]) body.hud .map-card .map-body { position: relative; z-index: 1; }
+
+/* ---- v1.026: widget preview follows the theme ---- */
+.wm-alf { margin-top: 4px; line-height: 1.35; font-size: 10.5px; font-style: italic; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wmock.t-noir { background: linear-gradient(180deg, #0d0f12, #2a0a0c); }
+.wmock.t-noir .wm-top span:first-child { font-family: "Anton", sans-serif; font-size: 15px; letter-spacing: 0.12em; }
+.wmock.t-noir .wm-alf { color: #e6dfcf; }
+.wmock.t-bat { background: linear-gradient(180deg, #13204a, #070b18); border: 2px solid #000; box-shadow: 4px 4px 0 #000; }
+.wmock.t-bat .wm-top span:first-child { background: var(--wc); color: #111; padding: 1px 6px; }
+.wmock.t-bat .wm-alf { color: var(--wc); font-style: normal; font-weight: 600; }
+
+/* ---- v1.026: daily cipher ---- */
+.cipher-box { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 12px; }
+.cw { display: inline-flex; gap: 3px; }
+.cl { display: inline-flex; flex-direction: column; align-items: center; width: 22px; }
+.cl .cg { width: 22px; height: 22px; fill: none; stroke: rgb(var(--c)); stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(var(--c), 0.5)); }
+.cl b { display: block; width: 18px; height: 18px; margin-top: 2px; border-bottom: 1px solid var(--muted); text-align: center; font: 600 13px "IBM Plex Mono", "Share Tech Mono", monospace; color: var(--text); }
+.cl.rev b { color: rgb(var(--a)); }
+.cipher-card.solved .cl b { color: rgb(var(--c)); border-color: transparent; }
+.cipher-form input { text-transform: uppercase; letter-spacing: 0.1em; }
+.cipher-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.cipher-row button { background: transparent; border: 1px solid var(--line); color: var(--text); padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+.cipher-row button:disabled { opacity: 0.4; }
+html[data-theme="bat"] .cipher-row button { border-radius: 0; border: 2px solid #000; background: rgba(16,24,46,0.9); }
+
+/* ---- v1.026: Alfred's journal ---- */
+.journal-page { position: relative; margin: 10px 0 8px; padding: 14px 16px 12px 30px; background: #e9e2d0; color: #24201b; min-height: 180px;
+  background-image: linear-gradient(90deg, transparent 22px, rgba(190,40,40,0.45) 22px 23px, transparent 23px), repeating-linear-gradient(180deg, transparent 0 25px, rgba(60,90,140,0.22) 25px 26px);
+  box-shadow: 0 8px 18px rgba(0,0,0,0.5); transform-origin: left center; }
+.journal-page.turn { animation: jTurn .45s ease-out; }
+@keyframes jTurn { from { transform: perspective(700px) rotateY(-28deg); opacity: 0.3; } to { transform: none; opacity: 1; } }
+.journal-page p { font-family: "Reenie Beanie", "Caveat", cursive; font-size: 21px; line-height: 26px; margin: 0; color: #24201b; }
+.journal-page .jp-h { font-size: 26px; color: #7d1414; }
+.journal-page .jp-h small { font-size: 18px; color: #5b5146; margin-left: 6px; }
+.journal-page .jp-c { margin-top: 4px; color: #3a2f25; }
+.journal-page .jp-s { text-align: right; color: #7d1414; }
+.journal-nav { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.journal-nav button { background: transparent; border: 1px solid var(--line); color: var(--text); padding: 7px 12px; border-radius: 8px; }
+.journal-nav button:disabled { opacity: 0.35; }
+html[data-theme="bat"] .journal-nav button { border-radius: 0; border: 2px solid #000; background: rgba(16,24,46,0.9); }
+@media (prefers-reduced-motion: reduce) { .journal-page.turn { animation: none; } }
+html.offline .brand::after { content: " · OFFLINE"; font-size: 10px; letter-spacing: 0.15em; opacity: 0.7; }
+
+/* ---- v1.026: dark city map ---- */
+.citymap-card { margin: 14px 0; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.city-map { height: 280px; margin: 10px 0 8px; border-radius: 8px; overflow: hidden; background: #0e1013; border: 1px solid var(--line); }
+.city-map .leaflet-tile-pane { filter: brightness(0.9) contrast(1.1); }
+html[data-theme="noir"] .city-map .leaflet-tile-pane { filter: sepia(1) hue-rotate(-40deg) saturate(2.2) brightness(0.75) contrast(1.2); }
+html[data-theme="bat"] .city-map .leaflet-tile-pane { filter: sepia(1) hue-rotate(185deg) saturate(1.6) brightness(0.85); }
+html[data-theme="noir"] .city-map { box-shadow: inset 0 0 60px rgba(0,0,0,0.9); border-radius: 0; }
+.cm-open { width: 100%; padding: 11px; background: rgba(var(--c), 0.14); border: 1px solid rgba(var(--c), 0.5); color: var(--text); border-radius: 10px; }
+html[data-theme="bat"] .cm-open, html[data-theme="noir"] .cm-open { border-radius: 0; }
+.cm-form { display: flex; gap: 6px; margin-bottom: 6px; } .cm-form input { flex: 1; }
+.cm-x { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 10px; width: 44px; }
+.cm-pin i { display: block; width: 12px; height: 12px; margin: 3px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 0 3px rgba(var(--c), 0.3), 0 0 12px rgb(var(--c)); }
+.cm-pin.home i { background: #fff; box-shadow: 0 0 0 3px rgba(var(--c), 0.6), 0 0 14px rgba(255,255,255,0.8); }
+.cm-pin.alert i { background: #ff3b30; animation: nbPulse 1.2s ease-in-out infinite; }
+.cm-alert { fill: rgba(255,40,40,0.12); stroke: rgba(255,60,50,0.7); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.leaflet-tooltip.cm-tip { background: rgba(10,10,12,0.85); color: #eee; border: 1px solid rgba(var(--c), 0.5); box-shadow: none; font: 500 11px "IBM Plex Mono", "Share Tech Mono", monospace; letter-spacing: 0.08em; padding: 2px 6px; border-radius: 2px; }
+.leaflet-tooltip.cm-tip::before { display: none; }
+.leaflet-tooltip.cm-tip.alert { color: #ff8a80; border-color: #ff3b30; }
+.city-map .leaflet-control-attribution { background: rgba(0,0,0,0.6); color: #999; font-size: 9px; }
+.city-map .leaflet-control-attribution a { color: #bbb; }
+
+/* v1.026: 3D cave */
+.cave-sub { font-size: 13px; opacity: .75; margin: 4px 0 10px; }
+.cave-btn { width: 100%; }
+.cave { position: fixed; inset: 0; z-index: 9000; background: #05070b; }
+.cave[hidden] { display: none; }
+.cave canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.cave-hud { position: absolute; left: 16px; top: calc(14px + env(safe-area-inset-top)); color: rgb(var(--c)); font: 600 15px/1.3 "Share Tech Mono", monospace; letter-spacing: .18em; pointer-events: none; text-shadow: 0 0 8px rgba(var(--c), .6); }
+.cave-hud small { display: block; letter-spacing: .05em; opacity: .7; font-size: 11px; }
+.cave-close { position: absolute; right: 14px; top: calc(10px + env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(var(--c), .6); background: rgba(0,0,0,.5); color: rgb(var(--c)); font-size: 18px; }
+html[data-theme="noir"] .cave-hud { font-family: "IBM Plex Mono", monospace; }
+body.cave-open { overflow: hidden; }
