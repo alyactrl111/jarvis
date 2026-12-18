@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 22;</script>
-  <link rel="stylesheet" href="style.css?v=22">
+  <script>window.JARVIS_VERSION = 23;</script>
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.022</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.023</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -65,6 +65,7 @@
         <p class="greet-big">How can I help?</p>
         <p id="mood-line" class="mood-line" hidden></p>
         <p class="sys-line"><span class="blink">▮</span> <span id="sys-text">ALL SYSTEMS ONLINE</span></p>
+        <button id="xp-line" class="xp-line" type="button"></button>
       </div>
 
       <button id="mic-btn" class="orb" aria-label="Tap and speak">
@@ -176,6 +177,7 @@
         <p>Don't understand something? I'll ask what you meant and remember it.</p>
         <p>"Focus for 25 minutes" · "Weekly report" · "Open the lab"</p>
         <p>"What's my challenge?" · "Challenge done" · "What chores?" · "Did the dishes"</p>
+        <p>"What level am I?" · "Breathe" · "I feel good" · "How long until my birthday?" · "Give me a quote" · "Privacy panel"</p>
         <p>"Be serious" turns the jokes off · "Be funny" turns them back on</p>
         <p class="help-h">🎙️ Hey Siri, Jarvis</p>
         <p>Shortcuts app → <b>+</b> → add <b>Dictate Text</b> → add <b>URL Encode</b> → add <b>Open URLs</b> with<br><b>alyactrl111.github.io/jarvis/?say=</b> then the Encoded text → name it <b>Jarvis</b>.</p>
@@ -186,7 +188,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.022</p>
+      <p class="version">Jarvis v1.023</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -200,6 +202,12 @@
         <div class="brief-head"><span class="brief-dot"></span>HEADS UP</div>
         <ul id="brief-rows" class="brief-rows"></ul>
         <button id="brief-read" class="brief-read">🔊 Read my day</button>
+      </div>
+
+      <div class="quote-card">
+        <p class="quote-k"><i class="ic-i" data-ic="pillar"></i> THOUGHT FOR THE DAY</p>
+        <p id="quote-text" class="quote-text"></p>
+        <p id="quote-ref" class="quote-ref"></p>
       </div>
 
       <div id="loc-box"></div>
@@ -386,6 +394,22 @@
         <button id="lab-week" class="icon-btn" aria-label="Weekly report" title="Weekly report">⌁</button>
       </div>
 
+      <div class="lab-card rank-card" id="rank-card">
+        <div class="rank-top">
+          <div class="rank-emblem"><svg viewBox="0 0 64 64" aria-hidden="true"><polygon class="re-out" points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5"/><polygon class="re-in" points="32,10 51,21 51,43 32,54 13,43 13,21"/></svg><span id="rank-lvl">1</span></div>
+          <div class="rank-info">
+            <p class="lab-h">SERVICE RECORD</p>
+            <p class="rank-name" id="rank-name">Initiate</p>
+            <div class="xp-bar"><span id="rank-fill"></span></div>
+            <p class="rank-xp" id="rank-xp"></p>
+          </div>
+        </div>
+        <div class="goal-row"><span class="goal-l">TODAY</span><div class="goal-bar"><span id="goal-fill"></span></div><span class="goal-t" id="goal-text"></span></div>
+        <p class="lab-h badges-h">BADGES <small id="badge-count"></small></p>
+        <div id="badge-shelf" class="badge-shelf"></div>
+        <p class="rank-how">XP: chore 10 · habit 15 · challenge 30+ · to-do 5 · focus 1/min · breathing 20 · mood 10 · tap a badge to see how to earn it</p>
+      </div>
+
       <div class="lab-card daily" id="daily-card">
         <p class="lab-h">DAILY CHALLENGE <small id="ch-streak"></small></p>
         <div class="ch-box">
@@ -401,6 +425,24 @@
         <form id="chore-form" class="list-form">
           <input id="chore-input" type="text" placeholder="Add your own quick chore…" autocomplete="off" enterkeyhint="done">
           <button type="submit" class="btn-add">＋ Add</button>
+        </form>
+      </div>
+
+      <div class="lab-card mind-card" id="mind-card">
+        <p class="lab-h">MIND <small>mood check-in + calm</small></p>
+        <p class="mood-q" id="mood-q"></p>
+        <div id="mood-faces" class="mood-faces"></div>
+        <svg id="mood-chart" class="mood-chart" viewBox="0 0 284 96" aria-label="Mood, last 7 days"></svg>
+        <button id="breath-go" class="breath-go" type="button"><i class="ic-i" data-ic="wind"></i> Breathe · 1 minute</button>
+      </div>
+
+      <div class="lab-card cd-card">
+        <p class="lab-h">COUNTDOWNS <small>birthdays, paydays, trips</small></p>
+        <ul id="cd-list" class="cd-list"></ul>
+        <form id="cd-form" class="cd-form">
+          <input id="cd-name" type="text" placeholder="What's coming up?" maxlength="60" autocomplete="off">
+          <input id="cd-date" type="date" aria-label="Date">
+          <button type="submit">+ ADD</button>
         </form>
       </div>
 
@@ -462,6 +504,16 @@
         <p class="lab-h">MISSION LOG <small>written automatically, kept on this phone</small></p>
         <ul id="mission-log" class="mission-log"></ul>
       </div>
+
+      <div class="lab-card privacy-card" id="privacy-card">
+        <p class="lab-h">PRIVACY &amp; BACKUP <small>what I keep, and where</small></p>
+        <p class="priv-note"><i class="ic-i" data-ic="shield"></i><span>Everything here lives only on this phone. Nothing is sent to me or anyone else, and sign-ins never go into backups.</span></p>
+        <ul id="priv-list" class="priv-list"></ul>
+        <p id="backup-when" class="priv-when"></p>
+        <div class="priv-btns"><button id="backup-save" type="button"><i class="ic-i" data-ic="save"></i> Save backup</button><button id="backup-load" type="button"><i class="ic-i" data-ic="restore"></i> Restore</button></div>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+        <button id="erase-open" class="priv-erase" type="button">Erase data…</button>
+      </div>
     </section>
 
     <!-- ===== Tab: Shop (Gumroad + Etsy) ===== -->
@@ -491,6 +543,19 @@
     </section>
 
   </main>
+  <!-- v1.023 overlays -->
+  <div id="breath" class="breath" hidden>
+    <div class="breath-orb">
+      <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96" class="bo-ring r1"/><circle cx="100" cy="100" r="84" class="bo-ring r2"/><circle cx="100" cy="100" r="70" class="bo-ring r3"/></svg>
+      <div class="breath-core"></div>
+    </div>
+    <p id="breath-word" class="breath-word">Breathe in</p>
+    <p id="breath-count" class="breath-count">4</p>
+    <p id="breath-left" class="breath-sub">Round 1 of 4</p>
+    <button id="breath-stop" class="breath-stop" type="button">End</button>
+  </div>
+  <div id="reward" class="reward" hidden></div>
+  <div id="guard" class="guard" hidden role="dialog" aria-modal="true"></div>
 
   <!-- Bottom tab bar -->
   <nav class="tabbar">
@@ -503,9 +568,9 @@
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
   </nav>
 
-  <script src="config.js?v=22"></script>
-  <script src="meta.js?v=22"></script>
-  <script src="shop.js?v=22"></script>
-  <script src="app.js?v=22"></script>
+  <script src="config.js?v=23"></script>
+  <script src="meta.js?v=23"></script>
+  <script src="shop.js?v=23"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

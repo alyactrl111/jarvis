@@ -56,7 +56,7 @@
     window.scrollTo(0, 0);
     document.body.classList.toggle("music-mode", name === "music");
     if (name === "music") refreshMusic();
-    if (name === "today") loadToday();
+    if (name === "today") { loadToday(); renderQuote(); try { markQuoteRead(); } catch (_) {} }
     if (name === "lists") switchListPane(listPane);
     if (name === "lab") renderLab();
     if (name === "shop") renderShop();
@@ -81,7 +81,7 @@
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === "suspended") actx.resume();
-      const notes = { tap: [880], listen: [660, 990], done: [990, 1320], error: [440, 330] }[kind] || [880];
+      const notes = { tap: [880], listen: [660, 990], done: [990, 1320], error: [440, 330], xp: [1320, 1760], badge: [784, 988, 1175, 1568], level: [523, 659, 784, 1047, 1319] }[kind] || [880];
       notes.forEach((f, i) => {
         const o = actx.createOscillator(), g = actx.createGain();
         const t = actx.currentTime + i * 0.09;
@@ -324,6 +324,17 @@
     if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
     if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
     if (/^(how much (money )?(did i|have i) (make|made)|did i (make|get) (any )?(money|sales))( today)?$/.test(t)) return { type: "shop", kind: "sum" };
+    if (/^(what level am i|whats my level|my level|my xp|how much xp|(show )?(my )?(achievements|badges|rank card)|service record|level)$/.test(t)) return { type: "rank" };
+    if (/^(breathe|breathing|lets breathe|breathing exercise|help me (calm down|relax|breathe)|i need to (calm down|relax|breathe)|calm me down)$/.test(t)) return { type: "breathe" };
+    let mm = t.match(/^(?:log my mood(?: as)?|my mood is|mood|today was|i feel|im feeling|i am feeling|feeling)\s+(.+)$/);
+    if (mm) { const hit = /not (too |that |so )?(bad|terrible|awful)/.test(mm[1]) ? [0, 3] : /not (too |that |so )?(good|great)/.test(mm[1]) ? [0, 2] : MOOD_WORDS.find(([re]) => re.test(mm[1])); if (hit) return { type: "mood", v: hit[1] }; }
+    if (/^(mood|mood check ?in|log my mood|check in my mood|how was my week mood|my mood( this week)?)$/.test(t)) return { type: "mood", v: 0 };
+    let cdm = t.match(/^(?:how (?:long|many days) (?:until|till|til|to)|days (?:until|till|to)|countdown (?:to|for))\s+(.+)$/);
+    if (cdm) return { type: "countdown", what: cdm[1].replace(/^(my|the) /, "") };
+    if (/^(countdowns|my countdowns|whats coming up|show (my )?countdowns)$/.test(t)) return { type: "countdown", what: "" };
+    if (/^(another quote|another one from marcus|more marcus)$/.test(t)) return { type: "quote", another: true };
+    if (/^((give me |read me |tell me |say |show me )?(a |todays |the |my |the daily |a daily )?(daily |stoic |philosophy |marcus )?quote( of the day| for (the|to)day)?|(a |some )?marcus( aurelius)?( quote)?|what would marcus (aurelius )?say|thought for the day|(give me |share )?some (wisdom|philosophy|stoicism))$/.test(t)) return { type: "quote" };
+    if (/^((open |show )?(my )?(privacy|privacy panel|backup|back up)( panel| my data)?|what do you (know|store|save) about me|whats saved)$/.test(t)) return { type: "privacy" };
     if (/^(whats|what is|show|read) (my |todays |the )?(daily )?challenge|^(daily )?challenge$|whats today'?s challenge/.test(t)) return { type: "challenge" };
     if (/^(challenge (done|complete|completed)|i (did|finished|completed) (the |my |todays )?challenge|done with (the |my )?challenge)$/.test(t)) return { type: "challengedone" };
     if (/^(what|which) chores|^(my |todays )?chores$|chores (today|for today)|what should i clean/.test(t)) return { type: "challenge" };
@@ -420,7 +431,7 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -549,6 +560,27 @@
         }
         case "challenge":
           answerChallenge();
+          break;
+        case "rank":
+          answerRank();
+          break;
+        case "breathe":
+          say(quip("Breathe with me.", ["Breathe with me. One minute.", "Right. Follow the circle.", "Let's slow things down."]));
+          setTimeout(startBreath, 900);
+          break;
+        case "mood":
+          if (cmd.v) { setMood(cmd.v); say("Noted: " + MOODS[cmd.v - 1][1].toLowerCase() + ". " + (cmd.v <= 2 ? quip("Tomorrow's a fresh start.", ["Tomorrow's a fresh start. I'll be here.", "Noted. Be kind to yourself tonight."]) : cmd.v >= 4 ? quip("Glad to hear it.", ["Glad to hear it.", "Splendid. Let's keep that going."]) : "Steady as she goes.")); }
+          else { switchTab("lab"); setTimeout(() => { const c = $("mind-card"); if (c) c.scrollIntoView({ block: "center" }); }, 150); say("How was today? Tap a face."); }
+          break;
+        case "countdown":
+          answerCountdown(cmd.what);
+          break;
+        case "quote":
+          answerQuote(!!cmd.another);
+          break;
+        case "privacy":
+          switchTab("lab"); setTimeout(() => { const c = $("privacy-card"); if (c) c.scrollIntoView({ block: "start" }); }, 150);
+          say("Everything I keep is listed here. All of it stays on this phone.");
           break;
         case "challengedone": {
           const c = CHALLENGES[dailyState().ch];
@@ -1710,6 +1742,9 @@
     try { const Dd = dailyState(), cc = CHALLENGES[Dd.ch], lf = Dd.chores.filter((x) => !x.done).length;
       rows.push([Dd.done ? "✅" : "🎯", "Challenge: " + cc.t, Dd.done ? "done" : "", Dd.done ? "green" : "blue"]);
       if (lf) rows.push(["🧹", lf + " quick chore" + (lf > 1 ? "s" : "") + " left", "", ""]); } catch (_) {}
+    try { for (const c of getCountdowns().filter((c) => daysUntil(c.date) >= 0 && daysUntil(c.date) <= 7).sort((a, b) => daysUntil(a.date) - daysUntil(b.date)).slice(0, 2))
+      rows.push(["⏳", c.name, cdText(daysUntil(c.date)), daysUntil(c.date) <= 1 ? "amber" : "blue"]); } catch (_) {}
+    if (new Date().getHours() >= 18 && !loadJ("mood_log", {})[dayKey()]) rows.push(["🙂", "Mood check-in", "in The Lab", ""]);
     if (lastDelta && lastDelta.rp) rows.push(["📈", "RP today: " + (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp.toLocaleString(), "", lastDelta.rp > 0 ? "green" : "red"]);
     if (isWindy()) rows.push(["💨", "Windy", "gusts " + Math.round(wxData.current.wind_gusts_10m) + " mph", "amber"]);
     const d = wxData && wxData.daily;
@@ -2162,6 +2197,7 @@
     if (H.length) { const doneH = H.filter((h) => h.days[dayKey()]).length; rows.push(["HABITS TODAY", doneH + " / " + H.length, doneH === H.length ? "ok" : "warn"]); }
     if (lastDelta && lastDelta.rp) rows.push(["RP TODAY", (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp, lastDelta.rp > 0 ? "ok" : "bad"]);
     try { const Dd = dailyState(); rows.push(["CHALLENGE", Dd.done ? "COMPLETE ✓" : "not done", Dd.done ? "ok" : "warn"]); const cd = Dd.chores.filter((x) => x.done).length; rows.push(["CHORES", cd + " / " + Dd.chores.length, cd === Dd.chores.length ? "ok" : "warn"]); } catch (_) {}
+    try { const Xx = xpState(), mv = loadJ("mood_log", {})[dayKey()]; rows.push(["XP TODAY", Xx.day.xp + " / " + XP_GOAL + (Xx.day.goal ? " ✓" : ""), Xx.day.goal ? "ok" : ""]); rows.push(["MOOD", mv ? MOODS[mv - 1][0] + " " + MOODS[mv - 1][1] : "not logged · say \"I feel good\"", mv ? "" : "warn"]); } catch (_) {}
     rows.push(["MUSIC", connected || DEMO ? "PAUSED" : "—"]);
     document.body.classList.add("powerdown");
     const sysT = $("sys-text"), sysPrev = sysT ? sysT.textContent : "";
@@ -2274,10 +2310,12 @@
     const L = loadJ("mission_log", {});
     const k = key || dayKey();
     const d = L[k] || {};
+    let before = {}; try { before = JSON.parse(JSON.stringify(d)); } catch (_) {}
     fn(d); L[k] = d;
     const keys = Object.keys(L).sort();
     while (keys.length > 60) delete L[keys.shift()];
     saveJ("mission_log", L);
+    if (k === dayKey()) try { xpFromDay(before, d); } catch (_) {}
   }
   function dayLine(d) {
     const bits = [];
@@ -2650,7 +2688,7 @@
       open: () => switchTab("shop"), openLabel: "SHOP" });
   }
 
-  function renderLab() { renderDaily(); renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
+  function renderLab() { renderV23Lab(); renderDaily(); renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
 
   // Focus timer (app must stay open, like the sleep timer)
   let focusMins = 25, focusTimer = null;
@@ -2784,10 +2822,12 @@
     for (const r of due.slice(0, 2)) rows.push(["REMINDER", r.text, "warn"]);
     const open = L.todo.filter((t) => !t.done).length;
     rows.push(["TO-DOS", open ? String(open) + " open" : "all clear", open ? "" : "ok"]);
+    try { const Xx = xpState(); rows.push(["LEVEL", levelOf(Xx.total) + " · " + rankName(levelOf(Xx.total)), ""]); } catch (_) {}
     try { const Dd = dailyState(); rows.push(["CHALLENGE", CHALLENGES[Dd.ch].t, "warn"]); rows.push(["CHORES", Dd.chores.map((x) => x.t).join(" · ")]); } catch (_) {}
     const H = getHabits(); if (H.length) rows.push(["HABITS", H.map((h) => h.name).slice(0, 3).join(", "), ""]);
     const pubs = apexData && apexData.ranked && apexData.ranked.current;
     if (pubs) rows.push(["RANKED MAP", pubs.map]);
+    try { const qq = todayQuote(); if (qq[0].length <= 110) rows.push(["MARCUS", "“" + qq[0] + "”", ""]); } catch (_) {}
     if (shopCache && (DEMO || GUMROAD_TOKEN)) rows.push(["SHOP · 7 DAYS", usd(shopCache.week.cents) + " · " + plural(shopCache.week), shopCache.week.n ? "ok" : ""]);
     return rows;
   }
@@ -3074,6 +3114,578 @@
   // ---------- Holographic panels (answers pop out of the orb) ----------
   let holoTimer = null;
   const BOOT_TIME = Date.now();
+  // ======================================================================
+  // v1.023: Rewards (XP, levels, badges), breathing, mood, countdowns,
+  // Marcus Aurelius, privacy panel + backup. Everything stays on this phone.
+  // ======================================================================
+  // Original line-art icon set (24x24, drawn here; no outside images).
+  const P = (d) => '<path d="' + d + '"/>';
+  const C = (x, y, r) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '"/>';
+  const ICONS = {
+    spark: P("M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"),
+    target: C(12, 12, 9) + C(12, 12, 5) + C(12, 12, 1.5),
+    broom: P("M15 3l-3.5 8M7 12h9l2.5 9h-14zM9 16.5v4.5M13 16.5v4.5"),
+    home: P("M3 11l9-7 9 7M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"),
+    flame: P("M12 3c.8 3.6 6 5.8 6 11a6 6 0 0 1-12 0c0-2.8 1.6-4.2 2.2-6.6 1.6 1 2.6 2.7 2.8 4.6 1.2-2 1.4-5.7 1-9z"),
+    bolt: P("M13 2.5L4.5 13.5h6.5l-1 8 8.5-11h-6.5z"),
+    shield: P("M12 3l8 3v6c0 4.8-3.4 7.9-8 9-4.6-1.1-8-4.2-8-9V6zM8.5 12l2.5 2.5 4.5-5"),
+    chart: P("M4 20V12M9.3 20V8M14.6 20v-5M20 20V4M3 20.5h18"),
+    rocket: P("M12 15l-3-3c1.4-4.7 4.9-7.9 10-9-1 5.1-4.3 8.6-7 12zM9 12H5.2l2-3.3h4.1M12 15v3.8l3.3-2v-4.1M7.2 16.8C6 18 5 20 5 20s2-1 3.2-2.2"),
+    diamond: P("M3 9.5L7 4h10l4 5.5-9 11zM3 9.5h18M9.5 4L8 9.5l4 11 4-11L14.5 4"),
+    crown: P("M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5zM5 19h14"),
+    timer: C(12, 13.5, 7.5) + P("M12 9.5v4l2.8 1.8M9.5 2.5h5M12 2.5V6"),
+    brain: P("M9.5 4.5A3 3 0 0 0 6.3 7a3 3 0 0 0-2.1 4.5 3.2 3.2 0 0 0 1.9 5A3 3 0 0 0 9.5 19.5V4.5zM14.5 4.5A3 3 0 0 1 17.7 7a3 3 0 0 1 2.1 4.5 3.2 3.2 0 0 1-1.9 5 3 3 0 0 1-3.4 3V4.5z"),
+    check: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/>' + P("M8 12.3l2.8 2.8L16.2 9"),
+    dumbbell: P("M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"),
+    wind: P("M3 8.5h10.5a2.7 2.7 0 1 0-2.7-2.7M3 12.5h15a2.7 2.7 0 1 1-2.7 2.7M3 16.5h7"),
+    waves: C(12, 7.5, 3) + P("M3 14.5c3-2 6-2 9 0s6 2 9 0M3 19c3-2 6-2 9 0s6 2 9 0"),
+    smile: C(12, 12, 9) + P("M8.5 14.3c2 2 5 2 7 0M9 9.8v.4M15 9.8v.4"),
+    pillar: P("M4 8.5L12 4l8 4.5M5 8.5h14M7 8.5v9.5M12 8.5v9.5M17 8.5v9.5M4.5 20.5h15M5.5 18h13"),
+    sunrise: P("M3 18.5h18M7 18.5a5 5 0 0 1 10 0M12 4v4M4.9 10.4l1.8 1.4M19.1 10.4l-1.8 1.4M6 21.5h12"),
+    moon: P("M19.5 14.8A8 8 0 1 1 9.2 4.5a6.4 6.4 0 0 0 10.3 10.3z"),
+    save: P("M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 17v3.5h15V17"),
+    restore: P("M12 20.5v-11M7.5 14L12 9.5l4.5 4.5M4.5 7V3.5h15V7"),
+    star: P("M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z"),
+    lock: '<rect x="5" y="11" width="14" height="9.5" rx="2.2"/>' + P("M8.3 11V8a3.7 3.7 0 0 1 7.4 0v3"),
+    list: P("M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5"),
+    medal: C(12, 15, 5.5) + P("M8 3l4 6.5L16 3M10.4 15l1.1 1.1 2.2-2.4"),
+    gamepad: '<rect x="2.5" y="7" width="19" height="11" rx="5.5"/>' + P("M7.5 10.5v4M5.5 12.5h4M15.5 11.5v.5M18 13.5v.5"),
+    gear: C(12, 12, 3.2) + P("M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"),
+    key: C(8, 15.5, 4) + P("M10.9 12.6L20 3.5M16.5 7l2.8 2.8M14.2 9.3l2 2"),
+    pin: P("M12 21s-6.5-6-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 15 12 21 12 21z") + C(12, 9.5, 2.3),
+    folder: P("M3 6.5h6l2 2.2h10V19H3z"),
+    hourglass: P("M6.5 3h11M6.5 21h11M8 3v2.5c0 3 4 4 4 6.5s-4 3.5-4 6.5V21M16 3v2.5c0 3-4 4-4 6.5s4 3.5 4 6.5V21"),
+  };
+  const icon = (n, cls) => '<svg class="ico ' + (cls || "") + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[n] || ICONS.spark) + '</svg>';
+  const HEX_O = "32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5", HEX_I = "32,10 51,21 51,43 32,54 13,43 13,21";
+  const medal = (ic, tier, locked) => '<svg class="medal t' + tier + (locked ? " locked" : "") + '" viewBox="0 0 64 64" aria-hidden="true">' +
+    '<polygon class="m-out" points="' + HEX_O + '"/><polygon class="m-in" points="' + HEX_I + '"/>' +
+    '<g class="m-ic" transform="translate(19 19) scale(1.083)">' + (ICONS[locked ? "lock" : ic] || ICONS.spark) + '</g></svg>';
+  const faceSvg = (v) => '<svg class="face f' + v + '" viewBox="0 0 24 24" aria-hidden="true">' + C(12, 12, 9.5) +
+    '<circle cx="8.8" cy="10" r="1.1" class="eye"/><circle cx="15.2" cy="10" r="1.1" class="eye"/>' +
+    P("M7.6 15.6Q12 " + (15.6 + (v - 3) * 1.9).toFixed(1) + " 16.4 15.6") + '</svg>';
+  const XP_GOAL = 100;
+  const RANKS = [[1, "Initiate"], [3, "Apprentice"], [5, "Operator"], [8, "Specialist"], [12, "Commander"], [17, "Architect"], [23, "Legend"], [30, "Mythic"]];
+  const levelOf = (t) => { let n = 1; while (t >= 50 * n * (n + 1)) n++; return n; };
+  const levelFloor = (n) => 50 * (n - 1) * n;
+  const rankName = (n) => { let r = RANKS[0][1]; for (const [l, nm] of RANKS) if (n >= l) r = nm; return r; };
+  const atLeast = (k, n) => (X) => (X.c[k] || 0) >= n;
+  const BADGES = [
+    { id: "first", ic: "spark", t: 1, n: "First Spark", d: "Earn your first XP", test: (X) => X.total > 0 },
+    { id: "ch1", ic: "target", t: 1, n: "Challenger", d: "Complete a daily challenge", test: atLeast("challenges", 1) },
+    { id: "chore10", ic: "broom", t: 1, n: "Tidy Operator", d: "Finish 10 quick chores", test: atLeast("chores", 10) },
+    { id: "chore50", ic: "broom", t: 2, n: "Clean Machine", d: "Finish 50 quick chores", test: atLeast("chores", 50) },
+    { id: "chore200", ic: "home", t: 3, n: "Household Legend", d: "Finish 200 quick chores", test: atLeast("chores", 200) },
+    { id: "streak3", ic: "flame", t: 1, n: "On Fire", d: "3-day challenge streak", test: () => challengeStreak() >= 3 },
+    { id: "streak7", ic: "bolt", t: 2, n: "Unstoppable", d: "7-day challenge streak", test: () => challengeStreak() >= 7 },
+    { id: "streak30", ic: "shield", t: 3, n: "Iron Will", d: "30-day challenge streak", test: () => challengeStreak() >= 30 },
+    { id: "goal", ic: "chart", t: 1, n: "Goal Getter", d: "Hit your daily XP goal", test: atLeast("goals", 1) },
+    { id: "goal10", ic: "rocket", t: 2, n: "Momentum", d: "Hit your daily XP goal 10 times", test: atLeast("goals", 10) },
+    { id: "perfect", ic: "diamond", t: 2, n: "Perfect Day", d: "Challenge + all chores + a habit, same day", test: atLeast("perfect", 1) },
+    { id: "perfect7", ic: "crown", t: 3, n: "Flawless Seven", d: "7 perfect days", test: atLeast("perfect", 7) },
+    { id: "focus25", ic: "timer", t: 1, n: "Deep Focus", d: "Focus for 25 minutes", test: atLeast("focus", 25) },
+    { id: "focus600", ic: "brain", t: 2, n: "Flow State", d: "10 hours of focus in total", test: atLeast("focus", 600) },
+    { id: "todo25", ic: "check", t: 2, n: "List Slayer", d: "Tick off 25 to-dos", test: atLeast("todos", 25) },
+    { id: "habit30", ic: "dumbbell", t: 2, n: "Habit Former", d: "Log habits 30 times", test: atLeast("habits", 30) },
+    { id: "breath1", ic: "wind", t: 1, n: "Calm Mind", d: "Finish a breathing session", test: atLeast("breath", 1) },
+    { id: "breath20", ic: "waves", t: 2, n: "Still Waters", d: "20 breathing sessions", test: atLeast("breath", 20) },
+    { id: "mood7", ic: "smile", t: 1, n: "Self-Aware", d: "Check in your mood 7 times", test: atLeast("mood", 7) },
+    { id: "stoic", ic: "pillar", t: 2, n: "Student of the Stoics", d: "Read Marcus Aurelius on 7 days", test: atLeast("quotes", 7) },
+    { id: "early", ic: "sunrise", t: 1, n: "Early Bird", d: "Get something done before 8 AM", test: atLeast("early", 1) },
+    { id: "night", ic: "moon", t: 1, n: "Night Owl", d: "Get something done after 11 PM", test: atLeast("night", 1) },
+    { id: "backup", ic: "save", t: 1, n: "Safe Keeper", d: "Save your first backup", test: atLeast("backups", 1) },
+    { id: "lvl5", ic: "star", t: 2, n: "Operator", d: "Reach level 5", test: (X) => levelOf(X.total) >= 5 },
+    { id: "lvl10", ic: "star", t: 3, n: "Commander-in-Waiting", d: "Reach level 10", test: (X) => levelOf(X.total) >= 10 },
+  ];
+  function xpState() {
+    const X = loadJ("xp", null) || {};
+    X.total = Number(X.total) || 0; X.c = X.c || {}; X.b = X.b || {};
+    if (!X.day || X.day.date !== dayKey()) X.day = { date: dayKey(), xp: 0 };
+    return X;
+  }
+  // Add XP, then check daily goal, perfect day, badges and level-ups.
+  function gainXP(pts, why, cnt) {
+    const X = xpState();
+    const before = levelOf(X.total);
+    for (const k in (cnt || {})) X.c[k] = (X.c[k] || 0) + cnt[k];
+    X.total += pts; X.day.xp += pts;
+    const h = new Date().getHours();
+    if (h >= 4 && h < 8) X.c.early = 1;
+    if (h >= 23 || h < 4) X.c.night = 1;
+    const pops = [];
+    if (!X.day.goal && X.day.xp >= XP_GOAL) { X.day.goal = 1; X.total += 25; X.c.goals = (X.c.goals || 0) + 1; pops.push({ kind: "goal" }); }
+    try {
+      const D = dailyState(), m = loadJ("mission_log", {})[dayKey()] || {};
+      if (!X.day.perfect && D.done && D.chores.length && D.chores.every((c) => c.done) && (m.habits || []).length) {
+        X.day.perfect = 1; X.total += 50; X.c.perfect = (X.c.perfect || 0) + 1; pops.push({ kind: "perfect" });
+      }
+    } catch (_) {}
+    for (let pass = 0; pass < 2; pass++) for (const B of BADGES) if (!X.b[B.id] && B.test(X)) { X.b[B.id] = dayKey(); X.total += 40; pops.push({ kind: "badge", B }); }
+    const after = levelOf(X.total);
+    if (after > before) pops.push({ kind: "level", n: after });
+    saveJ("xp", X);
+    if (pts) { xpChip("+" + pts + " XP" + (why ? " · " + why : "")); blip("xp"); }
+    pops.forEach((p, i) => setTimeout(() => rewardPop(p), 700 + i * 3400));
+    renderRank();
+  }
+  // Called by logDay: turns today's activity into XP, with daily caps so ticking and unticking can't farm XP.
+  function xpFromDay(b, a) {
+    const X = xpState(), D = X.day;
+    let pts = 0, why = "", n;
+    const c = {};
+    const up = (f) => Math.max(0, (Number(a[f]) || 0) - (Number(b[f]) || 0));
+    const capped = (f, want, cap) => { const g = Math.min(want, Math.max(0, cap - (D[f] || 0))); D[f] = (D[f] || 0) + g; return g; };
+    if ((n = capped("chores", up("chores"), 8))) { pts += n * 10; why = "chore"; c.chores = n; }
+    if ((n = capped("todos", up("todos"), 20))) { pts += n * 5; why = "to-do"; c.todos = n; }
+    if ((n = capped("focus", up("focus"), 240))) { pts += n; why = "focus"; c.focus = n; }
+    const hb = Math.max(0, (a.habits || []).length - (b.habits || []).length);
+    if ((n = capped("habits", hb, 10))) { pts += n * 15; why = "habit"; c.habits = n; }
+    if (a.challenge && !b.challenge && !D.ch) { D.ch = 1; pts += 30 + Math.min(50, (challengeStreak() - 1) * 5); why = "challenge"; c.challenges = 1; }
+    if (up("cmds") && !D.checkin) { D.checkin = 1; pts += 5; why = why || "daily check-in"; }
+    saveJ("xp", X);
+    if (pts) gainXP(pts, why, c);
+  }
+  // Small XP gains that don't come from the mission log (breathing, mood, quotes).
+  function bonusXP(key, cap, pts, why, cnt) {
+    const X = xpState();
+    if ((X.day[key] || 0) >= cap) { if (cnt) { for (const k in cnt) X.c[k] = (X.c[k] || 0) + cnt[k]; saveJ("xp", X); renderRank(); } return; }
+    X.day[key] = (X.day[key] || 0) + 1; saveJ("xp", X);
+    gainXP(pts, why, cnt);
+  }
+  let chipTimer = null;
+  function xpChip(text) {
+    let el = $("xp-chip");
+    if (!el) { el = document.createElement("div"); el.id = "xp-chip"; el.className = "xp-chip"; document.body.appendChild(el); }
+    el.textContent = text;
+    el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+    clearTimeout(chipTimer); chipTimer = setTimeout(() => el.classList.remove("show"), 1800);
+  }
+  let popQueue = [];
+  function flushPops() { const q = popQueue; popQueue = []; q.forEach((p, i) => setTimeout(() => rewardPop(p), 400 + i * 3400)); }
+  function rewardPop(p) {
+    const el = $("reward"); if (!el) return;
+    // Don't cover a panel or the breathing screen: wait until it closes.
+    if (document.body.classList.contains("holo-on") || ($("breath") && !$("breath").hidden)) { popQueue.push(p); return; }
+    let ic, kicker, big, sub;
+    if (p.kind === "badge") { ic = medal(p.B.ic, p.B.t); kicker = "ACHIEVEMENT UNLOCKED"; big = p.B.n; sub = p.B.d + " · +40 XP"; }
+    else if (p.kind === "level") { ic = '<svg class="medal t3" viewBox="0 0 64 64" aria-hidden="true"><polygon class="m-out" points="' + HEX_O + '"/><polygon class="m-in" points="' + HEX_I + '"/><text x="32" y="40" class="m-num">' + p.n + '</text></svg>'; kicker = "LEVEL UP"; big = "Level " + p.n + " · " + rankName(p.n); sub = quip("Well done, " + userName() + ".", ["Well done, " + userName() + ".", "Promotion approved. I'll update the paperwork.", "Onwards and upwards, " + userName() + "."]); }
+    else if (p.kind === "goal") { ic = medal("chart", 2); kicker = "DAILY GOAL"; big = XP_GOAL + " XP today"; sub = "+25 bonus XP. The day is yours."; }
+    else { ic = medal("diamond", 3); kicker = "PERFECT DAY"; big = "Flawless"; sub = "Challenge, chores and a habit. +50 bonus XP."; }
+    el.className = "reward rw-" + p.kind;
+    el.innerHTML = '<div class="reward-card"><div class="reward-ic"></div><p class="reward-k"></p><p class="reward-big"></p><p class="reward-sub"></p><p class="reward-tap">tap to close</p></div>';
+    el.querySelector(".reward-ic").innerHTML = ic;
+    el.querySelector(".reward-k").textContent = kicker;
+    el.querySelector(".reward-big").textContent = big;
+    el.querySelector(".reward-sub").textContent = sub;
+    el.hidden = false; void el.offsetWidth; el.classList.add("show");
+    blip(p.kind === "level" ? "level" : "badge");
+    clearTimeout(el._t);
+    const close = () => { el.classList.remove("show"); setTimeout(() => { el.hidden = true; }, 300); };
+    el.onclick = close; el._t = setTimeout(close, 3200);
+  }
+  function renderRank() {
+    const X = xpState(), n = levelOf(X.total), lo = levelFloor(n), hi = levelFloor(n + 1);
+    const got = Object.keys(X.b).length;
+    const line = $("xp-line");
+    if (line) line.textContent = "LVL " + n + " · " + rankName(n).toUpperCase() + " · " + X.day.xp + "/" + XP_GOAL + " XP TODAY";
+    if (!$("rank-card")) return;
+    $("rank-lvl").textContent = n;
+    $("rank-name").textContent = rankName(n);
+    $("rank-xp").textContent = (X.total - lo) + " / " + (hi - lo) + " XP to level " + (n + 1);
+    $("rank-fill").style.width = Math.min(100, (X.total - lo) / (hi - lo) * 100).toFixed(1) + "%";
+    $("goal-fill").style.width = Math.min(100, X.day.xp / XP_GOAL * 100).toFixed(1) + "%";
+    $("goal-text").textContent = X.day.goal ? "Daily goal hit ✓ (" + X.day.xp + " XP)" : X.day.xp + " / " + XP_GOAL + " XP today";
+    $("badge-count").textContent = got + " / " + BADGES.length;
+    const shelf = $("badge-shelf"); shelf.innerHTML = "";
+    for (const B of BADGES) {
+      const b = document.createElement("button");
+      const on = !!X.b[B.id];
+      b.className = "bdg" + (on ? " on" : "");
+      b.innerHTML = medal(B.ic, B.t, !on);
+      b.setAttribute("aria-label", (on ? "" : "Locked: ") + B.n);
+      b.onclick = () => toast((on ? "🏅 " + B.n + ": " : "🔒 " + B.n + ": ") + B.d + (on ? " · earned " + X.b[B.id] : ""));
+      shelf.appendChild(b);
+    }
+  }
+  function answerRank() {
+    const X = xpState(), n = levelOf(X.total), hi = levelFloor(n + 1);
+    const next = BADGES.filter((B) => !X.b[B.id]).slice(0, 3);
+    showOrGo({ kicker: "SERVICE RECORD", big: "LEVEL " + n + " · " + rankName(n).toUpperCase(), sub: X.total + " XP in total. " + (hi - X.total) + " to the next level.",
+      rows: [["TODAY", X.day.xp + " / " + XP_GOAL + " XP", X.day.goal ? "ok" : ""], ["BADGES", Object.keys(X.b).length + " / " + BADGES.length, ""]].concat(next.map((B) => ["NEXT", B.n + ": " + B.d, ""])),
+      openLabel: "THE LAB" }, () => switchTab("lab"));
+    say("Level " + n + ", " + rankName(n) + ". " + X.day.xp + " XP today" + (X.day.goal ? ", goal met." : ", " + (XP_GOAL - X.day.xp) + " to your daily goal."));
+  }
+
+  // ---------- Breathing (box breathing, 4 rounds of 4-4-4-4 = about 1 minute) ----------
+  let breathTimer = null;
+  function startBreath() {
+    const el = $("breath"); if (!el) return;
+    const P = [["Breathe in", "in"], ["Hold", "hold"], ["Breathe out", "out"], ["Hold", "rest"]];
+    let step = 0, sec = 4;
+    el.hidden = false; void el.offsetWidth; el.classList.add("show");
+    const paint = () => {
+      const ph = P[step % 4];
+      el.dataset.phase = ph[1];
+      $("breath-word").textContent = ph[0];
+      $("breath-count").textContent = sec;
+      $("breath-left").textContent = "Round " + (Math.floor(step / 4) + 1) + " of 4";
+    };
+    clearInterval(breathTimer); paint(); blip("tap");
+    breathTimer = setInterval(() => {
+      sec--;
+      if (sec > 0) { $("breath-count").textContent = sec; return; }
+      step++; sec = 4;
+      if (step >= 16) { stopBreath(true); return; }
+      paint(); blip("tap");
+    }, DEMO && /#breath/.test(location.hash) ? 100000 : 1000);
+  }
+  function stopBreath(done) {
+    clearInterval(breathTimer);
+    const el = $("breath"); if (!el) return;
+    el.classList.remove("show"); setTimeout(() => { el.hidden = true; if (popQueue.length) flushPops(); }, 400);
+    if (done) { say(quip("Well done.", ["Well done. Calmer already, I trust.", "Systems stabilised. Nicely done.", "That's better."])); bonusXP("breath", 3, 20, "breathing", { breath: 1 }); }
+  }
+
+  // ---------- Mood check-in ----------
+  const MOODS = [["😞", "Rough"], ["😕", "Meh"], ["😐", "Okay"], ["🙂", "Good"], ["😄", "Great"]];
+  function setMood(v) {
+    const M = loadJ("mood_log", {});
+    const first = !M[dayKey()];
+    M[dayKey()] = v;
+    const keys = Object.keys(M).sort(); while (keys.length > 120) delete M[keys.shift()];
+    saveJ("mood_log", M);
+    renderMood();
+    if (first) bonusXP("mood", 1, 10, "mood check-in", { mood: 1 });
+    return first;
+  }
+  function renderMood() {
+    const box = $("mood-faces"); if (!box) return;
+    const M = loadJ("mood_log", {}), today = M[dayKey()];
+    box.innerHTML = "";
+    MOODS.forEach(([f, label], i) => {
+      const b = document.createElement("button");
+      b.className = "mood-face" + (today === i + 1 ? " on" : "");
+      b.innerHTML = faceSvg(i + 1) + '<small></small>';
+      b.lastChild.textContent = label;
+      b.setAttribute("aria-label", label);
+      b.onclick = () => { setMood(i + 1); blip("done"); };
+      box.appendChild(b);
+    });
+    $("mood-q").textContent = today ? "Logged: " + MOODS[today - 1][1] + ". Tap another to change it." : "How was today, " + userName() + "?";
+    // 7-day bar chart
+    const svg = $("mood-chart"); let s = "";
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const v = M[dayKey(d)] || 0, x = (6 - i) * 40 + 8, hgt = v * 14;
+      s += '<rect x="' + x + '" y="' + (76 - hgt) + '" width="24" height="' + Math.max(2, hgt) + '" rx="5" class="mb' + (v ? " v" + v : " none") + '"/>' +
+        '<text x="' + (x + 12) + '" y="92" class="ml">' + "SMTWTFS"[d.getDay()] + '</text>';
+    }
+    svg.innerHTML = s;
+  }
+  const MOOD_WORDS = [[/awful|terrible|rough|bad|sad|horrible|down/, 1], [/meh|not great|tired|blah|so so/, 2], [/okay|ok|alright|fine|average/, 3], [/good|nice|decent/, 4], [/great|amazing|awesome|fantastic|excellent|brilliant/, 5]];
+
+  // ---------- Countdowns ----------
+  function getCountdowns() { return loadJ("countdowns", []); }
+  function daysUntil(date) {
+    const [y, m, d] = String(date).split("-").map(Number);
+    const t = new Date(y, m - 1, d), now = new Date(); now.setHours(0, 0, 0, 0);
+    return Math.round((t - now) / 86400e3);
+  }
+  const cdText = (n) => n === 0 ? "today!" : n === 1 ? "tomorrow" : n < 0 ? "done" : n + " days";
+  function renderCountdowns() {
+    const ul = $("cd-list"); if (!ul) return;
+    // Remove ones that ended more than a day ago.
+    const C = getCountdowns().filter((c) => daysUntil(c.date) >= -1);
+    saveJ("countdowns", C);
+    C.sort((a, b) => daysUntil(a.date) - daysUntil(b.date));
+    ul.innerHTML = C.length ? "" : '<li class="hint">Nothing counting down yet. Add a birthday, a payday, a trip…</li>';
+    for (const c of C) {
+      const n = daysUntil(c.date);
+      const li = document.createElement("li");
+      li.className = "cd" + (n <= 7 ? " soon" : "") + (n <= 0 ? " now" : "");
+      li.innerHTML = '<span class="cd-n"></span><span class="cd-name"></span><span class="cd-date"></span><button class="cd-x" aria-label="Remove">✕</button>';
+      li.querySelector(".cd-n").textContent = n > 1 ? n : cdText(n);
+      li.querySelector(".cd-name").textContent = c.name;
+      const [y, m, d] = c.date.split("-").map(Number);
+      li.querySelector(".cd-date").textContent = (n > 1 ? "days · " : "") + new Date(y, m - 1, d).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+      const x = li.querySelector(".cd-x");
+      // Two taps to remove, so a stray tap can't delete it.
+      x.onclick = () => {
+        if (!x.classList.contains("sure")) { x.classList.add("sure"); x.textContent = "Remove?"; setTimeout(() => { x.classList.remove("sure"); x.textContent = "✕"; }, 3000); return; }
+        saveJ("countdowns", getCountdowns().filter((y2) => y2.id !== c.id)); renderCountdowns();
+      };
+      ul.appendChild(li);
+    }
+  }
+  function countdownByWords(t) {
+    const C = getCountdowns(); const words = t.split(" ").filter((w) => w.length > 2);
+    let best = null, score = 0;
+    for (const c of C) { const nm = normalize(c.name); const s = words.filter((w) => nm.includes(w)).length; if (s > score) { score = s; best = c; } }
+    return best;
+  }
+  function answerCountdown(what) {
+    const C = getCountdowns().filter((c) => daysUntil(c.date) >= 0).sort((a, b) => daysUntil(a.date) - daysUntil(b.date));
+    if (what) {
+      const c = countdownByWords(what);
+      if (!c) { say("I don't have a countdown for that. Add one in The Lab and I'll keep track."); return; }
+      const n = daysUntil(c.date);
+      say(n === 0 ? c.name + " is today!" : n === 1 ? c.name + " is tomorrow." : n + " days until " + c.name + ".");
+      return;
+    }
+    if (!C.length) { say("No countdowns yet. You can add them in The Lab."); return; }
+    showOrGo({ kicker: "COUNTDOWNS", rows: C.slice(0, 5).map((c) => [c.name, cdText(daysUntil(c.date)), daysUntil(c.date) <= 7 ? "warn" : ""]), openLabel: "THE LAB" }, () => switchTab("lab"));
+    say(C.slice(0, 3).map((c) => c.name + ": " + cdText(daysUntil(c.date))).join(". ") + ".");
+  }
+
+  // ---------- Marcus Aurelius, Meditations (George Long translation, 1862: public domain) ----------
+  const QUOTES = [
+    ["Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.", "V.16"],
+    ["Very little indeed is necessary for living a happy life.", "VII.67"],
+    ["No longer talk at all about the kind of man that a good man ought to be, but be such.", "X.16"],
+    ["If it is not right, do not do it: if it is not true, do not say it.", "XII.17"],
+    ["The best way of avenging thyself is not to become like the wrong doer.", "VI.6"],
+    ["Loss is nothing else but change.", "IX.35"],
+    ["Look within. Within is the fountain of good, and it will ever bubble up, if thou wilt ever dig.", "VII.59"],
+    ["Do every act of thy life as if it were the last.", "II.5"],
+    ["The universe is transformation: life is opinion.", "IV.3"],
+    ["Men exist for the sake of one another. Teach them then or bear with them.", "VIII.59"],
+    ["Confine thyself to the present.", "VII.29"],
+    ["When thou hast been compelled by circumstances to be disturbed in a manner, quickly return to thyself.", "VI.11"],
+    ["Let not future things disturb thee, for thou wilt come to them, if it shall be necessary, having with thee the same reason which now thou usest for present things.", "VII.8"],
+    ["Take away thy opinion, and then there is taken away the complaint, 'I have been harmed.'", "IV.7"],
+    ["Every man lives only this present time, which is an indivisible point.", "III.10"],
+    ["Short is the little which remains to thee of life. Live as on a mountain.", "X.15"],
+    ["Be like the promontory against which the waves continually break, but it stands firm and tames the fury of the water around it.", "IV.49"],
+    ["In the morning when thou risest unwillingly, let this thought be present: I am rising to the work of a human being.", "V.1"],
+    ["The art of life is more like the wrestler's art than the dancer's.", "VII.61"],
+    ["Nothing happens to any man which he is not formed by nature to bear.", "V.18"],
+    ["Receive wealth or prosperity without arrogance; and be ready to let it go.", "VIII.33"],
+    ["Whatever any one does or says, I must be good.", "VII.15"],
+  ];
+  const todayQuote = () => QUOTES[seeded(QUOTES.length, "stoic")];
+  function markQuoteRead() {
+    const X = xpState();
+    if (X.day.quote) return;
+    X.day.quote = 1; X.c.quotes = (X.c.quotes || 0) + 1; saveJ("xp", X);
+    gainXP(0, "", null);
+  }
+  function renderQuote() {
+    const el = $("quote-text"); if (!el) return;
+    const [q, ref] = todayQuote();
+    el.textContent = "“" + q + "”"; $("quote-ref").textContent = "Marcus Aurelius · Meditations " + ref;
+  }
+  function answerQuote(another) {
+    const [q, ref] = another ? QUOTES[Math.floor(Math.random() * QUOTES.length)] : todayQuote();
+    if (currentTab === "jarvis") holo({ kicker: "MARCUS AURELIUS · MEDITATIONS " + ref, sub: "“" + q + "”", choices: [{ label: "Another", pick: () => answerQuote(true) }] });
+    say(q);
+    markQuoteRead();
+  }
+
+  // ---------- Privacy panel + backup / restore ----------
+  // Never put into a backup file, never restored from one: sign-ins, keys, location, caches.
+  const SECRET_KEYS = ["access_token", "refresh_token", "expires_at", "pkce_verifier", "pkce_state", "apex_key", "gumroad_token"];
+  const NO_BACKUP = (k) => SECRET_KEYS.includes(k) || k === "wx_loc" || /cache/.test(k) || k === "backup_at";
+  const PRIV_GROUPS = [
+    ["list", "Lists, reminders & notes", ["lists"]],
+    ["target", "Habits, challenge & chores", ["habits", "daily", "challenge_streak", "my_chores", "focus_at", "focus_len"]],
+    ["medal", "XP, levels & badges", ["xp"]],
+    ["smile", "Mood & countdowns", ["mood_log", "countdowns"]],
+    ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
+    ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
+    ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
+  ];
+  const lsKeys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) a.push(localStorage.key(i)); return a; };
+  const kb = (keys) => { const b = keys.reduce((s, k) => s + (localStorage.getItem(k) || "").length + k.length, 0); return b < 1024 ? b + " B" : (b / 1024).toFixed(1) + " KB"; };
+  const inGroup = (k, list) => list.some((p) => (p instanceof RegExp ? p.test(k) : p === k));
+  function renderPrivacy() {
+    const ul = $("priv-list"); if (!ul) return;
+    const all = lsKeys(), used = new Set();
+    ul.innerHTML = "";
+    const row = (ic, name, detail, size, cls) => {
+      const li = document.createElement("li"); li.className = "priv-row " + (cls || "");
+      li.innerHTML = '<span class="pr-ic"></span><span class="pr-name"></span><span class="pr-d"></span>';
+      li.children[0].innerHTML = icon(ic); li.children[1].textContent = name; li.children[2].textContent = detail + (size ? " · " + size : "");
+      ul.appendChild(li);
+    };
+    for (const [ic, name, list] of PRIV_GROUPS) {
+      const ks = all.filter((k) => inGroup(k, list)); ks.forEach((k) => used.add(k));
+      row(ic, name, ks.length ? "saved" : "nothing yet", ks.length ? kb(ks) : "", ks.length ? "" : "dim");
+    }
+    const has = (k) => localStorage.getItem(k) != null;
+    SECRET_KEYS.forEach((k) => used.add(k)); used.add("wx_loc"); used.add("backup_at");
+    const signs = [has("refresh_token") || has("access_token") ? "Spotify" : "", has("apex_key") ? "Apex key" : "", has("gumroad_token") ? "Gumroad" : ""].filter(Boolean);
+    row("key", "Sign-ins & keys", (signs.length ? signs.join(", ") : "none") + " · never in backups", "", "lock");
+    row("pin", "Weather location", (has("wx_loc") ? "saved" : "not set") + " · never in backups", "", "lock");
+    const rest = all.filter((k) => !used.has(k));
+    row("folder", "Temporary caches", rest.length ? "saved" : "empty", rest.length ? kb(rest) : "", "dim");
+    const at = Number(localStorage.getItem("backup_at")) || 0;
+    $("backup-when").textContent = at ? "Last backup: " + new Date(at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "No backup saved yet. I'd recommend one.";
+  }
+  function backupData() {
+    const data = {};
+    for (const k of lsKeys()) if (!NO_BACKUP(k)) data[k] = localStorage.getItem(k);
+    return { app: "jarvis-hub", version: Number(window.JARVIS_VERSION || 0), made: new Date().toISOString(), data };
+  }
+  async function saveBackup() {
+    const json = JSON.stringify(backupData(), null, 1);
+    const name = "jarvis-backup-" + dayKey() + ".json";
+    let ok = false;
+    try {
+      const file = new File([json], name, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); ok = true; }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    if (!ok) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    localStorage.setItem("backup_at", String(Date.now()));
+    renderPrivacy();
+    toast("💾 Backup saved. Keep it in your Files app.");
+    bonusXP("backup", 1, 15, "backup", { backups: 1 });
+  }
+  // Read a backup file. Only plain saved settings are accepted, never sign-ins or keys.
+  function parseBackup(text) {
+    let o; try { o = JSON.parse(text); } catch (_) { return null; }
+    if (!o || o.app !== "jarvis-hub" || !o.data || typeof o.data !== "object") return null;
+    const data = {};
+    for (const [k, v] of Object.entries(o.data)) {
+      if (!/^[A-Za-z0-9_]{1,60}$/.test(k) || k.startsWith("__") || NO_BACKUP(k) || typeof v !== "string" || v.length > 500000) continue;
+      data[k] = v;
+    }
+    return { made: o.made, data };
+  }
+  // ---- the careful modal (erase + restore) ----
+  let undoSnap = null, undoTimer = null;
+  const snapshot = () => { const s = {}; lsKeys().forEach((k) => { s[k] = localStorage.getItem(k); }); return s; };
+  function restoreSnap(s) { localStorage.clear(); Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)); }
+  const ERASE_SETS = {
+    learn: { label: "What Jarvis has learned", keys: (k) => inGroup(k, PRIV_GROUPS[4][2]) },
+    keys: { label: "Sign-ins & keys", keys: (k) => SECRET_KEYS.includes(k) },
+    all: { label: "Everything", keys: () => true },
+  };
+  function openGuard(html) {
+    const m = $("guard"); m.innerHTML = '<div class="guard-card">' + html + '</div>';
+    m.hidden = false; void m.offsetWidth; m.classList.add("show");
+    return m;
+  }
+  function closeGuard() { const m = $("guard"); m.classList.remove("show"); setTimeout(() => { m.hidden = true; m.innerHTML = ""; }, 250); }
+  function eraseStep1() {
+    const m = openGuard(
+      '<p class="guard-k">🛡 ERASE DATA · STEP 1 OF 3</p><p class="guard-big">What should I erase?</p>' +
+      '<label class="guard-opt"><input type="radio" name="er" value="learn" checked> <span><b>What I\'ve learned</b><small>Command history, taught phrases, activity log</small></span></label>' +
+      '<label class="guard-opt"><input type="radio" name="er" value="keys"> <span><b>Sign-ins & keys</b><small>Spotify login, Apex key, Gumroad key</small></span></label>' +
+      '<label class="guard-opt danger"><input type="radio" name="er" value="all"> <span><b>Everything</b><small>All lists, habits, XP, badges, settings, sign-ins</small></span></label>' +
+      '<p class="guard-note">Tip: save a backup first. Erasing can only be undone for 30 seconds.</p>' +
+      '<div class="guard-btns"><button class="g-cancel">Cancel</button><button class="g-backup">💾 Backup first</button><button class="g-next">Next ›</button></div>');
+    m.querySelector(".g-cancel").onclick = closeGuard;
+    m.querySelector(".g-backup").onclick = saveBackup;
+    m.querySelector(".g-next").onclick = () => eraseStep2(m.querySelector("input[name=er]:checked").value);
+  }
+  function eraseStep2(which) {
+    const set = ERASE_SETS[which];
+    const m = openGuard(
+      '<p class="guard-k">🛡 ERASE DATA · STEP 2 OF 3</p><p class="guard-big"></p>' +
+      '<p class="guard-note">To make sure this isn\'t a mis-tap, type <b>ERASE</b> below.</p>' +
+      '<input class="guard-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type ERASE">' +
+      '<div class="guard-btns"><button class="g-cancel">Cancel</button><button class="g-next" disabled>Next ›</button></div>');
+    m.querySelector(".guard-big").textContent = "Erase: " + set.label;
+    const inp = m.querySelector(".guard-input"), nx = m.querySelector(".g-next");
+    inp.oninput = () => { nx.disabled = inp.value.trim().toUpperCase() !== "ERASE"; };
+    m.querySelector(".g-cancel").onclick = closeGuard;
+    nx.onclick = () => { if (!nx.disabled) eraseStep3(which); };
+  }
+  function eraseStep3(which) {
+    const set = ERASE_SETS[which];
+    const m = openGuard(
+      '<p class="guard-k">🛡 ERASE DATA · STEP 3 OF 3</p><p class="guard-big"></p>' +
+      '<p class="guard-note">Press and <b>hold</b> the red button for 3 seconds. Let go to stop.</p>' +
+      '<button class="g-hold"><span class="g-hold-fill"></span><span class="g-hold-t">HOLD TO ERASE</span></button>' +
+      '<div class="guard-btns"><button class="g-cancel">Cancel</button></div>');
+    m.querySelector(".guard-big").textContent = "Erase: " + set.label;
+    m.querySelector(".g-cancel").onclick = closeGuard;
+    const hb = m.querySelector(".g-hold"), fill = m.querySelector(".g-hold-fill");
+    let t0 = 0, raf = 0;
+    const stop = () => { cancelAnimationFrame(raf); t0 = 0; fill.style.width = "0%"; hb.classList.remove("holding"); };
+    const tick = () => {
+      const p = Math.min(1, (Date.now() - t0) / 3000);
+      fill.style.width = (p * 100).toFixed(1) + "%";
+      if (p >= 1) { stop(); doErase(which); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    const start = (e) => { e.preventDefault(); if (t0) return; t0 = Date.now(); hb.classList.add("holding"); raf = requestAnimationFrame(tick); };
+    hb.addEventListener("pointerdown", start);
+    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => hb.addEventListener(ev, stop));
+    hb.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  function armUndo(label) {
+    let left = 30;
+    const m = openGuard('<p class="guard-k">🛡 DONE</p><p class="guard-big"></p><p class="guard-note g-left"></p>' +
+      '<div class="guard-btns"><button class="g-undo">↶ Undo</button><button class="g-ok">OK</button></div>');
+    m.querySelector(".guard-big").textContent = label;
+    const paint = () => { m.querySelector(".g-left").textContent = "You can undo this for " + left + " more second" + (left === 1 ? "" : "s") + "."; };
+    paint();
+    clearInterval(undoTimer);
+    const finish = () => { clearInterval(undoTimer); undoSnap = null; closeGuard(); setTimeout(() => location.reload(), 300); };
+    undoTimer = setInterval(() => { left--; if (left <= 0) finish(); else paint(); }, 1000);
+    m.querySelector(".g-undo").onclick = () => { clearInterval(undoTimer); if (undoSnap) restoreSnap(undoSnap); undoSnap = null; closeGuard(); toast("↶ Undone. Everything is back."); setTimeout(() => location.reload(), 900); };
+    m.querySelector(".g-ok").onclick = finish;
+  }
+  function doErase(which) {
+    undoSnap = snapshot();
+    const set = ERASE_SETS[which];
+    lsKeys().filter((k) => set.keys(k)).forEach((k) => localStorage.removeItem(k));
+    if (which === "all") try { sessionStorage.clear(); } catch (_) {}
+    armUndo("Erased: " + set.label);
+  }
+  function restoreFlow(file) {
+    const r = new FileReader();
+    r.onload = () => {
+      const B = parseBackup(String(r.result || ""));
+      if (!B || !Object.keys(B.data).length) { toast("⚠️ That file isn't a Jarvis backup. Nothing was changed."); return; }
+      let lv = "";
+      try { lv = " · Level " + levelOf((JSON.parse(B.data.xp || "{}").total) || 0); } catch (_) {}
+      const m = openGuard('<p class="guard-k">📂 RESTORE BACKUP</p><p class="guard-big"></p><p class="guard-note">This replaces your lists, habits, XP and settings on this phone with the ones in the backup. Your sign-ins and location stay as they are. You can undo for 30 seconds.</p>' +
+        '<div class="guard-btns"><button class="g-cancel">Cancel</button><button class="g-next">Restore</button></div>');
+      m.querySelector(".guard-big").textContent = "Backup from " + (B.made ? new Date(B.made).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "an unknown date") + lv;
+      m.querySelector(".g-cancel").onclick = closeGuard;
+      m.querySelector(".g-next").onclick = () => {
+        undoSnap = snapshot();
+        lsKeys().filter((k) => !NO_BACKUP(k)).forEach((k) => localStorage.removeItem(k));
+        Object.entries(B.data).forEach(([k, v]) => localStorage.setItem(k, v));
+        armUndo("Backup restored");
+      };
+    };
+    r.readAsText(file);
+  }
+  function initV23() {
+    document.querySelectorAll("[data-ic]").forEach((e) => { e.innerHTML = icon(e.dataset.ic); });
+    const tap = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
+    tap("breath-go", startBreath);
+    tap("breath-stop", () => stopBreath(false));
+    tap("xp-line", () => switchTab("lab"));
+    tap("backup-save", saveBackup);
+    tap("backup-load", () => $("backup-file").click());
+    tap("erase-open", eraseStep1);
+    const bf = $("backup-file");
+    if (bf) bf.onchange = () => { const f = bf.files && bf.files[0]; bf.value = ""; if (f) restoreFlow(f); };
+    const cf = $("cd-form");
+    if (cf) {
+      const di = $("cd-date"); di.min = dayKey();
+      cf.onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("cd-name").value.trim().slice(0, 60), date = di.value;
+        if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast("Add a name and a date."); return; }
+        if (daysUntil(date) < 0) { toast("That date has already passed."); return; }
+        const C = getCountdowns(); C.push({ id: String(Date.now()), name, date }); saveJ("countdowns", C.slice(-30));
+        $("cd-name").value = ""; di.value = ""; renderCountdowns(); blip("done");
+      };
+    }
+    renderRank(); renderQuote();
+  }
+  function renderV23Lab() { renderRank(); renderMood(); renderCountdowns(); renderPrivacy(); }
+
   function holo(spec) {
     const host = $("holo");
     if (!host) return;
@@ -3103,6 +3715,7 @@
     if (!DEMO) holoTimer = setTimeout(closeHolo, spec.stay || 12000);
   }
   function closeHolo() {
+    if (popQueue.length) setTimeout(flushPops, 500);
     const host = $("holo"); if (!host || host.hidden) return;
     host.classList.remove("show");
     document.body.classList.remove("holo-on");
@@ -3249,6 +3862,30 @@
       else saveHabits([mk("Gym", [1,1,1,1,1,1,0]), mk("Water", [1,1,1,1,1,1,1])]);
       saveJ("mission_log", { [dayKey()]: { focus: 75, music: ["Gym"], rp: location.hash === "#mood-concern" ? -90 : 140 } });
       setTimeout(() => { applyMood(); if (location.hash === "#notebook") { switchTab("lab"); setTimeout(() => $("notebook").scrollIntoView({ block: "center" }), 100); } }, 300); return; }
+    if (/^#(rank|reward-badge|reward-level|reward-perfect|breath|mind|countdowns|privacy|erase[123]|undo|lab23|quote-holo)$/.test(location.hash)) {
+      const h = location.hash.slice(1), now = new Date();
+      const B = {}; ["first", "ch1", "chore10", "streak3", "goal", "focus25", "breath1", "mood7", "stoic", "perfect", "early", "lvl5", "backup"].forEach((id) => { B[id] = dayKey(); });
+      saveJ("xp", { total: 1180, c: { chores: 24, challenges: 6, goals: 4, focus: 140, breath: 3, mood: 7, quotes: 7, perfect: 1, todos: 12, habits: 18, early: 1, backups: 1 }, b: B, day: { date: dayKey(), xp: 65 } });
+      saveJ("challenge_streak", 4);
+      const M = {}; [4, 3, 5, 2, 4, 4].forEach((v, i) => { const d = new Date(); d.setDate(d.getDate() - (i + 1)); M[dayKey(d)] = v; }); saveJ("mood_log", M);
+      const add = (n, name) => { const d = new Date(); d.setDate(d.getDate() + n); return { id: name, name, date: dayKey(d) }; };
+      saveJ("countdowns", [add(3, "Mom's birthday"), add(0, "Payday"), add(23, "New Apex season"), add(48, "Trip to Orlando")]);
+      saveLists({ todo: [{ id: "1", text: "Clean room", done: false }], remind: [], notes: [] });
+      localStorage.setItem("backup_at", String(Date.now() - 3 * 86400e3));
+      const go = (sel) => setTimeout(() => { switchTab("lab"); if (sel) setTimeout(() => { const e = document.querySelector(sel); if (e) e.scrollIntoView({ block: "start" }); window.scrollBy(0, -70); }, 120); }, 300);
+      if (h === "rank" || h === "lab23") go();
+      if (h === "mind") go("#mind-card");
+      if (h === "countdowns") go(".cd-card");
+      if (h === "privacy") go("#privacy-card");
+      if (h === "reward-badge") setTimeout(() => { switchTab("lab"); rewardPop({ kind: "badge", B: BADGES.find((x) => x.id === "streak7") }); }, 300);
+      if (h === "reward-level") setTimeout(() => { switchTab("lab"); rewardPop({ kind: "level", n: 6 }); }, 300);
+      if (h === "reward-perfect") setTimeout(() => { switchTab("lab"); rewardPop({ kind: "perfect" }); }, 300);
+      if (h === "breath") setTimeout(() => { startBreath(); const el = $("breath"); setTimeout(() => { el.dataset.phase = "in"; }, 50); }, 300);
+      if (h === "quote-holo") setTimeout(() => run("give me a quote"), 300);
+      if (h === "erase1") setTimeout(() => { switchTab("lab"); eraseStep1(); }, 300);
+      if (h === "erase2") setTimeout(() => { switchTab("lab"); eraseStep2("all"); }, 300);
+      if (h === "erase3") setTimeout(() => { switchTab("lab"); eraseStep3("all"); const f = document.querySelector(".g-hold-fill"); if (f) f.style.width = "62%"; }, 300);
+      return; }
     if (location.hash === "#daily" || location.hash === "#daily-done" || location.hash === "#daily-holo") {
       saveJ("challenge_streak", 4);
       if (location.hash === "#daily-done") { const D = dailyState(); D.chores[0].done = true; D.chores[1].done = true; saveDaily(D); completeChallenge(); }
@@ -3464,6 +4101,7 @@
     initProtocols();
     initLab();
     initDaily();
+    initV23();
     renderSuggestions();
     startWave();
     applyMood();
