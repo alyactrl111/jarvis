@@ -3838,12 +3838,26 @@
     const T = themeOf(id), lv = myLevel();
     if (lv < T.lvl) return T.n + " unlocks at level " + T.lvl + ". You're level " + lv + ". Keep at it.";
     localStorage.setItem("theme", T.id);
-    applyTheme(T); renderThemes(); renderWidgetMock(); alfredText = ""; renderAlfred(); blip("done");
+    if (T.id === "bat" || T.id === "noir") localStorage.setItem("bat_pick", T.id);
+    applyTheme(T); renderThemes(); renderModeSw(); renderWidgetMock(); alfredText = ""; renderAlfred(); blip("done");
     if (T.id === "bat" && !witOn()) return "Batcomputer online. Alfred here.";
     if (T.id === "bat") return quip("Batcomputer online.", ["Batcomputer online. The night is ours.", "Batcomputer online. I'll keep the lights low.", "Switching to the Batcomputer. Very dramatic."]);
     if (T.id === "noir") return quip("Signal's up.", ["Signal's up. It's raining, naturally.", "Lens cam on. The city's all yours.", "Red rain mode. I've dimmed the lights."]);
     if (T.id === "jarvis") return quip("Back to the classic look.", ["Back to the classic look. It suits you.", "Classic blue restored."]);
     return T.n + " theme on.";
+  }
+  // One-tap Jarvis / Batman switch in the top bar. Batman = the last Batman look used (Red Rain by default).
+  function renderModeSw() {
+    const id = currentTheme().id, bat = id === "bat" || id === "noir";
+    document.querySelectorAll("#mode-sw button").forEach((b) => b.classList.toggle("on", (b.dataset.mode === "batman") === bat));
+  }
+  function initModeSw() {
+    document.querySelectorAll("#mode-sw button").forEach((b) => b.onclick = () => {
+      const want = b.dataset.mode === "batman" ? (localStorage.getItem("bat_pick") || "noir") : "jarvis";
+      if (currentTheme().id === want) return;
+      const msg = setTheme(want); renderModeSw(); toast(msg);
+    });
+    renderModeSw();
   }
   function renderThemes() {
     const g = $("theme-grid"); if (!g) return;
@@ -4226,7 +4240,7 @@
   function initThemesAndWidget() {
     applyTheme(currentTheme());
     renderAlfred(); setInterval(renderAlfred, 60e3);
-    initCipher(); initJournal();
+    initCipher(); initJournal(); initModeSw();
     const cmo = $("cm-open"); if (cmo) cmo.onclick = openCityMap;
     const cvo = $("cave-open"); if (cvo) cvo.onclick = openCave;
     const cvc = $("cave-close"); if (cvc) cvc.onclick = closeCave;

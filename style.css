@@ -1849,3 +1849,21 @@ html[data-theme="bat"] .cm-open, html[data-theme="noir"] .cm-open { border-radiu
 .cave-close { position: absolute; right: 14px; top: calc(10px + env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(var(--c), .6); background: rgba(0,0,0,.5); color: rgb(var(--c)); font-size: 18px; }
 html[data-theme="noir"] .cave-hud { font-family: "IBM Plex Mono", monospace; }
 body.cave-open { overflow: hidden; }
+
+/* v1.027: Jarvis / Batman switch in the top bar */
+.topbar { gap: 8px; }
+.mode-sw { display: flex; margin-left: auto; margin-right: 6px; border: 1px solid rgba(var(--c), .45); border-radius: 999px; padding: 2px; background: rgba(0,0,0,.35); }
+.mode-sw button { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: rgba(var(--ink), .65); font: 600 11px/1 "Share Tech Mono", monospace; letter-spacing: .06em; text-transform: uppercase; padding: 6px 9px; border-radius: 999px; }
+.mode-sw svg { width: 14px; height: 14px; }
+.mode-sw button[data-mode="batman"] svg { width: 18px; }
+.mode-sw button.on { background: rgb(var(--c)); color: rgb(var(--bg0)); }
+html[data-theme="bat"] .mode-sw { border: 2px solid #000; border-radius: 4px; box-shadow: 2px 2px 0 #000; }
+html[data-theme="bat"] .mode-sw button { border-radius: 2px; }
+html[data-theme="bat"] .mode-sw button.on { background: #ffd200; color: #000; }
+html[data-theme="noir"] .mode-sw button { font-family: "IBM Plex Mono", monospace; }
+@media (max-width: 480px) {
+  .topbar #status-text { display: none; }
+  .topbar .status { padding: 8px; min-width: 0; }
+  .mode-sw { margin-right: 2px; }
+  .mode-sw button { padding: 6px 8px; }
+}
