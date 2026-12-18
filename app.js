@@ -3733,6 +3733,7 @@
     const ring = document.querySelector('textPath[href="#textRing"]'); if (ring) ring.textContent = T.ring || DEFAULT_RING;
     const big = document.querySelector(".greet-big"); if (big) big.textContent = T.greet || "How can I help?";
     const bc = document.querySelector(".boot-corner.tl"); if (bc && bc.firstChild) bc.firstChild.textContent = T.name + " OS ";
+    const tb = document.querySelector('.tabbtn[data-tab="jarvis"]'); if (tb && tb.lastChild) tb.lastChild.textContent = T.id === "bat" ? "Console" : "Jarvis";
     const ver = document.querySelector(".version"); if (ver) ver.textContent = (T.id === "bat" ? "Batcomputer" : "Jarvis") + " v" + verLabel();
   }
   // Returns a sentence for Jarvis to say.
@@ -3833,7 +3834,7 @@
     host.className = "holo " + (spec.tone || "");
     host.innerHTML =
       '<div class="holo-card">' +
-        '<div class="holo-head"><span class="holo-kicker">' + esc(spec.kicker || "JARVIS") + '</span>' +
+        '<div class="holo-head"><span class="holo-kicker">' + esc(spec.kicker || (document.documentElement.dataset.theme === "bat" ? "BATCOMPUTER" : "JARVIS")) + '</span>' +
           '<button class="holo-x" aria-label="Close">✕</button></div>' +
         (spec.img ? '<div class="holo-img" style="background-image:url(\'' + encodeURI(spec.img) + '\')"></div>' : "") +
         (spec.big ? '<p class="holo-big">' + esc(spec.big) + '</p>' : "") +

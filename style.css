@@ -1510,3 +1510,18 @@ html[data-theme="bat"] body.hud .bat-console { display: block; width: 100%; heig
 .orb.thinking .bat-console .bc-ln { animation-duration: .8s; }
 .orb.listening .bat-console .bc-head, .orb.listening .bat-console .bc-key.lit { fill: #ff5252; }
 @media (prefers-reduced-motion: reduce) { .bat-console * { animation: none !important; } }
+
+/* ---- Batcomputer: boot screen + brand mark (original geometric bat, no official logo) ---- */
+.boot-bat { display: none; }
+html[data-theme="bat"] .boot-rings { display: none; }
+html[data-theme="bat"] .boot-bat { display: block; position: absolute; left: 0; right: 0; top: 50%; width: 100%; transform: translateY(-62%); overflow: visible; filter: drop-shadow(3px 3px 0 #000); }
+.boot-bat .bb-wing { fill: rgba(var(--c), 0); stroke: rgb(var(--c)); stroke-width: 2.5; stroke-linejoin: miter; stroke-dasharray: 100; stroke-dashoffset: 100; animation: bbDraw .8s .1s ease-out forwards, bbFill .4s .85s forwards; }
+@keyframes bbDraw { to { stroke-dashoffset: 0; } }
+@keyframes bbFill { to { fill: rgb(var(--c)); stroke: #000; } }
+.boot-bat .bb-scan { stroke: rgba(var(--a), 0.25); stroke-width: 0.6; animation: bcBlink 1.4s steps(2) infinite; }
+html[data-theme="bat"] .boot-pct { top: auto; bottom: -6px; }
+html[data-theme="bat"] body.hud .boot { background: radial-gradient(circle, rgba(118,160,255,0.14) 0.9px, transparent 1.3px) 0 0 / 6px 6px, radial-gradient(ellipse at 50% 35%, #142650, #070b18 70%); }
+.bat-console .bc-sym { fill: rgb(var(--c)); stroke: #000; stroke-width: 6; opacity: 0.9; }
+html[data-theme="bat"] body.hud .brand-dot { width: 22px; height: 12px; border-radius: 0; transform: none; background: rgb(var(--c)); box-shadow: none;
+  clip-path: polygon(50.0% 27.3%, 47.0% 18.2%, 45.5% 30.9%, 40.0% 32.7%, 30.0% 22.7%, 15.0% 19.1%, 3.0% 30.9%, 12.5% 36.4%, 15.5% 50.0%, 23.0% 43.6%, 29.0% 55.5%, 36.0% 47.3%, 43.0% 64.5%, 50.0% 80.0%, 57.0% 64.5%, 64.0% 47.3%, 71.0% 55.5%, 77.0% 43.6%, 84.5% 50.0%, 87.5% 36.4%, 97.0% 30.9%, 85.0% 19.1%, 70.0% 22.7%, 60.0% 32.7%, 54.5% 30.9%, 53.0% 18.2%); }
+html[data-theme="bat"] .tabbtn[data-tab="jarvis"] .ti { display: block; margin: 3px auto 4px; width: 26px; height: 14px; font-size: 0; background: currentColor; clip-path: polygon(50.0% 27.3%, 47.0% 18.2%, 45.5% 30.9%, 40.0% 32.7%, 30.0% 22.7%, 15.0% 19.1%, 3.0% 30.9%, 12.5% 36.4%, 15.5% 50.0%, 23.0% 43.6%, 29.0% 55.5%, 36.0% 47.3%, 43.0% 64.5%, 50.0% 80.0%, 57.0% 64.5%, 64.0% 47.3%, 71.0% 55.5%, 77.0% 43.6%, 84.5% 50.0%, 87.5% 36.4%, 97.0% 30.9%, 85.0% 19.1%, 70.0% 22.7%, 60.0% 32.7%, 54.5% 30.9%, 53.0% 18.2%); }
