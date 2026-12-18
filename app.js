@@ -118,11 +118,15 @@
   // A polite, varied opener for things Jarvis actually does.
   let pendingAck = false;
   const ACKS = ["Right away.", "Of course.", "Certainly.", "On it.", "Done.", "As you wish.", "Very good."];
+  // v1.024: in the Batman themes the assistant becomes an Alfred-style butler (original lines).
+  const ALFRED_ACKS = ["Very good.", "Consider it done.", "Already seen to.", "Right away.", "As you like.", "Of course."];
+  const isAlfred = () => /^(bat|noir)$/.test(document.documentElement.dataset.theme || "");
   function withAck(text) {
     if (!pendingAck) return text;
     pendingAck = false;
     if (/^(sorry|connect|open|this needs|spotify said|please|something went wrong|i couldn|which)/i.test(text)) return text;
-    return ACKS[Math.floor(Math.random() * ACKS.length)] + " " + text;
+    const A = isAlfred() ? ALFRED_ACKS : ACKS;
+    return A[Math.floor(Math.random() * A.length)] + " " + text;
   }
 
   function say(text) {
@@ -138,8 +142,8 @@
         const v = pickVoice();
         if (v) u.voice = v;
         u.lang = v ? v.lang : "en-GB";
-        u.rate = 1.0;
-        u.pitch = 0.95;
+        u.rate = isAlfred() ? 0.94 : 1.0;
+        u.pitch = isAlfred() ? 0.86 : 0.95;
         u.onstart = () => orbState("speaking");
         // the orb "pulses" on each word as it speaks
         u.onboundary = () => { orb.classList.remove("word"); void orb.offsetWidth; orb.classList.add("word"); };
@@ -313,7 +317,7 @@
   }
 
   function parseCommand(raw) {
-    const t = normalize(raw).replace(/^(hey |ok |okay )?jarvis /, "").replace(/ please$/, "").replace(/^please /, "");
+    const t = normalize(raw).replace(/^(hey |ok |okay )?(jarvis|alfred) /, "").replace(/ please$/, "").replace(/^please /, "");
     if (t === "toggle") return { type: "toggle" };
     const alias = getAliases()[t];
     if (alias && normalize(alias) !== t) return parseCommand(alias);
@@ -326,6 +330,10 @@
     if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
     if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
     if (/^(how much (money )?(did i|have i) (make|made)|did i (make|get) (any )?(money|sales))( today)?$/.test(t)) return { type: "shop", kind: "sum" };
+    if (/^(i ate|i just ate|just ate|i(ve| have) eaten|i had (some )?(breakfast|lunch|dinner|food|a meal|a snack))$/.test(t)) return { type: "meal", log: true };
+    if (/^(have i eaten( today)?|did i eat( today)?)$/.test(t)) return { type: "meal", log: false };
+    if (/^(suit up|time to suit up|lets suit up)$/.test(t)) return { type: "suitup" };
+    if (/^(any advice|alfreds? (advice|note)|what would alfred say|what do you think i should do( now)?)$/.test(t)) return { type: "alfred" };
     if (/^(batcomputer|bat computer|batcave|bat cave)( mode| theme| on)?$|^(switch|change|go) to (the )?(batcomputer|bat computer|batcave)( mode| theme)?$/.test(t)) return { type: "theme", id: "bat" };
     let thm = t.match(/^(?:(?:switch|change|go|set) (?:to |the )?(?:theme (?:to )?)?)?(?:the )?(jarvis|classic|normal|default|night ops|night|desert)(?: mode| theme| look)$|^(?:(?:change|switch|set) (?:the )?)?theme (?:to )?(?:the )?(jarvis|classic|normal|night ops|night|desert|batcomputer|bat computer)$/);
     if (thm) { const w = thm[1] || thm[2]; return { type: "theme", id: /night/.test(w) ? "night" : /desert/.test(w) ? "desert" : /bat/.test(w) ? "bat" : "jarvis" }; }
@@ -439,7 +447,7 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type);
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget)/.test(cmd.type) && !connected) {
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -568,6 +576,25 @@
         }
         case "challenge":
           answerChallenge();
+          break;
+        case "meal": {
+          const M = loadJ("meals", {}), k = dayKey();
+          if (cmd.log) {
+            M[k] = (M[k] || 0) + 1; for (const d of Object.keys(M)) if (d < dayKey(new Date(Date.now() - 14 * 864e5))) delete M[d]; saveJ("meals", M);
+            bonusXP("meal", 3, 5, "meal");
+            say(isAlfred() ? pick(["Good. That's one less thing for me to worry about.", "Excellent. A well-fed hero is a useful hero.", "Noted, with some relief."]) : "Logged a meal. Good.");
+          } else say(M[k] ? "Yes, " + M[k] + (M[k] > 1 ? " times" : " time") + " today." : isAlfred() ? "Not that I've seen. Something small, at least?" : "No meals logged today.");
+          renderAlfred();
+          break;
+        }
+        case "suitup": {
+          const P = getProtocols(), g = P.find((x) => /gym/i.test(x.name)) || P[0];
+          say(isAlfred() ? "Suit's pressed. Starting " + (g ? g.name : "your") + " protocol." : "Starting " + (g ? g.name : "your") + " protocol.");
+          if (g) setTimeout(() => runProtocol(g.name), 1800);
+          break;
+        }
+        case "alfred":
+          say(alfredLine());
           break;
         case "theme":
           if (cmd.id) say(setTheme(cmd.id));
@@ -1979,6 +2006,11 @@
       return quip("You're welcome.", ["Always a pleasure.", "Anytime. Literally, I don't sleep.", "Don't mention it. I'll log it anyway."]);
     if (/^(hi|hello|hey|yo|sup|whats up|good evening|good afternoon)( jarvis)?$/.test(t))
       return quip("Hello. How can I help?", [greeting() + ". What are we doing today?", "Hello. I was just organising your to-dos. Mostly by looking at them.", "At your service. As always."]);
+    if (isAlfred()) {
+      if (/^(thanks|thank you|cheers|appreciate it)( alfred)?$/.test(t)) return pick(["Always.", "It's what I'm here for.", "Don't mention it. Now, have you eaten?"]);
+      if (/^(alfred|are you there|you there|hey alfred)$/.test(t)) return pick(["I'm here. I'm always here.", "Right here.", "Yes? I was just tidying up."]);
+      if (/^(who are you|what are you|whats your name|introduce yourself)$/.test(t)) return "Call me Alfred. I keep the lights on, the schedule straight, and you in one piece.";
+    }
     if (/^(are you there|you there|jarvis)$/.test(t)) return quip("I'm here.", ["At your service.", "Present and accounted for.", "Where else would I be?"]);
     if (/^(who are you|what are you|whats your name|introduce yourself)$/.test(t))
       return quip("I'm Jarvis, your assistant.", ["I'm Jarvis. Your personal assistant, running on a phone and a great deal of optimism.", "Jarvis. I handle music, maps, weather and, occasionally, your life choices."]);
@@ -3508,7 +3540,7 @@
     ["smile", "Mood & countdowns", ["mood_log", "countdowns"]],
     ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
     ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
-    ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
+    ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "meals", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
   ];
   const lsKeys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) a.push(localStorage.key(i)); return a; };
   const kb = (keys) => { const b = keys.reduce((s, k) => s + (localStorage.getItem(k) || "").length + k.length, 0); return b < 1024 ? b + " B" : (b / 1024).toFixed(1) + " KB"; };
@@ -3745,7 +3777,8 @@
     const T = themeOf(id), lv = myLevel();
     if (lv < T.lvl) return T.n + " unlocks at level " + T.lvl + ". You're level " + lv + ". Keep at it.";
     localStorage.setItem("theme", T.id);
-    applyTheme(T); renderThemes(); renderWidgetMock(); blip("done");
+    applyTheme(T); renderThemes(); renderWidgetMock(); alfredText = ""; renderAlfred(); blip("done");
+    if (T.id === "bat" && !witOn()) return "Batcomputer online. Alfred here.";
     if (T.id === "bat") return quip("Batcomputer online.", ["Batcomputer online. The night is ours.", "Batcomputer online. I'll keep the lights low.", "Switching to the Batcomputer. Very dramatic."]);
     if (T.id === "noir") return quip("Signal's up.", ["Signal's up. It's raining, naturally.", "Lens cam on. The city's all yours.", "Red rain mode. I've dimmed the lights."]);
     if (T.id === "jarvis") return quip("Back to the classic look.", ["Back to the classic look. It suits you.", "Classic blue restored."]);
@@ -3821,8 +3854,29 @@
     if (DEMO) { toast("Demo: would open Scriptable now."); return; }
     location.href = url;
   }
+  // Alfred's handwritten note under the main screen (Batman themes only).
+  function alfredLine() {
+    const now = new Date(), h = now.getHours(), D = dailyState(), left = D.chores.filter((c) => !c.done).length;
+    const ate = (loadJ("meals", {})[dayKey()] || 0) > 0, time = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (h >= 23 || h < 4) return pick(["It's " + time + ". Even this city sleeps eventually. Bed, please.", "Still up at " + time + "? I'll keep the lights on, but not for much longer.", "The night will still be here tomorrow. You need rest more than it needs you."]);
+    if (h >= 4 && h < 11) return ate ? "Morning. Breakfast done, good. Now, the list." : "Morning. Water first, then something to eat, then the world.";
+    if (!ate && h >= 13) return "Have you eaten today? I'd feel better if you had. Tell me when you have.";
+    if (left) return left + " small job" + (left > 1 ? "s" : "") + " left around the house. I've seen you handle far worse.";
+    if (!D.done) return "Today's challenge is still waiting: " + CHALLENGES[D.ch].t.toLowerCase() + ".";
+    return pick(["Everything's in order. Well done. Truly.", "All done for today. I'm rather proud, if you don't mind me saying."]);
+  }
+  let alfredText = "", alfredAt = 0;
+  function renderAlfred() {
+    const el = $("alfred-note"); if (!el) return;
+    if (!isAlfred()) { el.hidden = true; return; }
+    if (!alfredText || Date.now() - alfredAt > 10 * 60e3) { alfredText = alfredLine(); alfredAt = Date.now(); }
+    el.hidden = false;
+    el.querySelector("span").textContent = alfredText;
+  }
   function initThemesAndWidget() {
     applyTheme(currentTheme());
+    renderAlfred(); setInterval(renderAlfred, 60e3);
+    const an = $("alfred-note"); if (an) an.onclick = () => { alfredText = ""; renderAlfred(); say(alfredText); };
     setInterval(() => { const lt = $("ls-time"); if (lt && document.documentElement.dataset.theme === "noir" && !document.hidden) lt.textContent = new Date().toTimeString().slice(0, 8); }, 1000);
     setInterval(() => { const ck = $("bc-clock"); if (ck && document.documentElement.dataset.theme === "bat" && !document.hidden) ck.textContent = new Date().toTimeString().slice(0, 5); }, 1000);
     const c = $("widget-copy"), s = $("widget-send");

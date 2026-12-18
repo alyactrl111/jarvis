@@ -1694,3 +1694,14 @@ html[data-theme="noir"] body.hud .boot { background: radial-gradient(ellipse 90%
 html[data-theme="noir"] .boot-greet { font-family: "Anton", sans-serif; color: rgb(var(--c)); letter-spacing: 0.3em; font-size: 34px; text-shadow: 0 0 20px rgba(204,24,40,0.7); }
 html[data-theme="noir"] .boot-online { font-family: "IBM Plex Mono", monospace; color: #9aa5ab; }
 html[data-theme="noir"] :is(.boot-log, .boot-corner, .boot-pct) { font-family: "IBM Plex Mono", monospace; }
+
+/* ---- Alfred's note (Batman themes) ---- */
+.alfred-note { display: block; max-width: 330px; margin: 6px auto 0; padding: 10px 14px 8px; text-align: left; border: 0; cursor: pointer; transform: rotate(-1.2deg); position: relative; z-index: 2; }
+.alfred-note[hidden] { display: none; }
+.alfred-note span { display: block; font-size: 15px; line-height: 1.35; }
+.alfred-note i { display: block; text-align: right; font-style: normal; margin-top: 2px; }
+html[data-theme="noir"] .alfred-note { background: #e6dfcf; color: #23201c; box-shadow: 0 8px 18px rgba(0,0,0,0.6); }
+html[data-theme="noir"] .alfred-note :is(span, i) { font-family: "Reenie Beanie", cursive; font-size: 21px; color: #23201c; }
+html[data-theme="noir"] .alfred-note i { color: #8a1a1a; }
+html[data-theme="bat"] .alfred-note { background: rgb(var(--c)); color: #111; border: 2px solid #000; box-shadow: 4px 4px 0 #000; transform: rotate(-1deg); }
+html[data-theme="bat"] .alfred-note :is(span, i) { font-family: "Rajdhani", sans-serif; font-weight: 700; color: #111; }
