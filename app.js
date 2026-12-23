@@ -61,6 +61,7 @@
     if (name === "lists") switchListPane(listPane);
     if (name === "lab") renderLab();
     if (name === "shop") renderShop();
+    if (name === "subs") renderSubs();
   }
 
   // v1.026: lens blink (Red Rain) / screen flicker (Batcomputer) when changing tabs.
@@ -357,6 +358,9 @@
     if (/^(stop focus|end focus|cancel focus)$/.test(t)) return { type: "focus", mins: 0 };
     if (/^(weekly report|my week|how was my week|week in review)$/.test(t)) return { type: "weekly" };
     if (/^(open (the )?lab|the lab|lab)$/.test(t)) return { type: "lab" };
+    if (/\b(subscriptions?|subs)\b/.test(t) && !/^(play|shuffle|put on|remind|note|take a note|make a note|write down)\b|\b(list|to ?do)$/.test(t)) return { type: "subs",
+      kind: /^(add|new|track)\b/.test(t) ? "add" : /\b(next|renew\w*|due|coming up|this week|soon)\b/.test(t) ? "next" : /\b(how much|how many|cost|spend|spending|pay|paying|total|what|whats)\b/.test(t) ? "sum" : "open" };
+    if (/^whats? (is )?(renews|renewing)( next| this week| soon)?$/.test(t)) return { type: "subs", kind: "next" };
     if (/^(open|show|go to) (my |the )?(shop|store)( tab)?$/.test(t)) return { type: "shop", kind: "open" };
     if (/\b(last|latest|most recent) sale\b/.test(t)) return { type: "shop", kind: "last" };
     if (!/^(play|shuffle|put on|add|remind|note)\b/.test(t) && /\b(my )?(sales|gumroad|shop|store|planner sales)\b/.test(t) && /\b(how|any|whats|what|check|show|my|report|update|today|money|made)\b/.test(t)) return { type: "shop", kind: /refresh|update|check/.test(t) ? "refresh" : "sum" };
@@ -482,8 +486,8 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
-        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop)$/.test(cmd.type));
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
+        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop|subs)$/.test(cmd.type));
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|subs|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -711,6 +715,9 @@
           break;
         case "shop":
           await answerShop(cmd.kind);
+          break;
+        case "subs":
+          answerSubs(cmd.kind);
           break;
         case "lab":
           switchTab("lab"); say(quip("Opening the Lab.", ["Welcome to the Lab. Mind the wiring.", "The Lab is open. Try not to blow anything up."]));
@@ -1827,6 +1834,7 @@
     const aiCount = todays(news.safety).length + todays(news.progress).length;
     if (newsAt && aiCount) parts.push("There " + (aiCount > 1 ? "are " + aiCount + " AI stories" : "is 1 AI story") + " today.");
     if (apexData && apexData.battle_royale && apexData.battle_royale.current) parts.push("Apex pubs is on " + apexData.battle_royale.current.map + ".");
+    for (const x of subsComing(3).slice(0, 2)) parts.push(x.s.name + " renews " + subWhen(x.n) + " for " + usd(x.s.cents) + ".");
     if (shopCache && (DEMO || GUMROAD_TOKEN)) parts.push("Your shop made " + usd(shopCache.week.cents) + " in the last 7 days.");
     renderBriefRows(L, due, open);
     return parts.join(" ");
@@ -1847,6 +1855,7 @@
       if (lf) rows.push(["🧹", lf + " quick chore" + (lf > 1 ? "s" : "") + " left", "", ""]); } catch (_) {}
     try { for (const c of getCountdowns().filter((c) => daysUntil(c.date) >= 0 && daysUntil(c.date) <= 7).sort((a, b) => daysUntil(a.date) - daysUntil(b.date)).slice(0, 2))
       rows.push(["⏳", c.name, cdText(daysUntil(c.date)), daysUntil(c.date) <= 1 ? "amber" : "blue"]); } catch (_) {}
+    for (const x of subsComing(3).slice(0, 2)) rows.push(["💳", x.s.name + " renews " + subWhen(x.n), usd(x.s.cents), "amber"]);
     if (new Date().getHours() >= 18 && !loadJ("mood_log", {})[dayKey()]) rows.push(["🙂", "Mood check-in", "in The Lab", ""]);
     if (lastDelta && lastDelta.rp) rows.push(["📈", "RP today: " + (lastDelta.rp > 0 ? "+" : "") + lastDelta.rp.toLocaleString(), "", lastDelta.rp > 0 ? "green" : "red"]);
     if (isWindy()) rows.push(["💨", "Windy", "gusts " + Math.round(wxData.current.wind_gusts_10m) + " mph", "amber"]);
@@ -2796,6 +2805,210 @@
       open: () => switchTab("shop"), openLabel: "SHOP" });
   }
 
+  // ---------- Subscriptions (saved only on this phone) ----------
+  // Each one: { id, name, cents, cycle, date, kind, off }. `date` is any one renewal day
+  // (YYYY-MM-DD or ""); later renewals are worked out from it. `off` = the day it was cancelled.
+  const SUB_CYCLES = { week: ["week", "Every week"], month: ["month", "Every month"], quarter: ["3 months", "Every 3 months"], year: ["year", "Every year"] };
+  const SUB_KINDS = window.SUBS_KINDS || { other: "✨ Other" };
+  const SUB_CATALOG = window.SUBS_CATALOG || [];
+  const isDay = (d) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ""); if (!m || +m[1] < 2000) return false;
+    return dayKey(new Date(+m[1], m[2] - 1, +m[3])) === d;
+  };
+  const demoDay = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dayKey(d); };
+  // The preview (?demo) keeps its samples in memory, so it never touches your real list.
+  let demoSubs = [
+    { id: "d1", name: "Netflix", cents: 1799, cycle: "month", date: demoDay(1), kind: "video", off: "" },
+    { id: "d2", name: "Spotify", cents: 1199, cycle: "month", date: demoDay(6), kind: "music", off: "" },
+    { id: "d3", name: "iCloud+", cents: 299, cycle: "month", date: demoDay(12), kind: "apps", off: "" },
+    { id: "d4", name: "Amazon Prime", cents: 13900, cycle: "year", date: demoDay(74), kind: "shopping", off: "" },
+    { id: "d5", name: "Gym", cents: 2500, cycle: "month", date: "", kind: "fitness", off: "" },
+    { id: "d6", name: "Hulu", cents: 999, cycle: "month", date: "", kind: "video", off: demoDay(-20) },
+  ];
+  function getSubs() {
+    const S = DEMO ? demoSubs : loadJ("subs", []);
+    return (Array.isArray(S) ? S : []).filter((s) => s && s.id && s.name && SUB_CYCLES[s.cycle] && Number.isFinite(s.cents));
+  }
+  function saveSubs(S) { if (DEMO) demoSubs = S; else saveJ("subs", S); }
+  const activeSubs = () => getSubs().filter((s) => !s.off);
+  const subMonthly = (s) => s.cycle === "week" ? s.cents * 52 / 12 : s.cycle === "quarter" ? s.cents / 3 : s.cycle === "year" ? s.cents / 12 : s.cents;
+  const subUsd = (cents) => usd(Math.round(cents));
+  // Next renewal on or after today. A plan that renews on the 31st uses the last day of shorter months.
+  function subNext(s) {
+    if (!isDay(s.date)) return "";
+    const [y, m, d] = s.date.split("-").map(Number), behind = -daysUntil(s.date);
+    if (behind <= 0) return s.date;
+    if (s.cycle === "week") return dayKey(new Date(y, m - 1, d + Math.ceil(behind / 7) * 7));
+    const step = s.cycle === "year" ? 12 : s.cycle === "quarter" ? 3 : 1;
+    for (let k = step; ; k += step) {
+      const last = new Date(y, m + k, 0).getDate();
+      const key = dayKey(new Date(y, m - 1 + k, Math.min(d, last)));
+      if (daysUntil(key) >= 0) return key;
+    }
+  }
+  const subDay = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }); };
+  const subWhen = (n) => n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days";
+  // Active ones with a known date, soonest first.
+  function subsComing(within) {
+    return activeSubs().map((s) => ({ s, next: subNext(s) })).filter((x) => x.next)
+      .map((x) => Object.assign(x, { n: daysUntil(x.next) })).filter((x) => within == null || x.n <= within).sort((a, b) => a.n - b.n);
+  }
+  const subKnown = (name) => SUB_CATALOG.find((c) => normalize(c.name) === normalize(name));
+  function subCancelUrl(s) {
+    const c = subKnown(s.name);
+    return (c && c.manage) || "https://www.google.com/search?q=" + encodeURIComponent("how to cancel " + s.name + " subscription");
+  }
+
+  // One typed line, e.g. "Netflix 17.99 monthly Jan 5", into a subscription (null if there's no name or price).
+  function parseSubLine(line) {
+    let rest = line.replace(/^[\s\-•*]+/, "").trim(), name = "", date = "";
+    const known = SUB_CATALOG.slice().sort((a, b) => b.name.length - a.name.length)
+      .find((c) => rest.toLowerCase().startsWith(c.name.toLowerCase()) && !/^[a-z0-9]/i.test(rest.slice(c.name.length)));
+    if (known) { name = known.name; rest = rest.slice(known.name.length); }
+    const year = new Date().getFullYear();
+    const setDay = (y, m, d) => { const k = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0"); if (isDay(k)) date = k; };
+    rest = rest.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/, (_, y, m, d) => { setDay(+y, +m, +d); return " "; });
+    if (!date) rest = rest.replace(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/, (_, m, d, y) => { setDay(y ? (y.length === 2 ? 2000 + +y : +y) : year, +m, +d); return " "; });
+    if (!date) rest = rest.replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b(?!\.\d)(?:,? (20\d{2})\b)?/i, (_, m, d, y) => {
+      setDay(y ? +y : year, "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m.toLowerCase()) / 3 + 1, +d); return " "; });
+    let cycle = "month";
+    rest = rest.replace(/(?:\/ ?|\b(?:per |an? |every )?)(3 months|quarterly|quarter|weekly|week|wk|yearly|annually|annual|year|yr|monthly|month|mo)\b/i, (_, w) => {
+      cycle = /^(3|q)/i.test(w) ? "quarter" : /^w/i.test(w) ? "week" : /^(y|a)/i.test(w) ? "year" : "month"; return " "; });
+    const price = rest.match(/\$ ?(\d[\d,]*(?:\.\d{1,2})?)/) || rest.match(/(?:^|\s)(\d[\d,]*\.\d{1,2})(?!\d)/) || rest.match(/.*(?:^|\s)(\d[\d,]*)(?=\s|,|$)/);
+    if (!price) return null;
+    const cents = Math.round(Number(price[1].replace(/,/g, "")) * 100);
+    if (!name) {
+      const at = rest.indexOf(price[1], price.index + price[0].length - price[1].length);
+      name = (rest.slice(0, at) + " " + rest.slice(at + price[1].length)).replace(/\$/g, " ").replace(/\b(renews|due|on|usd)\b/gi, " ").replace(/\s+/g, " ").replace(/^[\s,:;\-–|]+|[\s,:;\-–|]+$/g, "");
+    }
+    if (!name || !(cents > 0)) return null;
+    return { name: name.slice(0, 60), cents, cycle, date, kind: known ? known.kind : "other", off: "" };
+  }
+
+  let subsWired = false, subSeq = 0;
+  const newSubId = () => "s" + Date.now().toString(36) + (subSeq++).toString(36);
+  function closeSubForm() { $("subs-form-box").innerHTML = ""; $("subs-add").hidden = false; }
+  function openSubForm(s) {
+    const v = Object.assign({ id: "", name: "", cents: 0, cycle: "month", date: "", kind: "other" }, s);
+    const opts = (o, sel) => Object.entries(o).map(([k, l]) => '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + esc(Array.isArray(l) ? l[1] : l) + '</option>').join("");
+    const box = $("subs-form-box");
+    box.innerHTML = '<form class="subs-form shop-store">' +
+      '<p class="shop-store-h"><b>' + (v.id ? "Edit " + esc(v.name) : "Add a subscription") + '</b></p>' +
+      '<label class="wide">Name<input name="name" type="text" maxlength="60" required autocomplete="off" placeholder="e.g. Netflix" value="' + esc(v.name) + '"></label>' +
+      '<label>Price ($)<input name="price" type="number" inputmode="decimal" min="0.01" max="99999" step="0.01" required placeholder="9.99" value="' + (v.cents ? (v.cents / 100).toFixed(2) : "") + '"></label>' +
+      '<label>How often<select name="cycle">' + opts(SUB_CYCLES, v.cycle) + '</select></label>' +
+      '<label>Next renewal<input name="date" type="date" min="2000-01-01" value="' + esc(subNext(v)) + '"></label>' +
+      '<label>Type<select name="kind">' + opts(SUB_KINDS, v.kind) + '</select></label>' +
+      '<p class="shop-note wide">Not sure of the date? Leave it empty and add it later.</p>' +
+      '<div class="subs-btns wide"><button type="submit" class="shop-btn subs-main">Save</button><button type="button" class="shop-btn ghost" data-close>Close</button>' +
+      (v.id ? '<button type="button" class="shop-btn ghost subs-del" data-del>Delete</button>' : "") + '</div></form>';
+    $("subs-add").hidden = true;
+    const f = box.firstChild;
+    f.querySelector("[data-close]").onclick = closeSubForm;
+    const del = f.querySelector("[data-del]");
+    // Two taps to delete, so a stray tap can't.
+    if (del) del.onclick = () => {
+      if (!del.classList.contains("sure")) { del.classList.add("sure"); del.textContent = "Tap again to delete"; setTimeout(() => { del.classList.remove("sure"); del.textContent = "Delete"; }, 3000); return; }
+      saveSubs(getSubs().filter((x) => x.id !== v.id)); closeSubForm(); renderSubs(); toast("Deleted " + v.name + ".");
+    };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const el = f.elements, name = el.name.value.trim(), cents = Math.round(Number(el.price.value) * 100);
+      if (!name || !(cents > 0)) { toast("Add a name and a price first."); return; }
+      // If the date wasn't changed, keep the original so a "31st" plan doesn't slide to the 28th.
+      const date = el.date.value === subNext(v) && el.cycle.value === v.cycle ? v.date : isDay(el.date.value) ? el.date.value : "";
+      const rec = { id: v.id || newSubId(), name, cents, cycle: el.cycle.value, date, kind: el.kind.value, off: v.off || "" };
+      const S = getSubs();
+      saveSubs(v.id ? S.map((x) => x.id === v.id ? rec : x) : S.concat(rec));
+      closeSubForm(); renderSubs(); toast("Saved " + name + ".");
+    };
+    box.scrollIntoView({ block: "center" });
+    f.elements[v.name ? "price" : "name"].focus({ preventScroll: true });
+  }
+
+  // Bars: what each one costs per month, biggest first.
+  function subsChart(S) {
+    if (S.length < 2) return "";
+    let rows = S.map((s) => [s.name, subMonthly(s)]).sort((a, b) => b[1] - a[1]);
+    if (rows.length > 7) rows = rows.slice(0, 6).concat([[(rows.length - 6) + " others", rows.slice(6).reduce((t, r) => t + r[1], 0)]]);
+    const max = Math.max(...rows.map((r) => r[1]));
+    return '<div class="shop-chart-box"><p class="shop-chart-h">What each one costs per month</p>' + rows.map(([n, c]) =>
+      '<div class="subs-bar" title="' + esc(n + ": " + subUsd(c) + " a month") + '"><span>' + esc(n) + '</span><i><u style="width:' + Math.max(2, c / max * 100).toFixed(1) + '%"></u></i><b>' + subUsd(c) + '</b></div>').join("") + '</div>';
+  }
+  function subCard(s) {
+    const next = subNext(s), n = next ? daysUntil(next) : null, soon = n != null && n <= 3 && !s.off;
+    const when = s.off ? "Cancelled" + (isDay(s.off) ? " " + esc(subDay(s.off)) : "") + ". Saves you " + subUsd(subMonthly(s)) + " a month."
+      : next ? (soon ? "⏰ " : "") + "Renews <b>" + subWhen(n) + "</b> · " + esc(subDay(next)) : "No renewal date yet. Tap Edit to add it.";
+    return '<div class="shop-store subs-card' + (soon ? " soon" : "") + (s.off ? " off" : "") + '">' +
+      '<p class="shop-store-h"><span aria-hidden="true">' + esc((SUB_KINDS[s.kind] || SUB_KINDS.other).split(" ")[0]) + '</span><b>' + esc(s.name) + '</b><em>' + usd(s.cents) + '<small> / ' + SUB_CYCLES[s.cycle][0] + '</small></em></p>' +
+      '<p class="shop-store-s">' + when + '</p><div class="subs-btns" data-id="' + esc(s.id) + '">' +
+      '<button class="shop-btn ghost" data-act="edit">Edit</button>' +
+      (s.off ? '<button class="shop-btn ghost" data-act="on">I have it again</button>'
+        : '<a class="shop-btn ghost" href="' + esc(subCancelUrl(s)) + '" target="_blank" rel="noopener">How to cancel ↗</a><button class="shop-btn ghost" data-act="off">I cancelled it</button>') + '</div></div>';
+  }
+  function renderSubs() {
+    if (!$("tab-subs")) return;
+    if (!subsWired) {
+      subsWired = true;
+      $("subs-add").onclick = () => openSubForm();
+      $("subs-find").innerHTML = (window.SUBS_FIND || []).map((f) =>
+        '<a class="subs-find" href="' + esc(f.url) + '" target="_blank" rel="noopener"><b>' + esc(f.name) + ' ↗</b><span>' + esc(f.why) + '</span></a>').join("");
+      $("subs-quick").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { const c = SUB_CATALOG[b.dataset.i]; openSubForm({ name: c.name, kind: c.kind }); } };
+      $("tab-subs").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-act]"); if (!b) return;
+        const s = getSubs().find((x) => x.id === b.parentNode.dataset.id); if (!s) return;
+        if (b.dataset.act === "edit") { openSubForm(s); return; }
+        const off = b.dataset.act === "off";
+        saveSubs(getSubs().map((x) => x.id === s.id ? Object.assign({}, x, { off: off ? dayKey() : "" }) : x));
+        closeSubForm(); renderSubs();
+        toast(off ? "Moved to Cancelled. Make sure you cancelled with " + s.name + " too." : s.name + " is back on your list.");
+      });
+      $("subs-paste-form").onsubmit = (e) => {
+        e.preventDefault();
+        const box = $("subs-paste"), have = new Set(activeSubs().map((s) => normalize(s.name))), add = [], left = [];
+        let dupes = 0;
+        for (const line of box.value.split("\n").filter((l) => l.trim())) {
+          const s = parseSubLine(line);
+          if (!s) { left.push(line); continue; }
+          const k = normalize(s.name);
+          if (have.has(k)) { dupes++; continue; }
+          have.add(k); add.push(Object.assign({ id: newSubId() }, s));
+        }
+        if (add.length) saveSubs(getSubs().concat(add));
+        box.value = left.join("\n");
+        $("subs-paste-msg").textContent = "Added " + add.length + "." + (dupes ? " Skipped " + dupes + " already on your list." : "") + (left.length ? " The lines still in the box need a name and a price." : "");
+        renderSubs();
+      };
+    }
+    const S = activeSubs(), off = getSubs().filter((s) => s.off), coming = subsComing();
+    const month = S.reduce((t, s) => t + subMonthly(s), 0), week = coming.filter((x) => x.n <= 7);
+    $("subs-summary").innerHTML = !S.length ? "No subscriptions here yet. Tap <b>Add a subscription</b>, or tap ones you have further down."
+      : "You pay about <b>" + subUsd(month) + "</b> a month for " + S.length + " subscription" + (S.length > 1 ? "s" : "") + ".";
+    const tile = (label, big, small) => '<div class="shop-tile"><small>' + label + '</small><b>' + esc(big) + '</b><span>' + esc(small) + '</span></div>';
+    $("subs-stats").innerHTML = !S.length ? "" : '<div class="shop-tiles">' +
+      tile("Per year", subUsd(month * 12), "if nothing changes") +
+      tile("Next 7 days", subUsd(week.reduce((t, x) => t + x.s.cents, 0)), week.length ? week.map((x) => x.s.name).join(", ") : "nothing renews") + '</div>' + subsChart(S);
+    const undated = S.filter((s) => !subNext(s));
+    $("subs-list").innerHTML = S.length ? '<h3 class="shop-h">📅 Renewing next</h3>' + coming.map((x) => subCard(x.s)).concat(undated.map(subCard)).join("") : "";
+    $("subs-off").innerHTML = off.length ? '<h3 class="shop-h">✂️ Cancelled</h3>' + off.map(subCard).join("") : "";
+    const have = new Set(S.map((s) => normalize(s.name)));
+    $("subs-quick").innerHTML = SUB_CATALOG.map((c, i) => have.has(normalize(c.name)) ? "" : '<button class="chip" data-i="' + i + '">+ ' + esc(c.name) + '</button>').join("");
+  }
+
+  function answerSubs(kind) {
+    const go = () => switchTab("subs");
+    if (kind === "add") { go(); openSubForm(); say("Tell me about it here. Name and price are enough."); return; }
+    if (kind === "open") { go(); say(quip("Opening your subscriptions.", ["Your subscriptions. Let's see who's been billing you."])); return; }
+    const S = activeSubs();
+    if (!S.length) { go(); say("I don't have any subscriptions yet. Add one here and I'll keep track."); return; }
+    const coming = subsComing(), month = S.reduce((t, s) => t + subMonthly(s), 0);
+    const line = (x) => x.s.name + " renews " + subWhen(x.n) + " for " + usd(x.s.cents) + ".";
+    showOrGo({ kicker: "SUBSCRIPTIONS", big: subUsd(month) + " A MONTH", sub: S.length + " active", openLabel: "SUBS",
+      rows: coming.slice(0, 5).map((x) => [x.s.name, usd(x.s.cents) + " · " + subWhen(x.n), x.n <= 3 ? "warn" : ""]) }, go);
+    if (kind === "next") say(coming.length ? coming.slice(0, 3).map(line).join(" ") : "None of your subscriptions have a renewal date yet.");
+    else say("You pay about " + subUsd(month) + " a month for " + S.length + " subscription" + (S.length > 1 ? "s" : "") + "." + (coming.length ? " " + line(coming[0]) : ""));
+  }
+
   function renderLab() { renderV23Lab(); renderDaily(); renderVitals(); renderProtocols(); renderMissionLog(); renderFocus(); renderNotebook(); }
 
   // Focus timer (app must stay open, like the sleep timer)
@@ -3602,6 +3815,7 @@
     ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
     ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
     ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "meals", "cipher", "map_pins", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
+    ["restore", "Subscriptions", ["subs"]],
   ];
   const lsKeys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) a.push(localStorage.key(i)); return a; };
   const kb = (keys) => { const b = keys.reduce((s, k) => s + (localStorage.getItem(k) || "").length + k.length, 0); return b < 1024 ? b + " B" : (b / 1024).toFixed(1) + " KB"; };

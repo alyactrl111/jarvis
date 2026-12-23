@@ -23,3 +23,13 @@ Jarvis has a **Shop** tab (the $ button) for your planner business.
 - **Setup (once):** Gumroad → Settings → Advanced → Applications → create an app → Generate access token. Paste it in the Shop tab. It is saved only on your phone.
 - **Products and shop links** live in `shop.js`. Covers and the listing text are in `shop/`.
 - **Never put the planner PDFs in this repo.** It is public, so anyone could download them for free. They live only on Gumroad/Etsy.
+
+## Subs tab (subscriptions)
+
+Every subscription in one place: what it costs, when it renews next, and how to cancel it.
+
+- **Add them** by tapping a common service, typing one in, or pasting a list (one per line, like `Netflix $17.99 monthly Jan 5`).
+- **Heads up:** anything renewing in the next 3 days shows in the Today briefing.
+- **Find ones you forgot:** links to the Apple, Google Play, PayPal and Amazon pages that list them.
+- **Say:** "What are my subscriptions?", "What renews next?", "Add a subscription".
+- **Private:** your list is saved only on your phone (and in backups you save). `subs.js` is public and holds only the service names and links.
