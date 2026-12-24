@@ -3,6 +3,21 @@
 (() => {
   "use strict";
 
+  // Preview links (?demo) get their own throwaway storage, so sample data can
+  // never overwrite the real lists, XP or moods saved on this phone.
+  const localStorage = new URLSearchParams(location.search).has("demo") ? memoryStorage() : window.localStorage;
+  function memoryStorage() {
+    const m = new Map();
+    return {
+      get length() { return m.size; },
+      key: (i) => [...m.keys()][i] ?? null,
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => { m.set(k, String(v)); },
+      removeItem: (k) => { m.delete(k); },
+      clear: () => m.clear(),
+    };
+  }
+
   const CLIENT_ID = (window.JARVIS_CONFIG || {}).SPOTIFY_CLIENT_ID || "";
   // The app's own address, e.g. https://name.github.io/jarvis/
   // This must exactly match the Redirect URI saved in the Spotify dashboard.
@@ -20,7 +35,7 @@
 
   // ---------- small helpers ----------
   const $ = (id) => document.getElementById(id);
-  // Version name: build 22 shows as 1.022 (Sage's naming)
+  // Version name: build 22 shows as 1.022 
   const verLabel = () => { const n = Number(window.JARVIS_VERSION || 0); return n >= 22 ? "1." + String(n).padStart(3, "0") : String(n || "?"); };
   const statusEl = $("status");
   const heardEl = $("heard");
@@ -237,7 +252,11 @@
       body: new URLSearchParams(body),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error_description || data.error || "Token request failed");
+    if (!res.ok) {
+      const err = new Error(data.error_description || data.error || "Token request failed");
+      err.signedOut = data.error === "invalid_grant"; // Spotify ended this sign-in
+      throw err;
+    }
     saveTokens(data);
   }
 
@@ -247,7 +266,8 @@
     // Clean the address bar either way.
     history.replaceState({}, "", REDIRECT_URI);
     if (params.get("error")) throw new Error("Spotify login was cancelled (" + params.get("error") + ")");
-    if (params.get("state") !== localStorage.getItem("pkce_state")) throw new Error("Login check failed, please try again");
+    const expected = localStorage.getItem("pkce_state");
+    if (!expected || params.get("state") !== expected) throw new Error("Login check failed, please try again");
     await tokenRequest({
       client_id: CLIENT_ID,
       grant_type: "authorization_code",
@@ -259,24 +279,34 @@
     localStorage.removeItem("pkce_state");
   }
 
+  // Spotify swaps the refresh token each time it's used, so only one refresh may
+  // run at once. Everyone else waits for that one.
+  let refreshing = null;
+  function refreshToken(refresh) {
+    refreshing = refreshing || tokenRequest({ client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: refresh })
+      .catch((e) => { if (e.signedOut) logout(); throw e; })
+      .finally(() => { refreshing = null; });
+    return refreshing;
+  }
+
   async function getToken() {
     const expiresAt = Number(localStorage.getItem("expires_at") || 0);
     if (Date.now() < expiresAt) return localStorage.getItem("access_token");
     const refresh = localStorage.getItem("refresh_token");
     if (!refresh) return null;
-    await tokenRequest({ client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: refresh });
+    await refreshToken(refresh);
     return localStorage.getItem("access_token");
   }
 
   function logout() {
-    for (const k of ["access_token", "refresh_token", "expires_at", "playlists_cache3", "sp_scope", "sp_me"]) localStorage.removeItem(k);
+    for (const k of ["access_token", "refresh_token", "expires_at", "playlists_cache4", "sp_scope", "sp_me"]) localStorage.removeItem(k);
     setConnected(false);
     setStatus("Spotify not connected");
     renderPlaylists([]);
   }
 
   // ---------- Spotify API ----------
-  async function spotify(method, path, body) {
+  async function spotify(method, path, body, retried = false) {
     const token = await getToken();
     if (!token) { logout(); throw new Error("Please connect Spotify again"); }
     const res = await fetch(API + path, {
@@ -286,7 +316,12 @@
     });
     if (res.status === 204 || res.status === 202) return null;
     const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (_) { /* player commands sometimes answer in plain text */ }
+    if (res.status === 401 && !retried) { // sign-in went stale early: renew it once and try again
+      localStorage.setItem("expires_at", "0");
+      return spotify(method, path, body, true);
+    }
     if (!res.ok) {
       const err = new Error((data && data.error && data.error.message) || "Spotify error " + res.status);
       err.status = res.status;
@@ -297,16 +332,16 @@
   }
 
   async function getPlaylists(force = false) {
-    const cached = JSON.parse(localStorage.getItem("playlists_cache3") || "null");
+    const cached = JSON.parse(localStorage.getItem("playlists_cache4") || "null");
     if (!force && cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.items;
     const items = [];
     let path = "/me/playlists?limit=50";
     while (path && items.length < 500) {
       const page = await spotify("GET", path);
-      for (const p of page.items || []) if (p) items.push({ name: p.name, uri: p.uri, image: p.images && p.images.length ? p.images[p.images.length - 1].url : "", owner: p.owner && p.owner.id, collab: !!p.collaborative });
+      for (const p of page.items || []) if (p) items.push({ id: p.id, name: p.name, uri: p.uri, image: p.images && p.images.length ? p.images[p.images.length - 1].url : "", owner: p.owner && p.owner.id, collab: !!p.collaborative });
       path = page.next ? page.next.replace(API, "") : null;
     }
-    localStorage.setItem("playlists_cache3", JSON.stringify({ at: Date.now(), items }));
+    localStorage.setItem("playlists_cache4", JSON.stringify({ at: Date.now(), items }));
     return items;
   }
 
@@ -865,7 +900,9 @@
     if (e.status === 403 && e.reason === "PREMIUM_REQUIRED") return "This needs Spotify Premium.";
     if (e.status === 403 && /restriction/i.test(e.message || "")) return "Spotify won't allow that on this song right now. Try again in a moment, or from the Spotify app.";
     if (e.status === 403) return "Spotify said no. Make sure your account is added under User Management in the Spotify dashboard.";
-    if (e.status === 401) return "Please connect Spotify again.";
+    if (e.status === 401 || e.signedOut) return "Please connect Spotify again.";
+    if (e.status === 429) return "Spotify is asking us to slow down. Give it a minute, then try again.";
+    if (e instanceof TypeError && /fetch|load|network/i.test(e.message)) return "I couldn't reach the internet. Check your signal and try again.";
     return "Something went wrong: " + e.message;
   }
 
@@ -958,7 +995,7 @@
     if (!m) return null;
     const target = m[2].trim(), tn = normalize(target);
     if (LIST_WORDS.test(tn)) return null;
-    const cache = loadJ("playlists_cache3", null), pls = (cache && cache.items) || [];
+    const cache = loadJ("playlists_cache4", null), pls = (cache && cache.items) || [];
     const hit = bestMatch(target, pls);
     if (!(hit && hit.score >= 0.6) && !/playlist/i.test(r)) return null;
     const what = m[1].trim();
@@ -1025,7 +1062,7 @@
       const ck = li.querySelector(".as-ck");
       ck.checked = !!r.t && !r.dupe && r.on !== false; ck.disabled = !r.t || r.dupe;
       ck.onchange = () => { r.on = ck.checked; paintCount(); };
-      if (r.t && r.t.img) li.querySelector(".as-art").style.backgroundImage = "url('" + encodeURI(r.t.img) + "')";
+      if (r.t && r.t.img) li.querySelector(".as-art").style.backgroundImage = "url('" + safeImg(r.t.img) + "')";
       li.querySelector("b").textContent = r.t ? r.t.name : r.line;
       li.querySelector("small").textContent = r.t ? r.t.artists + (r.dupe ? " · already in playlist" : r.t.score < 0.62 ? " · best guess, check me" : "") : "not found on Spotify";
       ul.appendChild(li);
@@ -1095,9 +1132,12 @@
       sel.value = opt.value;
       let have = new Set(); try { have = await playlistUris(plId(opt.value)); } catch (_) {}
       asFound = [];
-      for (let i = 0; i < ids.length; i += 50) {
-        const r = await spotify("GET", "/tracks?ids=" + ids.slice(i, i + 50).join(","));
-        for (const t of (r && r.tracks) || []) if (t) asFound.push({ line: t.name, t: trackOut(t, 1), dupe: have.has(t.uri) });
+      // One song at a time: Spotify has dropped and restored its many-at-once lookup, and this one never went away.
+      for (let i = 0; i < ids.length; i++) {
+        $("as-note").textContent = "Loading song " + (i + 1) + " of " + ids.length + "…";
+        try { const t = await spotify("GET", "/tracks/" + ids[i]); if (t && t.uri) asFound.push({ line: t.name, t: trackOut(t, 1), dupe: have.has(t.uri) }); }
+        catch (e) { if (e.status !== 404 && e.status !== 400) throw e; asFound.push({ line: "Song " + (i + 1), t: null }); }
+        if (i) await wait(80);
       }
       paintFound();
       $("as-note").textContent = "From your chat link: check the songs, then tap Add. Nothing is added until you do.";
@@ -1266,7 +1306,7 @@
       if (!m || !m.current || !m.current.map) continue;
       const card = document.createElement("div");
       card.className = "map-card";
-      if (m.current.asset) card.style.backgroundImage = "url('" + encodeURI(m.current.asset) + "')";
+      if (m.current.asset) card.style.backgroundImage = "url('" + safeImg(m.current.asset) + "')";
       const tag = mode.key === "ltm" && m.current.eventName ? m.current.eventName.toUpperCase() : mode.label;
       card.innerHTML =
         '<div class="map-body">' +
@@ -1350,6 +1390,10 @@
     box.innerHTML = '<p class="hint">Paste your Apex key at the top first.</p>';
   }
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Feeds are written by other people: only open real web links, never code.
+  const safeLink = (u) => (/^https:\/\//i.test(String(u || "")) ? String(u) : "#");
+  const safeImg = (u) => (/^(https:\/\/|(?![a-z][a-z0-9+.-]*:|\/\/))/i.test(String(u || "")) ? encodeURI(String(u || "")).replace(/['()\\]/g, (c) => "%" + c.charCodeAt(0).toString(16)) : "");
+  const openLink = (u) => { if (safeLink(u) !== "#") window.open(u, "_blank", "noopener"); };
   const num = (v) => (typeof v === "number" ? v.toLocaleString() : esc(v));
 
   // ---------- My stats ----------
@@ -1474,7 +1518,7 @@
       const rankTxt = r.rankName ? r.rankName + (r.rankDiv && r.rankName !== "Apex Predator" && r.rankName !== "Master" ? " " + r.rankDiv : "") : "Unranked";
       let html =
         '<div class="player-card">' +
-          '<div class="rank-img"' + (r.rankImg ? ' style="background-image:url(\'' + encodeURI(r.rankImg) + '\')"' : "") + '>' + (r.rankImg ? "" : "🏆") + '</div>' +
+          '<div class="rank-img"' + (r.rankImg ? ' style="background-image:url(\'' + safeImg(r.rankImg) + '\')"' : "") + '>' + (r.rankImg ? "" : "🏆") + '</div>' +
           '<div><p class="player-name">' + esc(g.name || acct.name) + '</p>' +
           '<p class="player-sub">Level ' + num(g.level) + ' · ' + esc(acct.platform) + '</p>' +
           '<p class="rank-line">' + esc(rankTxt) + (r.rankScore != null ? ' <span>' + num(r.rankScore) + ' RP</span>' : "") + '</p>' +
@@ -1590,8 +1634,8 @@
       newsLoadedAt = Date.now();
       if (!Array.isArray(items) || !items.length) throw new Error("no news");
       box.innerHTML = items.slice(0, 8).map((n) =>
-        '<a class="news" target="_blank" rel="noopener" href="' + esc(n.link || "#") + '">' +
-          '<span class="news-img"' + (n.img ? ' style="background-image:url(\'' + encodeURI(n.img) + '\')"' : "") + '></span>' +
+        '<a class="news" target="_blank" rel="noopener" href="' + esc(safeLink(n.link)) + '">' +
+          '<span class="news-img"' + (n.img ? ' style="background-image:url(\'' + safeImg(n.img) + '\')"' : "") + '></span>' +
           '<span><p class="news-title">' + esc(n.title) + '</p><p class="news-desc">' + esc(n.short_desc || "") + '</p></span>' +
         '</a>').join("") + fallback;
     } catch (_) {
@@ -1655,7 +1699,7 @@
       const b = document.createElement("button");
       b.className = "pl";
       b.innerHTML = '<span class="pl-img"></span><span class="pl-name"></span>';
-      if (pl.image) b.querySelector(".pl-img").style.backgroundImage = "url('" + encodeURI(pl.image) + "')";
+      if (pl.image) b.querySelector(".pl-img").style.backgroundImage = "url('" + safeImg(pl.image) + "')";
       b.querySelector(".pl-name").textContent = pl.name;
       b.onclick = () => run("play " + pl.name);
       grid.appendChild(b);
@@ -1667,9 +1711,9 @@
     $("np-artist").textContent = item ? (item.artists || []).map((a) => a.name).join(", ") : "Pick a playlist below";
     const art = $("np-art");
     const img = item && item.album && item.album.images && item.album.images.length ? item.album.images[0].url : "";
-    art.style.backgroundImage = img ? "url('" + encodeURI(img) + "')" : "";
+    art.style.backgroundImage = img ? "url('" + safeImg(img) + "')" : "";
     // Same cover, blurred, as the page background (like Spotify).
-    $("art-bg-img").style.backgroundImage = img ? "url('" + encodeURI(img) + "')" : "";
+    $("art-bg-img").style.backgroundImage = img ? "url('" + safeImg(img) + "')" : "";
     art.textContent = img ? "" : "♫";
   }
 
@@ -1688,7 +1732,7 @@
 
   let lastState = null;
   const DEMO_DEVICES = [
-    { id: "1", name: "Sage's iPhone", type: "Smartphone", is_active: true, supports_volume: false },
+    { id: "1", name: "My iPhone", type: "Smartphone", is_active: true, supports_volume: false },
     { id: "2", name: "DESKTOP-PC", type: "Computer", is_active: false, supports_volume: true },
   ];
 
@@ -1772,7 +1816,7 @@
     card.hidden = false;
     $("gm-title").textContent = item.name + " · " + (item.artists || []).map((a) => a.name).join(", ");
     const img = item.album && item.album.images && item.album.images.length ? item.album.images[item.album.images.length - 1].url : "";
-    $("gm-art").style.backgroundImage = img ? "url('" + encodeURI(img) + "')" : "";
+    $("gm-art").style.backgroundImage = img ? "url('" + safeImg(img) + "')" : "";
     $("gm-art").textContent = img ? "" : "♫";
     $("gm-play").textContent = isPlaying ? "⏸" : "▶";
   }
@@ -2101,8 +2145,8 @@
       if (!items.length) { box.innerHTML = '<p class="news-empty">' + (newsAt ? "No stories right now." : "Couldn't load news. Tap ↻ to try again.") + "</p>"; continue; }
       const extra = items.length - 1;
       box.innerHTML = items.map((it, n) =>
-        '<a class="news-item" ' + (n > 0 ? "hidden " : "") + 'target="_blank" rel="noopener" href="' + esc(it.link || "#") + '">' +
-          '<span class="news-thumb"' + (it.img ? ' style="background-image:url(\'' + encodeURI(it.img) + '\')"' : "") + '></span>' +
+        '<a class="news-item" ' + (n > 0 ? "hidden " : "") + 'target="_blank" rel="noopener" href="' + esc(safeLink(it.link)) + '">' +
+          '<span class="news-thumb"' + (it.img ? ' style="background-image:url(\'' + safeImg(it.img) + '\')"' : "") + '></span>' +
           '<span><p class="news-t">' + esc(it.title) + '</p><p class="news-when">' + ago(it.at) + '</p></span>' +
         "</a>").join("") + (extra > 0 ? '<button class="news-more">Show ' + extra + " more ▾</button>" : "");
       const more = box.querySelector(".news-more");
@@ -2169,6 +2213,7 @@
     const d = wxData && wxData.daily;
     if (d && d.precipitation_probability_max && d.precipitation_probability_max[0] >= 50) rows.push(["☔", "Rain likely", d.precipitation_probability_max[0] + "% chance", "amber"]);
     for (const r of due.slice(0, 3)) rows.push(["⏰", r.text, "reminder", "amber"]);
+    if (backupDue()) rows.push(["💾", "Save a backup", "takes 10 seconds", "amber", () => { switchTab("lab"); setTimeout(() => $("privacy-card").scrollIntoView({ block: "start" }), 150); }]);
     if (open) rows.push(["☑︎", open + " to-do" + (open > 1 ? "s" : ""), "", ""]);
     const pubs = apexData && apexData.battle_royale && apexData.battle_royale.current;
     if (pubs && pubs.map) rows.push(["▲", "Pubs: " + pubs.map, formatLeft(secsLeft(pubs)).replace(/ \d+s/, ""), ""]);
@@ -2177,7 +2222,7 @@
     ul.innerHTML = "";
     for (const [icon, text, sub, cls, link] of rows) {
       const li = document.createElement("li");
-      if (link) li.onclick = () => window.open(link, "_blank", "noopener");
+      if (link) li.onclick = () => (typeof link === "function" ? link() : openLink(link));
       li.className = "brow " + cls;
       li.innerHTML = '<span class="bi"></span><span class="bt"></span><span class="bs"></span>';
       li.children[0].textContent = icon; li.children[1].textContent = text; li.children[2].textContent = sub;
@@ -2324,13 +2369,18 @@
   }
 
   // ---------- Siri Shortcut: ?say=command runs it, ?listen=1 opens the mic ----------
+  // Anyone can write a link, so commands that change or remove things ask for a tap first.
+  const ASK_FIRST = /^(forget|callme|pladd|plundo)$/;
   function handleShortcut() {
     const q = new URLSearchParams(location.search);
     const cmd = q.get("say"), listen = q.get("listen");
     if (!cmd && !listen) return;
     history.replaceState({}, "", location.pathname);
     switchTab("jarvis");
-    if (cmd) run(cmd);
+    if (cmd && ASK_FIRST.test(parseCommand(cmd).type)) {
+      holo({ kicker: "SAFETY CHECK", big: "RUN THIS COMMAND?", sub: "A link asked me to: “" + cmd.slice(0, 120) + "”", stay: 60000,
+        choices: [{ label: "Yes, do it", pick: () => run(cmd) }, { label: "No, ignore it", ghost: true, pick: () => toast("Ignored.") }] });
+    } else if (cmd) run(cmd);
     else if (listen) { try { startListening(); } catch (_) {} $("orb-label").textContent = "Tap the orb to talk"; }
   }
 
@@ -2672,7 +2722,7 @@
       row.appendChild(b);
     }
   }
-  function bumpPlaylist(id) { const c = loadJ("pl_counts", {}); c[id] = (c[id] || 0) + 1; saveJ("pl_counts", c); }
+  function bumpPlaylist(id) { if (!id) return; const c = loadJ("pl_counts", {}); c[id] = (c[id] || 0) + 1; saveJ("pl_counts", c); }
   function sortByFavourite(lists) {
     const c = loadJ("pl_counts", {});
     return lists.map((p, i) => ({ p, i })).sort((a, b) => ((c[b.p.id] || 0) - (c[a.p.id] || 0)) || (a.i - b.i)).map((x) => x.p);
@@ -2684,7 +2734,7 @@
   function teachCandidates(text) {
     const cands = TEACH_BASE.slice();
     for (const p of getProtocols()) cands.push(p.name + " protocol");
-    const cache = loadJ("playlists_cache3", null);
+    const cache = loadJ("playlists_cache4", null);
     const pls = (cache && (cache.items || cache.lists || cache.data)) || [];
     sortByFavourite(pls).slice(0, 12).forEach((p) => p && p.name && cands.push("Play " + p.name));
     const words = new Set(normalize(text).split(" ").filter((w) => w.length > 2));
@@ -2713,7 +2763,7 @@
     const topCmd = Object.entries(byCmd).sort((a, b) => b[1] - a[1])[0];
     const peak = log.length ? hours.indexOf(Math.max(...hours)) : null;
     const fmtH = (h) => (h % 12 || 12) + (h < 12 ? " AM" : " PM");
-    const cache = loadJ("playlists_cache3", null);
+    const cache = loadJ("playlists_cache4", null);
     const pls = (cache && (cache.items || cache.lists || cache.data)) || [];
     const favId = Object.entries(pc).sort((a, b) => b[1] - a[1])[0];
     const fav = favId && (pls.find((p) => p.id === favId[0]) || {}).name;
@@ -3501,7 +3551,7 @@
     }
     const H = getHabits(); const bh = H.map((h) => ({ h, s: streakOf(h) })).sort((a, b) => b.s - a.s)[0];
     if (bh && bh.s >= 2) out.push(["★", "Best streak: " + bh.h.name + ", " + bh.s + " days.", bh.s >= 7 ? "Frankly heroic." : "Building nicely."]);
-    const pc = loadJ("pl_counts", {}); const cache = loadJ("playlists_cache3", null); const pls = (cache && cache.items) || [];
+    const pc = loadJ("pl_counts", {}); const cache = loadJ("playlists_cache4", null); const pls = (cache && cache.items) || [];
     const fav = Object.entries(pc).sort((a, b) => b[1] - a[1])[0]; const favName = fav && (pls.find((p) => p.id === fav[0]) || {}).name;
     const ml = loadJ("mission_log", {}); const music = {}; Object.values(ml).forEach((d) => (d.music || []).forEach((m) => { music[m] = (music[m] || 0) + 1; }));
     const topM = favName || (Object.entries(music).sort((a, b) => b[1] - a[1])[0] || [])[0];
@@ -3554,7 +3604,7 @@
     box.innerHTML = items.slice(0, 5).map((it, i) => {
       const isPatch = PATCH_RE.test(it.title), fresh = Date.now() - it.at < 2 * 86400e3;
       return '<details class="patch' + (isPatch ? " is-patch" : "") + '"' + (i === 0 && isPatch ? " open" : "") + '><summary><span class="patch-tag">' + (isPatch ? "PATCH" : "NEWS") + '</span><b>' + esc(it.title) + '</b><small>' + (fresh ? "🆕 " : "") + esc(ago(it.at)) + '</small></summary>' +
-        '<p>' + esc(it.desc || "") + '</p><a class="row-link" target="_blank" rel="noopener" href="' + esc(it.link || "#") + '">Read full notes on Steam <span>↗</span></a></details>';
+        '<p>' + esc(it.desc || "") + '</p><a class="row-link" target="_blank" rel="noopener" href="' + esc(safeLink(it.link)) + '">Read full notes on Steam <span>↗</span></a></details>';
     }).join("");
   }
   async function answerPatch() {
@@ -3623,7 +3673,7 @@
   const BIG_NEWS = /\b(announce[sd]?|reveal(s|ed)?|release date|launch(es|ed)?|delay(s|ed)?|shut(s|ting)? down|layoffs?|acquir(es|ed)|cancel(s|led|ed)?|trailer|free|game awards|switch 2|playstation|ps6|xbox|steam|gta|apex|respawn|ea\b)/i;
   function bigGamingNews() {
     return (news.gaming || []).filter((it) => Date.now() - it.at < 12 * 3600e3 && BIG_NEWS.test(it.title)).slice(0, 1)
-      .map((it) => ({ id: "gn:" + it.link, tone: "news", title: "GAMING NEWS", sub: it.title, go: () => window.open(it.link, "_blank", "noopener") }));
+      .map((it) => ({ id: "gn:" + it.link, tone: "news", title: "GAMING NEWS", sub: it.title, go: () => openLink(it.link) }));
   }
 
   // ---------- Daily challenge + quick chores ----------
@@ -3657,8 +3707,8 @@
       const pool = chorePool(), picks = [];
       for (let i = 0; picks.length < 3 && i < 40; i++) { const c = pool[seeded(pool.length, "c" + i)]; if (!picks.includes(c)) picks.push(c); }
       let streak = loadJ("challenge_streak", 0);
-      if (prev && !prev.done) { const y = new Date(); y.setDate(y.getDate() - 1); if (prev.date === dayKey(y)) streak = 0; }
-      if (prev && prev.date !== dayKey() && prev.done === false) streak = 0;
+      const y = new Date(); y.setDate(y.getDate() - 1);
+      if (prev && (!prev.done || prev.date !== dayKey(y))) streak = 0; // missed it, or skipped a day
       saveJ("challenge_streak", streak);
       D = { date: dayKey(), ch: seeded(CHALLENGES.length, "ch"), done: false, swapped: 0, chores: picks.map((t) => ({ t, done: false })) };
       saveJ("daily", D);
@@ -4112,7 +4162,7 @@
 
   // ---------- Privacy panel + backup / restore ----------
   // Never put into a backup file, never restored from one: sign-ins, keys, location, caches.
-  const SECRET_KEYS = ["access_token", "refresh_token", "expires_at", "pkce_verifier", "pkce_state", "apex_key", "gumroad_token"];
+  const SECRET_KEYS = ["access_token", "refresh_token", "expires_at", "pkce_verifier", "pkce_state", "apex_key", "gumroad_token", "sp_scope", "sp_me"];
   const NO_BACKUP = (k) => SECRET_KEYS.includes(k) || k === "wx_loc" || /cache/.test(k) || k === "backup_at";
   const PRIV_GROUPS = [
     ["list", "Lists, reminders & notes", ["lists"]],
@@ -4150,6 +4200,11 @@
     row("folder", "Temporary caches", rest.length ? "saved" : "empty", rest.length ? kb(rest) : "", "dim");
     const at = Number(localStorage.getItem("backup_at")) || 0;
     $("backup-when").textContent = at ? "Last backup: " + new Date(at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "No backup saved yet. I'd recommend one.";
+  }
+  // Worth a nudge once there's a few days of data and no backup in the last two weeks.
+  function backupDue() {
+    const at = Number(localStorage.getItem("backup_at")) || 0;
+    return Object.keys(loadJ("mission_log", {})).length >= 3 && Date.now() - at > 14 * 864e5;
   }
   function backupData() {
     const data = {};
@@ -4791,7 +4846,7 @@
       '<div class="holo-card">' +
         '<div class="holo-head"><span class="holo-kicker">' + esc(spec.kicker || ({ bat: "BATCOMPUTER", noir: "CASE FILE" }[document.documentElement.dataset.theme] || "JARVIS")) + '</span>' +
           '<button class="holo-x" aria-label="Close">✕</button></div>' +
-        (spec.img ? '<div class="holo-img" style="background-image:url(\'' + encodeURI(spec.img) + '\')"></div>' : "") +
+        (spec.img ? '<div class="holo-img" style="background-image:url(\'' + safeImg(spec.img) + '\')"></div>' : "") +
         (spec.big ? '<p class="holo-big">' + esc(spec.big) + '</p>' : "") +
         (spec.sub ? '<p class="holo-sub">' + esc(spec.sub) + '</p>' : "") +
         rows +
@@ -4862,7 +4917,7 @@
     if (sp && Date.now() - sp.at < 2 * 86400e3) out.push({ id: "steam:" + (sp.link || sp.title), title: "NEW APEX PATCH", sub: sp.title, go: () => { switchTab("apex"); switchApexPane("news"); } });
     else {
       const patch = (news.gaming || []).find((it) => /apex/i.test(it.title) && /patch|update|notes|nerf|buff/i.test(it.title) && Date.now() - it.at < 2 * 86400e3);
-      if (patch) out.push({ id: "patch:" + patch.link, title: "NEW APEX PATCH", sub: patch.title, go: () => window.open(patch.link, "_blank", "noopener") });
+      if (patch) out.push({ id: "patch:" + patch.link, title: "NEW APEX PATCH", sub: patch.title, go: () => openLink(patch.link) });
     }
     out.push(...bigGamingNews());
     return out;
@@ -4997,9 +5052,9 @@
       if (location.hash === "#daily-done") { const D = dailyState(); D.chores[0].done = true; D.chores[1].done = true; saveDaily(D); completeChallenge(); }
       setTimeout(() => { if (location.hash === "#daily-holo") run("what's my challenge"); else { switchTab("lab"); } }, 300); return; }
     if (location.hash === "#rp-chart" || location.hash === "#rp-holo") {
-      saveJ("apex_accounts", [{ name: "Naviendha", platform: "PC" }]);
+      saveJ("apex_accounts", [{ name: "DemoPilot", platform: "PC" }]);
       const H = {}; const vals = [10480, 10620, 10590, 10710, 10900, 10850, 10980, 11105, 11060, 11240]; vals.forEach((v, i) => { const d = new Date(); d.setDate(d.getDate() - (vals.length - 1 - i)); H[dayKey(d)] = v; });
-      saveJ("rp_hist_naviendha_PC", H);
+      saveJ("rp_hist_demopilot_PC", H);
       setTimeout(() => { if (location.hash === "#rp-holo") run("how's my rp this week"); else { switchTab("apex"); switchApexPane("stats"); setTimeout(() => document.querySelector(".rp-chart") && document.querySelector(".rp-chart").scrollIntoView({ block: "center" }), 900); } }, 300); return; }
     if (location.hash === "#news-ping") { setTimeout(async () => { await loadTodayNews(); wxAlerts = []; wxData = null; steamNews = { at: Date.now(), items: [] }; news.gaming = [{ title: "The Game Awards 2026: every big announcement and trailer", link: "#", img: "", at: Date.now() - 2 * 3600e3 }]; checkThreats(); }, 300); return; }
     if (location.hash === "#steam") { setTimeout(() => { switchTab("apex"); switchApexPane("news"); }, 300); return; }
@@ -5019,7 +5074,7 @@
       setSleep(0); setTimeout(() => { switchTab("apex"); switchApexPane("squad"); }, 200); return; }
     if (location.hash === "#sleep") { setSleep(30); setTimeout(() => switchTab("music"), 200); return; }
     if (location.hash === "#holo-status") { setTimeout(() => run("status report"), 300); return; }
-    if (location.hash === "#holo-mission") { if (!getAccounts().length) localStorage.setItem("apex_accounts", JSON.stringify([{ name: "Naviendha", platform: "PC" }])); setTimeout(() => run("mission briefing"), 300); return; }
+    if (location.hash === "#holo-mission") { if (!getAccounts().length) localStorage.setItem("apex_accounts", JSON.stringify([{ name: "DemoPilot", platform: "PC" }])); setTimeout(() => run("mission briefing"), 300); return; }
     if (location.hash === "#threat") { setTimeout(() => loadWeather().then(checkThreats), 300); return; }
     const m = location.hash.match(/^#state-(listening|thinking|speaking)$/);
     if (!m) return;
@@ -5281,7 +5336,7 @@
         setTimeout(() => $("addsongs").scrollIntoView({ block: "start" }), 100);
       }, 300);
       if (h.startsWith("apex-")) {
-        if (!getAccounts().length) setAccounts([{ name: "Naviendha", platform: "PC" }, { name: "Account 2", platform: "PC" }]);
+        if (!getAccounts().length) setAccounts([{ name: "DemoPilot", platform: "PC" }, { name: "Account 2", platform: "PC" }]);
         switchTab("apex"); switchApexPane(h.slice(5));
       }
       if (h === "ask") setTimeout(() => { switchTab("jarvis"); heardEl.textContent = "“Play my gym playlist”"; replyEl.textContent = "Playing Gym on your iPhone."; }, 200);
@@ -5301,8 +5356,17 @@
       setStatus(e.message, "error");
     }
 
-    let token = null;
-    try { token = await getToken(); } catch (_) { token = null; }
+    let token = null, waiting = false;
+    try { token = await getToken(); }
+    catch (e) { waiting = !e.signedOut && !!localStorage.getItem("refresh_token"); }
+    if (waiting) {
+      // Still signed in, just no signal. Pick up again when it returns.
+      setConnected(true);
+      setStatus("Spotify is waiting for signal");
+      window.addEventListener("online", () => { getToken().then((t) => { if (t) { setStatus("Spotify connected", "ok"); refreshMusic(); } }).catch(() => {}); });
+      handleShortcut();
+      return;
+    }
     if (!token) {
       setConnected(false);
       if (!statusEl.classList.contains("error")) setStatus("Spotify not connected");
@@ -5318,6 +5382,8 @@
     handleSongLink().catch((e) => toast(friendlyError(e)));
   }
 
+  // Ask the phone not to clear Jarvis's saved data when it's short on space.
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (_) {}
   checkForUpdate();
   init();
 })();
