@@ -1019,7 +1019,7 @@ body.mood-late .core { fill: #cfe9f5; }
 
 /* ===== Shop tab (Gumroad + Etsy) ===== */
 .tabbtn.active[data-tab="shop"] { color: #ffd27a; text-shadow: 0 0 8px rgba(255,210,122,0.6); }
-#tab-shop { font-family: -apple-system, "Segoe UI", sans-serif; }
+#tab-shop, #tab-subs { font-family: -apple-system, "Segoe UI", sans-serif; }
 .shop-help { margin: 12px 0; padding: 14px; border: 1px solid rgba(255,210,122,0.45); background: rgba(255,210,122,0.07); border-radius: 12px; }
 .shop-help p { margin: 0 0 8px; font-size: 15px; line-height: 1.45; color: #dfe9f5; }
 .shop-help b { color: #fff; }
@@ -1069,6 +1069,38 @@ body.mood-late .core { fill: #cfe9f5; }
 .shop-goal-s b { color: #fff; }
 .shop-goal .text-form { margin-top: 6px; }
 .shop-prod-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+
+/* ===== Subscriptions tab (shares the Shop look) ===== */
+.subs-main { border-color: var(--hud); color: #f2f7ff; font-weight: 600; font-size: 16px; padding: 12px 16px; }
+#subs-add[hidden] { display: none; }
+#tab-subs #subs-summary { margin: 0; }
+#tab-subs .shop-h { margin: 10px 0 0; }
+#subs-list > .shop-h, #subs-off > .shop-h { margin-bottom: 10px !important; }
+.subs-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.subs-form .wide, .subs-form .shop-store-h { grid-column: 1 / -1; margin: 0; }
+.subs-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 14px; color: #cfdbe9; }
+.subs-form :is(input, select), .subs-paste textarea { width: 100%; min-width: 0; min-height: 46px; box-sizing: border-box; background: rgba(var(--bg1), 0.75); color: var(--text); color-scheme: dark; border: 1px solid var(--hud-dim); border-radius: 8px; padding: 10px; font: inherit; font-size: 16px; }
+.subs-form :is(input, select):focus, .subs-paste textarea:focus { outline: 2px solid var(--hud); outline-offset: 0; }
+.subs-form input[type="date"] { -webkit-appearance: none; appearance: none; }
+.subs-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.subs-btns .shop-btn.ghost { padding: 9px 11px; color: #cfdbe9; }
+.subs-btns .subs-del { margin-left: auto; }
+.subs-btns .subs-del.sure { color: #fff; background: #b3261e; border-color: #b3261e; }
+.subs-card .shop-store-h b { min-width: 0; overflow-wrap: anywhere; }
+.subs-card .shop-store-h em { margin-left: auto; font-style: normal; font-weight: 700; white-space: nowrap; }
+.subs-card .shop-store-h small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.subs-card.soon .shop-store-s b { color: #ffd27a; }
+.subs-card.off { opacity: 0.75; }
+.subs-bar { display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 10px; margin-top: 9px; font-size: 14px; color: #cfdbe9; }
+.subs-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subs-bar b { color: #f2f7ff; min-width: 52px; text-align: right; }
+.subs-bar i { display: block; height: 14px; }
+.subs-bar u { display: block; height: 100%; background: var(--hud); border-radius: 0 4px 4px 0; }
+.subs-quick { justify-content: flex-start; }
+.subs-finds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.subs-find { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--hud-dim); border-radius: 12px; text-decoration: none; color: #cfdbe9; font-size: 14px; line-height: 1.35; }
+.subs-find b { color: var(--hud); font-size: 16px; }
+.subs-paste { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 /* ---------- v17: Steam patch notes ---------- */
 .steam-box { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .patch { border: 1px solid var(--hud-dim); background: rgba(var(--c2), 0.04); padding: 0; }

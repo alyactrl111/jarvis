@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&family=Anton&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Reenie+Beanie&display=swap" rel="stylesheet">
-  <script src="start.js?v=30"></script>
-  <link rel="stylesheet" href="style.css?v=30">
+  <script src="start.js?v=31"></script>
+  <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
@@ -25,7 +25,7 @@
   <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
   <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.030</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.031</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -280,6 +280,8 @@
         <p class="help-h">🛍 Shop</p>
         <p>"How are my sales?" · "Any sales today?" · "Last sale"</p>
         <p>"Check my shop" (fresh numbers) · "Open my shop"</p>
+        <p class="help-h">💳 Subscriptions</p>
+        <p>"What are my subscriptions?" · "What renews next?" · "Add a subscription"</p>
         <p class="help-h">🛰 Jarvis</p>
         <p>"Status report" · "Run diagnostics"</p>
         <p>"Tell me a joke" · "Who are you?" · "Thank you" · "Good night"</p>
@@ -302,7 +304,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.030</p>
+      <p class="version">Jarvis v1.031</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -748,6 +750,33 @@
       <div id="shop-stores"></div>
     </section>
 
+    <!-- ===== Tab: Subscriptions ===== -->
+    <section id="tab-subs" class="tab">
+      <div><p class="tab-kicker">// 07 · WHAT I PAY FOR</p><h2 class="tab-title">Subscriptions</h2></div>
+      <p id="subs-summary" class="shop-summary"></p>
+      <button id="subs-add" class="shop-btn subs-main" type="button">+ Add a subscription</button>
+      <div id="subs-form-box"></div>
+      <div id="subs-stats"></div>
+      <div id="subs-list"></div>
+      <div id="subs-off"></div>
+
+      <h3 class="shop-h">👆 Tap ones you have</h3>
+      <div id="subs-quick" class="chips subs-quick"></div>
+
+      <h3 class="shop-h">🔎 Find ones you forgot</h3>
+      <p class="shop-note">Jarvis can't see your accounts, so check these pages and add what you find.</p>
+      <div id="subs-find" class="subs-finds"></div>
+      <p class="shop-note">Also search your email for <b>receipt</b>, <b>renewal</b> and <b>free trial</b>, and look for repeat charges on your bank statement.</p>
+
+      <h3 class="shop-h">📋 Paste a list</h3>
+      <form id="subs-paste-form" class="subs-paste">
+        <textarea id="subs-paste" rows="4" aria-label="Subscriptions, one per line" placeholder="One per line, like:&#10;Netflix $17.99 monthly Jan 5&#10;Amazon Prime $139 yearly 3/7"></textarea>
+        <button type="submit" class="shop-btn">Add these</button>
+        <p id="subs-paste-msg" class="shop-note" role="status"></p>
+      </form>
+      <p class="shop-note">🔒 Your list is saved only on this phone. Save a backup in The Lab so you don't lose it.</p>
+    </section>
+
   </main>
   <!-- v1.023 overlays -->
   <div id="breath" class="breath" hidden>
@@ -772,12 +801,14 @@
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
     <button class="tabbtn" data-tab="lab"><span class="ti">⬡</span>Lab</button>
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
+    <button class="tabbtn" data-tab="subs"><span class="ti">↻</span>Subs</button>
   </nav>
 
-  <script src="config.js?v=30"></script>
-  <script src="meta.js?v=30"></script>
-  <script src="shop.js?v=30"></script>
-  <script src="app.js?v=30"></script>
+  <script src="config.js?v=31"></script>
+  <script src="meta.js?v=31"></script>
+  <script src="shop.js?v=31"></script>
+  <script src="subs.js?v=31"></script>
+  <script src="app.js?v=31"></script>
 <div id="cave" class="cave" hidden><canvas id="cave-cv"></canvas><div class="cave-hud"><span id="cave-title">THE CAVE</span><small>drag to look · pinch to zoom</small></div><button id="cave-close" class="cave-close" type="button" aria-label="Close">✕</button></div>
 </body>
 </html>
