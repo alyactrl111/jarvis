@@ -1125,7 +1125,7 @@
       sel.value = opt.value;
       let have = new Set(); try { have = await playlistUris(plId(opt.value)); } catch (_) {}
       asFound = [];
-      // One song at a time: Spotify removed its many-at-once lookup in February 2026.
+      // One song at a time: Spotify has dropped and restored its many-at-once lookup, and this one never went away.
       for (let i = 0; i < ids.length; i++) {
         $("as-note").textContent = "Loading song " + (i + 1) + " of " + ids.length + "…";
         try { const t = await spotify("GET", "/tracks/" + ids[i]); if (t && t.uri) asFound.push({ line: t.name, t: trackOut(t, 1), dupe: have.has(t.uri) }); }
