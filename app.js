@@ -13,6 +13,8 @@
     "user-read-currently-playing",
     "playlist-read-private",
     "playlist-read-collaborative",
+    "playlist-modify-private",
+    "playlist-modify-public",
   ].join(" ");
   const API = "https://api.spotify.com/v1";
 
@@ -56,7 +58,7 @@
     document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     window.scrollTo(0, 0);
     document.body.classList.toggle("music-mode", name === "music");
-    if (name === "music") refreshMusic();
+    if (name === "music") { refreshMusic(); renderAddSongs(); }
     if (name === "today") { loadToday(); renderQuote(); try { markQuoteRead(); } catch (_) {} }
     if (name === "lists") switchListPane(listPane);
     if (name === "lab") renderLab();
@@ -224,6 +226,7 @@
     localStorage.setItem("access_token", data.access_token);
     if (data.refresh_token) localStorage.setItem("refresh_token", data.refresh_token);
     localStorage.setItem("expires_at", String(Date.now() + (data.expires_in - 60) * 1000));
+    if (data.scope) localStorage.setItem("sp_scope", data.scope);
   }
 
   async function tokenRequest(body) {
@@ -265,7 +268,7 @@
   }
 
   function logout() {
-    for (const k of ["access_token", "refresh_token", "expires_at", "playlists_cache2"]) localStorage.removeItem(k);
+    for (const k of ["access_token", "refresh_token", "expires_at", "playlists_cache3", "sp_scope", "sp_me"]) localStorage.removeItem(k);
     setConnected(false);
     setStatus("Spotify not connected");
     renderPlaylists([]);
@@ -293,16 +296,16 @@
   }
 
   async function getPlaylists(force = false) {
-    const cached = JSON.parse(localStorage.getItem("playlists_cache2") || "null");
+    const cached = JSON.parse(localStorage.getItem("playlists_cache3") || "null");
     if (!force && cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.items;
     const items = [];
     let path = "/me/playlists?limit=50";
     while (path && items.length < 500) {
       const page = await spotify("GET", path);
-      for (const p of page.items || []) if (p) items.push({ name: p.name, uri: p.uri, image: p.images && p.images.length ? p.images[p.images.length - 1].url : "" });
+      for (const p of page.items || []) if (p) items.push({ name: p.name, uri: p.uri, image: p.images && p.images.length ? p.images[p.images.length - 1].url : "", owner: p.owner && p.owner.id, collab: !!p.collaborative });
       path = page.next ? page.next.replace(API, "") : null;
     }
-    localStorage.setItem("playlists_cache2", JSON.stringify({ at: Date.now(), items }));
+    localStorage.setItem("playlists_cache3", JSON.stringify({ at: Date.now(), items }));
     return items;
   }
 
@@ -323,6 +326,39 @@
       return;
     }
     await fn(device);
+  }
+
+  // Player commands that recover when Spotify "forgets" the device
+  // (the iPhone puts the Spotify app to sleep and Spotify answers 404 "no active device").
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function player(method, path) {
+    try { return await spotify(method, path); }
+    catch (e) {
+      if (e.status >= 500) { await wait(500); return spotify(method, path); }
+      if (e.status !== 404 && e.reason !== "NO_ACTIVE_DEVICE") throw e;
+      const d = await pickDevice();
+      if (!d) throw e;
+      if (!d.is_active) { try { await spotify("PUT", "/me/player", { device_ids: [d.id], play: false }); await wait(700); } catch (_) {} }
+      return spotify(method, path + (path.includes("?") ? "&" : "?") + "device_id=" + encodeURIComponent(d.id));
+    }
+  }
+  // Fast-forward / rewind. Returns the new position, or null if nothing is playing.
+  async function seekTo(deltaMs, absMs) {
+    const st = await spotify("GET", "/me/player");
+    if (!st || !st.item) return null;
+    const dur = st.item.duration_ms || 0;
+    let pos = absMs != null ? absMs : (st.progress_ms || 0) + deltaMs;
+    pos = Math.round(Math.max(0, Math.min(Math.max(0, dur - 1500), pos)));
+    await player("PUT", "/me/player/seek?position_ms=" + pos);
+    lastState = Object.assign({}, st, { progress_ms: pos });
+    setPlayerUI(lastState);
+    return pos;
+  }
+  const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, five: 5, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, "forty five": 45, fifty: 50, sixty: 60, ninety: 90 };
+  function spokenSeconds(n, unit) {
+    const v = /^\d+$/.test(n) ? Number(n) : NUMW[n];
+    if (!v) return null;
+    return /^min/.test(unit) ? v * 60 : v;
   }
 
   // ---------- understanding what was said ----------
@@ -414,6 +450,9 @@
     if (/^(its )?(game time|gaming mode|game mode|lets play|time to game|lets game)$/.test(t)) return { type: "gametime" };
     const gp = t.match(/^set (?:my )?game(?:ing)? playlist (?:to|as) (.+)$/);
     if (gp) return { type: "setgame", name: gp[1] };
+    // Songs into a playlist ("add goosebumps to Coding Vibe Mix") before to-do adds
+    const sa = parseSongAdd(raw); if (sa) return sa;
+    if (/^(undo that|undo|undo the last song|remove that song|take that off)$/.test(t) && lastSongAdd) return { type: "plundo" };
     // Lists
     let lm = t.match(/^(?:add|put) (.+?) (?:to|on) (?:my |the )?(?:to ?do|to do|todo|list|to ?do list|to do list|todo list|shopping list)$/);
     if (lm) return { type: "listadd", kind: "todo", text: lm[1] };
@@ -436,6 +475,14 @@
     if (/^(news|headlines|whats the news|read (me )?the (news|headlines))$/.test(t)) return { type: "news", which: "" };
     if (/^(pause|stop|stop (the )?music|pause (the )?music)$/.test(t)) return { type: "pause" };
     if (/^(resume|continue|unpause|play|keep playing|play music)$/.test(t)) return { type: "resume" };
+    { const N = "(\\d+|a|an|one|two|three|five|ten|fifteen|twenty|thirty|forty five|forty|fifty|sixty|ninety)";
+      let m = t.match(new RegExp("^(?:fast forward|skip ahead|go forward|jump ahead|forward)(?: (?:by )?" + N + " ?(seconds?|secs?|minutes?|mins?))?$"));
+      if (m) return { type: "seek", delta: (m[1] ? spokenSeconds(m[1], m[2]) || 30 : 30) * 1000 };
+      m = t.match(new RegExp("^(?:rewind|skip back|jump back|go back|back up)(?: (?:by )?" + N + " ?(seconds?|secs?|minutes?|mins?))$")) || (/^rewind$/.test(t) ? [t] : null);
+      if (m) return { type: "seek", delta: -((m[1] ? spokenSeconds(m[1], m[2]) || 15 : 15) * 1000) };
+      m = t.match(/^(?:skip|jump|go) to (\d{1,2})[: ](\d{2})$/);
+      if (m) return { type: "seek", abs: (Number(m[1]) * 60 + Number(m[2])) * 1000 };
+    }
     if (/^(next|skip|next song|skip (this )?(song|track)|next track)$/.test(t)) return { type: "next" };
     if (/^(previous|back|go back|last song|previous (song|track))$/.test(t)) return { type: "previous" };
     if (/^(replay|play (that|this|it) again|restart|restart (the |this )?(song|track)|start (the |this )?(song|track) over|from the top)$/.test(t)) return { type: "replay" };
@@ -481,7 +528,7 @@
       const cmd = parseCommand(text);
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
-      pendingAck = /^(toggle|pause|resume|next|previous|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
+      pendingAck = /^(toggle|pause|resume|next|previous|seek|pladd|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
         (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop)$/.test(cmd.type));
       if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
@@ -490,31 +537,45 @@
       switch (cmd.type) {
         case "toggle": {
           const st = await spotify("GET", "/me/player");
-          if (st && st.is_playing) { await spotify("PUT", "/me/player/pause"); say(quip("Paused.", ["Paused.", "Paused. Enjoy the silence.", "Music on hold."])); }
+          if (st && st.is_playing) { await player("PUT", "/me/player/pause"); say(quip("Paused.", ["Paused.", "Paused. Enjoy the silence.", "Music on hold."])); }
           else { await withDevice((d) => spotify("PUT", "/me/player/play?device_id=" + d.id)); say(quip("Playing.", ["Playing.", "And we're back.", "Resuming the soundtrack."])); }
           break;
         }
         case "pause":
-          await spotify("PUT", "/me/player/pause");
+          await player("PUT", "/me/player/pause");
           say(quip("Paused.", ["Paused.", "Paused. Enjoy the silence.", "Music on hold."]));
           break;
         case "resume":
           await withDevice((d) => spotify("PUT", "/me/player/play?device_id=" + d.id));
           say("Resuming.");
           break;
+        case "pladd":
+          await runSongAdd(cmd);
+          break;
+        case "plundo": {
+          const L = await undoSongAdd();
+          say(L ? "Undone. Removed " + L.uris.length + " song" + (L.uris.length > 1 ? "s" : "") + " from " + L.name + "." : "There's nothing recent to undo.");
+          break;
+        }
+        case "seek": {
+          const pos = await seekTo(cmd.delta || 0, cmd.abs);
+          if (pos == null) { say("Nothing's playing at the moment."); break; }
+          say(cmd.abs != null ? "Jumping to " + fmtMs(pos) + "." : cmd.delta > 0 ? quip("Forward " + Math.round(cmd.delta / 1000) + " seconds.", ["Forward " + Math.round(cmd.delta / 1000) + " seconds.", "Skipping ahead."]) : quip("Back " + Math.round(-cmd.delta / 1000) + " seconds.", ["Back " + Math.round(-cmd.delta / 1000) + " seconds.", "Rewinding a touch."]));
+          break;
+        }
         case "next":
-          await spotify("POST", "/me/player/next");
+          await player("POST", "/me/player/next");
           say(quip("Skipping.", ["Skipping.", "Next. That one wasn't working for me either.", "Skipped. No hard feelings."]));
           break;
         case "replay":
-          await spotify("PUT", "/me/player/seek?position_ms=0");
+          await player("PUT", "/me/player/seek?position_ms=0");
           say(quip("From the top.", ["From the top.", "Once more, from the beginning.", "Encore, as requested."]));
           setTimeout(refreshMusic, 600);
           break;
         case "shufflemode": {
           const st = lastState || await spotify("GET", "/me/player");
           const on = cmd.want == null ? !(st && st.shuffle_state) : cmd.want;
-          await spotify("PUT", "/me/player/shuffle?state=" + on);
+          await player("PUT", "/me/player/shuffle?state=" + on);
           say(on ? quip("Shuffle on.", ["Shuffle on.", "Shuffle on. Chaos, but curated."]) : quip("Shuffle off.", ["Shuffle off.", "Shuffle off. Order restored."]));
           setTimeout(refreshMusic, 600);
           break;
@@ -523,20 +584,20 @@
           const st = lastState || await spotify("GET", "/me/player");
           const cur = (st && st.repeat_state) || "off";
           const next = cmd.want || (cur === "off" ? "context" : cur === "context" ? "track" : "off");
-          await spotify("PUT", "/me/player/repeat?state=" + next);
+          await player("PUT", "/me/player/repeat?state=" + next);
           say(next === "track" ? quip("Repeating this song.", ["Repeating this song.", "On a loop. You must really like this one."]) : next === "context" ? "Repeating the playlist." : "Repeat off.");
           setTimeout(refreshMusic, 600);
           break;
         }
         case "previous":
-          await spotify("POST", "/me/player/previous");
+          await player("POST", "/me/player/previous");
           say(quip("Going back.", ["Going back.", "Once more, with feeling.", "Rewinding."]));
           break;
         case "volume": {
           const state = await spotify("GET", "/me/player");
           const now = (state && state.device && state.device.volume_percent) ?? 50;
           const next = Math.max(0, Math.min(100, now + cmd.delta));
-          await spotify("PUT", "/me/player/volume?volume_percent=" + next);
+          await player("PUT", "/me/player/volume?volume_percent=" + next);
           say("Volume " + next + ".");
           break;
         }
@@ -795,9 +856,254 @@
   function friendlyError(e) {
     if (e.status === 404 || e.reason === "NO_ACTIVE_DEVICE") return "Open the Spotify app for a second so I have somewhere to play, then try again.";
     if (e.status === 403 && e.reason === "PREMIUM_REQUIRED") return "This needs Spotify Premium.";
+    if (e.status === 403 && /restriction/i.test(e.message || "")) return "Spotify won't allow that on this song right now. Try again in a moment, or from the Spotify app.";
     if (e.status === 403) return "Spotify said no. Make sure your account is added under User Management in the Spotify dashboard.";
     if (e.status === 401) return "Please connect Spotify again.";
     return "Something went wrong: " + e.message;
+  }
+
+  // ---------- Add songs to your playlists (v1.028) ----------
+  // Uses this app's own Spotify login. Needs the "edit playlists" permission (one extra sign-in).
+  const hasEditScope = () => /playlist-modify-(private|public)/.test(localStorage.getItem("sp_scope") || "");
+  async function myId() {
+    let id = localStorage.getItem("sp_me");
+    if (!id) { const me = await spotify("GET", "/me"); id = me && me.id; if (id) localStorage.setItem("sp_me", id); }
+    return id;
+  }
+  const plId = (uri) => String(uri || "").split(":").pop();
+  async function editablePlaylists(force) {
+    const [lists, me] = await Promise.all([getPlaylists(force), myId()]);
+    return lists.filter((p) => p.owner === me || p.collab);
+  }
+  // "goosebumps - Travis Scott", "goosebumps by travis scott", "1. goosebumps – Travis Scott"
+  function songParts(line) {
+    let x = String(line || "").replace(/^\s*(\d+[.)]|[-*•·])\s*/, "").trim().replace(/^["“']|["”']$/g, "");
+    let m = x.match(/^(.+?)\s+[-–—]\s+(.+)$/) || x.match(/^(.+?)\s+by\s+(.+)$/i);
+    return m ? { song: m[1].trim(), artist: m[2].trim() } : { song: x, artist: "" };
+  }
+  async function searchTracks(q) {
+    for (let tries = 0; tries < 2; tries++) {
+      try { const r = await spotify("GET", "/search?type=track&limit=5&q=" + encodeURIComponent(q)); return (r && r.tracks && r.tracks.items) || []; }
+      catch (e) { if (e.status === 429 && !tries) { await wait(2000); continue; } throw e; }
+    }
+    return [];
+  }
+  const trackOut = (t, score) => ({ uri: t.uri, name: t.name, artists: (t.artists || []).map((a) => a.name).join(", "), img: t.album && t.album.images && t.album.images.length ? t.album.images[t.album.images.length - 1].url : "", score });
+  // Find the best Spotify match for one line. Returns { ...track, score } or null.
+  async function findTrack(line) {
+    const { song, artist } = songParts(line);
+    if (!song) return null;
+    let items = await searchTracks(artist ? "track:" + song + " artist:" + artist : song);
+    if (!items.length && artist) items = await searchTracks(song + " " + artist);
+    let best = null;
+    items.forEach((t, i) => {
+      const nm = similarity(song, t.name.replace(/\s*[(\[-].*$/, "")) ;
+      const ar = artist ? Math.max(...(t.artists || []).map((a) => similarity(artist, a.name)), 0) : 0.6;
+      const score = nm * 0.65 + ar * 0.3 + (i === 0 ? 0.05 : 0);
+      if (!best || score > best.score) best = trackOut(t, score);
+    });
+    return best && best.score >= 0.45 ? best : null;
+  }
+  async function playlistUris(id) {
+    const have = new Set();
+    let path = "/playlists/" + id + "/items?limit=50";
+    for (let n = 0; path && n < 20; n++) {
+      const page = await spotify("GET", path);
+      for (const x of (page && page.items) || []) { const it = x && (x.item || x.track); if (it && it.uri) have.add(it.uri); }
+      path = page && page.next ? page.next.replace(API, "") : null;
+    }
+    return have;
+  }
+  let lastSongAdd = null;
+  async function addToPlaylist(pl, tracks) {
+    const id = plId(pl.uri);
+    let have = new Set();
+    try { have = await playlistUris(id); } catch (_) {}
+    const fresh = [], seen = new Set();
+    for (const t of tracks) if (!have.has(t.uri) && !seen.has(t.uri)) { seen.add(t.uri); fresh.push(t); }
+    for (let i = 0; i < fresh.length; i += 100) await spotify("POST", "/playlists/" + id + "/items", { uris: fresh.slice(i, i + 100).map((t) => t.uri) });
+    if (fresh.length) lastSongAdd = { id, name: pl.name, uris: fresh.map((t) => t.uri), at: Date.now() };
+    return { added: fresh, dupes: tracks.length - fresh.length };
+  }
+  async function undoSongAdd() {
+    const L = lastSongAdd;
+    if (!L || Date.now() - L.at > 30 * 60000) return null;
+    for (let i = 0; i < L.uris.length; i += 100) await spotify("DELETE", "/playlists/" + L.id + "/items", { items: L.uris.slice(i, i + 100).map((uri) => ({ uri })) });
+    lastSongAdd = null;
+    return L;
+  }
+  function askForEditScope() {
+    const msg = "I need one quick Spotify sign-in so I'm allowed to add songs. Nothing else changes.";
+    if (currentTab === "jarvis") holo({ kicker: "PERMISSION NEEDED", big: "ALLOW ADDING SONGS", sub: msg, choices: [{ label: "Sign in to Spotify", pick: login }, { label: "Not now", ghost: true, pick: () => {} }] });
+    say(msg);
+    renderAddSongs();
+  }
+  // Split "a, b and c" into songs. Without commas, keep it as one (titles like "Black and Yellow").
+  function splitSongs(txt) {
+    const parts = String(txt).split(/\s*[,;\n]\s*/).map((x) => x.replace(/^and\s+/i, "").trim()).filter(Boolean);
+    if (parts.length > 1) { const last = parts[parts.length - 1]; const m = last.match(/^(.+?)\s+and\s+(.+)$/i); if (m && !/\s(by|-)\s/i.test(m[1])) parts.splice(-1, 1, m[1], m[2]); }
+    return parts;
+  }
+  const LIST_WORDS = /^(to ?do|to do|todo|list|to ?do list|todo list|shopping list|reminders?|notes?|my list)$/;
+  function parseSongAdd(raw) {
+    const r = String(raw || "").trim().replace(/[.!?]+$/, "").replace(/^(hey |ok |okay )?(jarvis|alfred)[,!]?\s+/i, "").replace(/^please\s+/i, "");
+    const m = r.match(/^(?:add|put|save|throw)\s+(.+?)\s+(?:to|in|into|on|onto)\s+(?:my\s+|the\s+)?(.+?)(?:\s+playlist)?$/i);
+    if (!m) return null;
+    const target = m[2].trim(), tn = normalize(target);
+    if (LIST_WORDS.test(tn)) return null;
+    const cache = loadJ("playlists_cache3", null), pls = (cache && cache.items) || [];
+    const hit = bestMatch(target, pls);
+    if (!(hit && hit.score >= 0.6) && !/playlist/i.test(r)) return null;
+    const what = m[1].trim();
+    if (/^(this|this song|this track|the current song|current song|whats playing|what's playing|it|that song)$/i.test(what)) return { type: "pladd", current: true, target };
+    return { type: "pladd", songs: splitSongs(what), target };
+  }
+  async function runSongAdd(cmd) {
+    if (!hasEditScope()) { askForEditScope(); return; }
+    const lists = await editablePlaylists();
+    let hit = bestMatch(cmd.target, lists);
+    if (!hit || hit.score < 0.5) { hit = bestMatch(cmd.target, await editablePlaylists(true)); }
+    if (!hit || hit.score < 0.5) { say("I couldn't find a playlist of yours called " + cmd.target + ". I can only add to playlists you own."); return; }
+    const pl = hit.item;
+    let found = [], missing = [];
+    if (cmd.current) {
+      const st = await spotify("GET", "/me/player");
+      if (!st || !st.item) { say("Nothing's playing, so there's nothing to add."); return; }
+      found = [trackOut(st.item, 1)];
+    } else {
+      for (const line of cmd.songs) {
+        let t = await findTrack(line);
+        // Voice without commas: "goosebumps and broccoli" may be two songs.
+        if (cmd.songs.length === 1 && / and /i.test(line) && (!t || t.score < 0.62 || !/\band\b|&/i.test(t.name))) {
+          const two = line.split(/\s+and\s+/i); const a = await findTrack(two[0]), b = await findTrack(two.slice(1).join(" and "));
+          if (a && b) { found.push(a, b); continue; }
+        }
+        if (t) found.push(t); else missing.push(line);
+        await wait(120);
+      }
+    }
+    if (!found.length) { say("I couldn't find " + (missing.length === 1 ? missing[0] : "those songs") + " on Spotify. Try adding the artist, like \"song by artist\"."); return; }
+    const res = await addToPlaylist(pl, found);
+    const n = res.added.length;
+    const line = n === 1 ? "Added " + res.added[0].name + " by " + res.added[0].artists + " to " + pl.name + "."
+      : n ? "Added " + n + " songs to " + pl.name + "." : "Already in " + pl.name + ". Nothing to add.";
+    const extra = (res.dupes && n ? " " + res.dupes + " already there." : "") + (missing.length ? " Couldn't find: " + missing.join(", ") + "." : "");
+    if (currentTab === "jarvis") holo({ kicker: "PLAYLIST · " + pl.name.toUpperCase(), big: n ? "+" + n + " SONG" + (n > 1 ? "S" : "") : "NO CHANGE",
+      rows: res.added.slice(0, 6).map((t) => [t.name, t.artists, "ok"]).concat(missing.slice(0, 3).map((x) => ["NOT FOUND", x, "warn"])),
+      choices: n ? [{ label: "Undo", ghost: true, pick: () => run("undo that") }] : undefined });
+    say(line + extra + (n ? " Say \"undo that\" if I got it wrong." : ""));
+  }
+
+  // Bulk adder on the Music tab: paste a list, check the matches, then add.
+  let asFound = [];
+  async function renderAddSongs() {
+    const box = $("addsongs"); if (!box) return;
+    const allow = $("as-allow"), form = $("as-form");
+    if (!connected && !DEMO) { box.classList.add("off"); $("as-note").textContent = "Connect Spotify first."; allow.hidden = true; form.hidden = true; return; }
+    box.classList.remove("off");
+    if (!DEMO && !hasEditScope()) { allow.hidden = false; form.hidden = true; $("as-note").textContent = "One quick Spotify sign-in lets me add songs to your playlists. Nothing else changes."; return; }
+    allow.hidden = true; form.hidden = false; $("as-note").textContent = "Type or paste songs, one per line. \"Song - Artist\" helps me pick the right one.";
+    const sel = $("as-pl"); if (sel.options.length > 1) return;
+    try {
+      const lists = DEMO ? [{ name: "Coding Vibe Mix", uri: "spotify:playlist:demo1" }, { name: "Gym", uri: "spotify:playlist:demo2" }] : await editablePlaylists();
+      sel.innerHTML = "";
+      for (const p of lists) { const o = document.createElement("option"); o.value = p.uri; o.textContent = p.name; sel.appendChild(o); }
+    } catch (e) { $("as-note").textContent = friendlyError(e); }
+  }
+  function paintFound() {
+    const ul = $("as-results"); ul.innerHTML = "";
+    asFound.forEach((r, i) => {
+      const li = document.createElement("li"); li.className = "as-row" + (r.t ? "" : " miss") + (r.dupe ? " dupe" : "");
+      li.innerHTML = '<input type="checkbox" class="as-ck"><span class="as-art"></span><span class="as-txt"><b></b><small></small></span>';
+      const ck = li.querySelector(".as-ck");
+      ck.checked = !!r.t && !r.dupe && r.on !== false; ck.disabled = !r.t || r.dupe;
+      ck.onchange = () => { r.on = ck.checked; paintCount(); };
+      if (r.t && r.t.img) li.querySelector(".as-art").style.backgroundImage = "url('" + encodeURI(r.t.img) + "')";
+      li.querySelector("b").textContent = r.t ? r.t.name : r.line;
+      li.querySelector("small").textContent = r.t ? r.t.artists + (r.dupe ? " · already in playlist" : r.t.score < 0.62 ? " · best guess, check me" : "") : "not found on Spotify";
+      ul.appendChild(li);
+    });
+    paintCount();
+  }
+  function paintCount() {
+    const n = asFound.filter((r) => r.t && !r.dupe && r.on !== false).length;
+    $("as-actions").hidden = !asFound.length;
+    $("as-add").textContent = "Add " + n + " song" + (n === 1 ? "" : "s");
+    $("as-add").disabled = !n;
+  }
+  async function asFind() {
+    const lines = $("as-text").value.split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 100);
+    if (!lines.length) { toast("Type at least one song."); return; }
+    $("as-find").disabled = true; asFound = []; paintFound();
+    const plUri = $("as-pl").value;
+    let have = new Set();
+    try { if (!DEMO) have = await playlistUris(plId(plUri)); } catch (_) {}
+    for (let i = 0; i < lines.length; i++) {
+      $("as-find").textContent = "Finding " + (i + 1) + " of " + lines.length + "…";
+      let t = null;
+      try { t = DEMO ? demoTrack(lines[i]) : await findTrack(lines[i]); } catch (e) { toast(friendlyError(e)); break; }
+      asFound.push({ line: lines[i], t, dupe: !!(t && have.has(t.uri)) });
+      paintFound();
+      if (!DEMO) await wait(120);
+    }
+    $("as-find").disabled = false; $("as-find").textContent = "Find songs";
+  }
+  function demoTrack(line) {
+    const { song, artist } = songParts(line);
+    if (/zzz/i.test(song)) return null;
+    return { uri: "spotify:track:" + normalize(song).replace(/ /g, ""), name: song.replace(/\b\w/g, (c) => c.toUpperCase()), artists: artist || "Various", img: "demo-cover.png", score: /vice city/i.test(line) ? 0.5 : 0.9 };
+  }
+  async function asAdd() {
+    const pick = asFound.filter((r) => r.t && !r.dupe && r.on !== false).map((r) => r.t);
+    if (!pick.length) return;
+    const sel = $("as-pl"), pl = { uri: sel.value, name: sel.options[sel.selectedIndex].textContent };
+    $("as-add").disabled = true; $("as-add").textContent = "Adding…";
+    try {
+      const res = DEMO ? { added: pick, dupes: 0 } : await addToPlaylist(pl, pick);
+      asFound = []; paintFound(); $("as-text").value = "";
+      $("as-done").hidden = false;
+      $("as-done-t").textContent = "Added " + res.added.length + " song" + (res.added.length === 1 ? "" : "s") + " to " + pl.name + (res.dupes ? " (" + res.dupes + " already there)" : "") + ".";
+      blip("done");
+    } catch (e) { toast(friendlyError(e)); paintCount(); }
+  }
+  // A link like ?addsongs=<playlist id>&t=<track id>,<track id> (made for you in chat).
+  // It never adds on its own: it shows the songs and waits for your tap.
+  async function handleSongLink() {
+    let src = location.search;
+    if (!/addsongs=/.test(src)) { try { src = sessionStorage.getItem("pending_songs") || ""; } catch (_) { src = ""; } }
+    try { sessionStorage.removeItem("pending_songs"); } catch (_) {}
+    const q = new URLSearchParams(src);
+    const pl = q.get("addsongs"), ids = (q.get("t") || "").split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9]{22}$/.test(x)).slice(0, 100);
+    if (!pl || !ids.length) return;
+    if (/addsongs=/.test(location.search)) history.replaceState({}, "", location.pathname);
+    switchTab("music");
+    setTimeout(async () => {
+      const box = $("addsongs"); if (box) box.scrollIntoView({ block: "start" });
+      if (!connected) { toast("Connect Spotify first, then open the link again."); return; }
+      if (!hasEditScope()) { try { sessionStorage.setItem("pending_songs", src); } catch (_) {} askForEditScope(); return; }
+      await renderAddSongs();
+      const sel = $("as-pl"), want = "spotify:playlist:" + pl;
+      const opt = [...sel.options].find((o) => o.value === want || normalize(o.textContent) === normalize(pl));
+      if (!opt) { toast("That playlist isn't one of yours, so I can't add to it."); return; }
+      sel.value = opt.value;
+      let have = new Set(); try { have = await playlistUris(plId(opt.value)); } catch (_) {}
+      asFound = [];
+      for (let i = 0; i < ids.length; i += 50) {
+        const r = await spotify("GET", "/tracks?ids=" + ids.slice(i, i + 50).join(","));
+        for (const t of (r && r.tracks) || []) if (t) asFound.push({ line: t.name, t: trackOut(t, 1), dupe: have.has(t.uri) });
+      }
+      paintFound();
+      $("as-note").textContent = "From your chat link: check the songs, then tap Add. Nothing is added until you do.";
+    }, 600);
+  }
+  function initAddSongs() {
+    const tap = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
+    tap("as-allow", login);
+    tap("as-find", asFind);
+    tap("as-add", asAdd);
+    tap("as-cancel", () => { asFound = []; paintFound(); });
+    tap("as-again", () => { $("as-done").hidden = true; });
+    const sel = $("as-pl"); if (sel) sel.onchange = () => { asFound = []; paintFound(); };
   }
 
   // ---------- microphone ----------
@@ -1496,7 +1802,8 @@
       renderGlanceMusic({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }], album: { images: [{ url: "demo-cover.png" }] } }, true);
       renderNowPlaying({ name: "Blinding Lights", artists: [{ name: "The Weeknd" }], album: { images: [{ url: "demo-cover.png" }] } });
       renderDeviceBtn(DEMO_DEVICES.find((d) => d.is_active));
-      setPlayerUI({ is_playing: true, progress_ms: 83000, shuffle_state: true, repeat_state: "off", item: { duration_ms: 200000 } });
+      lastState = { is_playing: true, progress_ms: 83000, shuffle_state: true, repeat_state: "off", item: { duration_ms: 200000 } };
+      setPlayerUI(lastState);
       renderPlaylists([{ name: "Gym" }, { name: "Chill Vibes" }, { name: "Road Trip" }, { name: "Late Night" }]);
       return;
     }
@@ -2317,7 +2624,7 @@
   }
 
   // ---------- Learning (everything stays on this phone) ----------
-  const userName = () => localStorage.getItem("user_name") || "Sage";
+  const userName = () => localStorage.getItem("user_name") || "Ace";
   const loadJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch (_) { return d; } };
   const saveJ = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   const NO_LEARN = /^(unknown|chat|learned|forget|callme)$/;
@@ -2368,7 +2675,7 @@
   function teachCandidates(text) {
     const cands = TEACH_BASE.slice();
     for (const p of getProtocols()) cands.push(p.name + " protocol");
-    const cache = loadJ("playlists_cache2", null);
+    const cache = loadJ("playlists_cache3", null);
     const pls = (cache && (cache.items || cache.lists || cache.data)) || [];
     sortByFavourite(pls).slice(0, 12).forEach((p) => p && p.name && cands.push("Play " + p.name));
     const words = new Set(normalize(text).split(" ").filter((w) => w.length > 2));
@@ -2397,7 +2704,7 @@
     const topCmd = Object.entries(byCmd).sort((a, b) => b[1] - a[1])[0];
     const peak = log.length ? hours.indexOf(Math.max(...hours)) : null;
     const fmtH = (h) => (h % 12 || 12) + (h < 12 ? " AM" : " PM");
-    const cache = loadJ("playlists_cache2", null);
+    const cache = loadJ("playlists_cache3", null);
     const pls = (cache && (cache.items || cache.lists || cache.data)) || [];
     const favId = Object.entries(pc).sort((a, b) => b[1] - a[1])[0];
     const fav = favId && (pls.find((p) => p.id === favId[0]) || {}).name;
@@ -2981,7 +3288,7 @@
     }
     const H = getHabits(); const bh = H.map((h) => ({ h, s: streakOf(h) })).sort((a, b) => b.s - a.s)[0];
     if (bh && bh.s >= 2) out.push(["★", "Best streak: " + bh.h.name + ", " + bh.s + " days.", bh.s >= 7 ? "Frankly heroic." : "Building nicely."]);
-    const pc = loadJ("pl_counts", {}); const cache = loadJ("playlists_cache2", null); const pls = (cache && cache.items) || [];
+    const pc = loadJ("pl_counts", {}); const cache = loadJ("playlists_cache3", null); const pls = (cache && cache.items) || [];
     const fav = Object.entries(pc).sort((a, b) => b[1] - a[1])[0]; const favName = fav && (pls.find((p) => p.id === fav[0]) || {}).name;
     const ml = loadJ("mission_log", {}); const music = {}; Object.values(ml).forEach((d) => (d.music || []).forEach((m) => { music[m] = (music[m] || 0) + 1; }));
     const topM = favName || (Object.entries(music).sort((a, b) => b[1] - a[1])[0] || [])[0];
@@ -4656,6 +4963,16 @@
 
     document.querySelectorAll(".tabbtn").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
     document.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => run(b.dataset.cmd); });
+    // Fast-forward / rewind buttons and tap-the-bar to jump.
+    document.querySelectorAll("[data-seek]").forEach((b) => { const n = Number(b.dataset.seek); b.onclick = () => run(n > 0 ? "fast forward " + n + " seconds" : "rewind " + -n + " seconds"); });
+    const hit = $("np-bar-hit");
+    if (hit) hit.onclick = async (e) => {
+      const st = lastState, dur = st && st.item && st.item.duration_ms;
+      if (!dur) { toast(connected ? "Nothing's playing at the moment." : "Connect Spotify first."); return; }
+      const r = hit.getBoundingClientRect(), frac = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      if (DEMO) { setPlayerUI(Object.assign({}, st, { progress_ms: frac * dur })); return; }
+      try { await seekTo(0, frac * dur); blip("tap"); } catch (err) { toast(friendlyError(err)); }
+    };
     document.querySelectorAll("[data-say]").forEach((b) => { b.onclick = () => run(b.dataset.say); });
     // Music background style: "cover" (sharp, slowly moving) or "blur" (backup)
     const applyBg = (style) => {
@@ -4723,6 +5040,7 @@
 
     initApex();
     initTodayAndLists();
+    initAddSongs();
 
     if (DEMO) {
       // Preview mode: sample data, no accounts needed. #music / #apex / #ask pick what to show.
@@ -4740,6 +5058,14 @@
         switchTab("lists"); if (h === "lists-remind") switchListPane("remind");
       }
       if (h === "music-devices") { switchTab("music"); showDeviceList(true); }
+      if (h === "pladd-holo") setTimeout(() => { heardEl.textContent = "“Add goosebumps, Black Beatles and Caroline to Coding Vibe Mix”"; holo({ kicker: "PLAYLIST · CODING VIBE MIX", big: "+3 SONGS", rows: [["Goosebumps", "Travis Scott", "ok"], ["Black Beatles", "Rae Sremmurd", "ok"], ["Caroline", "Aminé", "ok"]], choices: [{ label: "Undo", ghost: true, pick: () => {} }] }); typeOut(replyEl, "Added 3 songs to Coding Vibe Mix. Say \"undo that\" if I got it wrong."); }, 300);
+      if (h === "addsongs" || h === "addsongs-found" || h === "addsongs-done") setTimeout(async () => {
+        switchTab("music"); await renderAddSongs();
+        $("as-text").value = "goosebumps - Travis Scott\nBroccoli - DRAM\nBlack Beatles - Rae Sremmurd\nCaroline - Aminé\nSexy Magic - CA7RIEL & Paco Amoroso\nCome Down To Vice City - Heri Santana\nzzz unknown song";
+        if (h !== "addsongs") { await asFind(); asFound[1].dupe = true; paintFound(); }
+        if (h === "addsongs-done") await asAdd();
+        setTimeout(() => $("addsongs").scrollIntoView({ block: "start" }), 100);
+      }, 300);
       if (h.startsWith("apex-")) {
         if (!getAccounts().length) setAccounts([{ name: "Naviendha", platform: "PC" }, { name: "Account 2", platform: "PC" }]);
         switchTab("apex"); switchApexPane(h.slice(5));
@@ -4766,6 +5092,7 @@
     if (!token) {
       setConnected(false);
       if (!statusEl.classList.contains("error")) setStatus("Spotify not connected");
+      if (/addsongs=/.test(location.search)) { try { sessionStorage.setItem("pending_songs", location.search); } catch (_) {} history.replaceState({}, "", location.pathname); setTimeout(() => toast("Connect Spotify first. I'll show the songs right after."), 800); }
       handleShortcut();
       return;
     }
@@ -4774,6 +5101,7 @@
     getPlaylists().catch(() => {}); // warm up the playlist list
     refreshMusic();
     handleShortcut();
+    handleSongLink().catch((e) => toast(friendlyError(e)));
   }
 
   checkForUpdate();
