@@ -1096,6 +1096,17 @@ body.mood-late .core { fill: #cfe9f5; }
 .subs-bar b { color: #f2f7ff; min-width: 52px; text-align: right; }
 .subs-bar i { display: block; height: 14px; }
 .subs-bar u { display: block; height: 100%; background: var(--hud); border-radius: 0 4px 4px 0; }
+.subs-notes { margin-top: 10px; }
+.subs-notes ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.subs-notes li { display: flex; align-items: center; gap: 8px; padding: 6px 0 6px 10px; margin-bottom: 4px; border-left: 3px solid var(--hud); font-size: 15px; line-height: 1.35; color: #f2f7ff; }
+.subs-notes li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.subs-notes li small { margin-left: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.subs-notes li button { flex: none; min-width: 40px; min-height: 36px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; border-radius: 8px; }
+.subs-notes li button.sure { color: #fff; background: #b3261e; padding: 0 10px; }
+.subs-notes form { display: flex; gap: 8px; }
+.subs-notes input { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; background: rgba(var(--bg1), 0.75); color: var(--text); border: 1px solid var(--hud-dim); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 16px; }
+.subs-notes input:focus { outline: 2px solid var(--hud); outline-offset: 0; }
+.subs-notes form .shop-btn { min-width: 44px; padding: 0; font-size: 20px; }
 .subs-quick { justify-content: flex-start; }
 .subs-finds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .subs-find { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--hud-dim); border-radius: 12px; text-decoration: none; color: #cfdbe9; font-size: 14px; line-height: 1.35; }

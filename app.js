@@ -429,6 +429,8 @@
     if (/^(stop focus|end focus|cancel focus)$/.test(t)) return { type: "focus", mins: 0 };
     if (/^(weekly report|my week|how was my week|week in review)$/.test(t)) return { type: "weekly" };
     if (/^(open (the )?lab|the lab|lab)$/.test(t)) return { type: "lab" };
+    const sn = subNoteCommand(raw);
+    if (sn) return { type: "subs", note: sn };
     if (/\b(subscriptions?|subs)\b/.test(t) && !/^(play|shuffle|put on|remind|note|take a note|make a note|write down)\b|\b(list|to ?do)$/.test(t)) return { type: "subs",
       kind: /^(add|new|track)\b/.test(t) ? "add" : /\b(next|renew\w*|due|coming up|this week|soon)\b/.test(t) ? "next" : /\b(how much|how many|cost|spend|spending|pay|paying|total|what|whats)\b/.test(t) ? "sum" : "open" };
     if (/^whats? (is )?(renews|renewing)( next| this week| soon)?$/.test(t)) return { type: "subs", kind: "next" };
@@ -816,7 +818,7 @@
           await answerShop(cmd.kind);
           break;
         case "subs":
-          answerSubs(cmd.kind);
+          if (cmd.note) answerSubNote(cmd.note); else answerSubs(cmd.kind);
           break;
         case "lab":
           switchTab("lab"); say(quip("Opening the Lab.", ["Welcome to the Lab. Mind the wiring.", "The Lab is open. Try not to blow anything up."]));
@@ -3237,6 +3239,7 @@
   // ---------- Subscriptions (saved only on this phone) ----------
   // Each one: { id, name, cents, cycle, date, kind, off }. `date` is any one renewal day
   // (YYYY-MM-DD or ""); later renewals are worked out from it. `off` = the day it was cancelled.
+  // `notes` (optional) = [{ id, t, at }], oldest first.
   const SUB_CYCLES = { week: ["week", "Every week"], month: ["month", "Every month"], quarter: ["3 months", "Every 3 months"], year: ["year", "Every year"] };
   const SUB_KINDS = window.SUBS_KINDS || { other: "✨ Other" };
   const SUB_CATALOG = window.SUBS_CATALOG || [];
@@ -3247,7 +3250,7 @@
   const demoDay = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dayKey(d); };
   // The preview (?demo) keeps its samples in memory, so it never touches your real list.
   let demoSubs = [
-    { id: "d1", name: "Netflix", cents: 1799, cycle: "month", date: demoDay(1), kind: "video", off: "" },
+    { id: "d1", name: "Netflix", cents: 1799, cycle: "month", date: demoDay(1), kind: "video", off: "", notes: [{ id: "n1", t: "Shared with my sister", at: Date.now() }, { id: "n2", t: "Price went up, check the cheaper plan", at: Date.now() }] },
     { id: "d2", name: "Spotify", cents: 1199, cycle: "month", date: demoDay(6), kind: "music", off: "" },
     { id: "d3", name: "iCloud+", cents: 299, cycle: "month", date: demoDay(12), kind: "apps", off: "" },
     { id: "d4", name: "Amazon Prime", cents: 13900, cycle: "year", date: demoDay(74), kind: "shopping", off: "" },
@@ -3346,7 +3349,7 @@
       if (!name || !(cents > 0)) { toast("Add a name and a price first."); return; }
       // If the date wasn't changed, keep the original so a "31st" plan doesn't slide to the 28th.
       const date = el.date.value === subNext(v) && el.cycle.value === v.cycle ? v.date : isDay(el.date.value) ? el.date.value : "";
-      const rec = { id: v.id || newSubId(), name, cents, cycle: el.cycle.value, date, kind: el.kind.value, off: v.off || "" };
+      const rec = Object.assign({}, v, { id: v.id || newSubId(), name, cents, cycle: el.cycle.value, date, kind: el.kind.value, off: v.off || "" });
       const S = getSubs();
       saveSubs(v.id ? S.map((x) => x.id === v.id ? rec : x) : S.concat(rec));
       closeSubForm(); renderSubs(); toast("Saved " + name + ".");
@@ -3364,6 +3367,19 @@
     return '<div class="shop-chart-box"><p class="shop-chart-h">What each one costs per month</p>' + rows.map(([n, c]) =>
       '<div class="subs-bar" title="' + esc(n + ": " + subUsd(c) + " a month") + '"><span>' + esc(n) + '</span><i><u style="width:' + Math.max(2, c / max * 100).toFixed(1) + '%"></u></i><b>' + subUsd(c) + '</b></div>').join("") + '</div>';
   }
+  const subNotes = (s) => (Array.isArray(s.notes) ? s.notes : []).filter((n) => n && n.id && n.t);
+  function addSubNote(id, text) {
+    const t = String(text || "").trim().slice(0, 300); if (!t) return false;
+    saveSubs(getSubs().map((x) => x.id === id ? Object.assign({}, x, { notes: subNotes(x).concat({ id: newSubId(), t, at: Date.now() }) }) : x));
+    return true;
+  }
+  // Notes sit right on the card, with a box that's always ready for the next one.
+  function subNotesHtml(s) {
+    const N = subNotes(s);
+    return '<div class="subs-notes">' + (N.length ? '<ul>' + N.map((n) => '<li><span>' + esc(n.t) + (n.at ? '<small>' + esc(new Date(n.at).toLocaleDateString([], { month: "short", day: "numeric" })) + '</small>' : "") + '</span>' +
+      '<button type="button" data-note-del="' + esc(n.id) + '" aria-label="Delete note">✕</button></li>').join("") + '</ul>' : "") +
+      '<form data-note-form="' + esc(s.id) + '"><input type="text" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="📝 Add a note…" aria-label="Add a note to ' + esc(s.name) + '"><button type="submit" class="shop-btn" aria-label="Save note">+</button></form></div>';
+  }
   function subCard(s) {
     const next = subNext(s), n = next ? daysUntil(next) : null, soon = n != null && n <= 3 && !s.off;
     const when = s.off ? "Cancelled" + (isDay(s.off) ? " " + esc(subDay(s.off)) : "") + ". Saves you " + subUsd(subMonthly(s)) + " a month."
@@ -3373,7 +3389,7 @@
       '<p class="shop-store-s">' + when + '</p><div class="subs-btns" data-id="' + esc(s.id) + '">' +
       '<button class="shop-btn ghost" data-act="edit">Edit</button>' +
       (s.off ? '<button class="shop-btn ghost" data-act="on">I have it again</button>'
-        : '<a class="shop-btn ghost" href="' + esc(subCancelUrl(s)) + '" target="_blank" rel="noopener">How to cancel ↗</a><button class="shop-btn ghost" data-act="off">I cancelled it</button>') + '</div></div>';
+        : '<a class="shop-btn ghost" href="' + esc(subCancelUrl(s)) + '" target="_blank" rel="noopener">How to cancel ↗</a><button class="shop-btn ghost" data-act="off">I cancelled it</button>') + '</div>' + subNotesHtml(s) + '</div>';
   }
   function renderSubs() {
     if (!$("tab-subs")) return;
@@ -3383,7 +3399,25 @@
       $("subs-find").innerHTML = (window.SUBS_FIND || []).map((f) =>
         '<a class="subs-find" href="' + esc(f.url) + '" target="_blank" rel="noopener"><b>' + esc(f.name) + ' ↗</b><span>' + esc(f.why) + '</span></a>').join("");
       $("subs-quick").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { const c = SUB_CATALOG[b.dataset.i]; openSubForm({ name: c.name, kind: c.kind }); } };
+      $("tab-subs").addEventListener("submit", (e) => {
+        const f = e.target.closest("[data-note-form]"); if (!f) return;
+        e.preventDefault();
+        const id = f.dataset.noteForm;
+        if (!addSubNote(id, f.elements[0].value)) { f.elements[0].focus(); return; }
+        renderSubs();
+        // Keep the cursor in the same box, so you can type another straight away.
+        const again = [...document.querySelectorAll("[data-note-form]")].find((x) => x.dataset.noteForm === id);
+        if (again) again.elements[0].focus({ preventScroll: true });
+      });
       $("tab-subs").addEventListener("click", (e) => {
+        const nd = e.target.closest("[data-note-del]");
+        if (nd) {
+          // Two taps to delete, like the rest of the tab.
+          if (!nd.classList.contains("sure")) { nd.classList.add("sure"); nd.textContent = "Delete?"; setTimeout(() => { nd.classList.remove("sure"); nd.textContent = "✕"; }, 3000); return; }
+          const sid = nd.closest(".subs-notes").querySelector("form").dataset.noteForm;
+          saveSubs(getSubs().map((x) => x.id === sid ? Object.assign({}, x, { notes: subNotes(x).filter((n) => n.id !== nd.dataset.noteDel) }) : x));
+          renderSubs(); return;
+        }
         const b = e.target.closest("[data-act]"); if (!b) return;
         const s = getSubs().find((x) => x.id === b.parentNode.dataset.id); if (!s) return;
         if (b.dataset.act === "edit") { openSubForm(s); return; }
@@ -3422,6 +3456,20 @@
     $("subs-off").innerHTML = off.length ? '<h3 class="shop-h">✂️ Cancelled</h3>' + off.map(subCard).join("") : "";
     const have = new Set(S.map((s) => normalize(s.name)));
     $("subs-quick").innerHTML = SUB_CATALOG.map((c, i) => have.has(normalize(c.name)) ? "" : '<button class="chip" data-i="' + i + '">+ ' + esc(c.name) + '</button>').join("");
+  }
+
+  // "Add a note to Netflix: shared with my sister" -> { id, name, text }, or null if it isn't about a saved subscription.
+  function subNoteCommand(raw) {
+    const m = String(raw).trim().replace(/^(?:hey |ok |okay )?(?:jarvis|alfred)[,\s]+/i, "").match(/^(?:please )?(?:(?:add|make|take|put) )?(?:a |another )?note (?:to|for|on|about) (?:my |the )?(.+)$/i);
+    if (!m) return null;
+    const s = activeSubs().concat(getSubs().filter((x) => x.off)).sort((a, b) => b.name.length - a.name.length)
+      .find((x) => m[1].toLowerCase().startsWith(x.name.toLowerCase()) && !/^[a-z0-9]/i.test(m[1].slice(x.name.length)));
+    return s && { id: s.id, name: s.name, text: m[1].slice(s.name.length).replace(/^[\s:,;.\-–]+(?:(?:that|saying|says)\s+)?/i, "").replace(/^(?:subscription|sub)\b[\s:,]*/i, "") };
+  }
+  function answerSubNote(n) {
+    if (!addSubNote(n.id, n.text)) { switchTab("subs"); say("What should the note say? Type it on the " + n.name + " card."); return; }
+    if (currentTab === "subs") renderSubs();
+    say("Noted on " + n.name + ": " + n.text + ".");
   }
 
   function answerSubs(kind) {
