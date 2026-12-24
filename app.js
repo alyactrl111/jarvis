@@ -567,7 +567,7 @@
       const cmd = parseCommand(text);
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
-      pendingAck = /^(toggle|pause|resume|next|previous|seek|pladd|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
+      pendingAck = /^(toggle|pause|resume|next|previous|seek|pladd|plcopy|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
         (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop|subs)$/.test(cmd.type));
       if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|subs|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
@@ -590,6 +590,9 @@
           break;
         case "pladd":
           await runSongAdd(cmd);
+          break;
+        case "plcopy":
+          await runPlaylistCopy(cmd);
           break;
         case "plundo": {
           const L = await undoSongAdd();
@@ -999,8 +1002,77 @@
     const hit = bestMatch(target, pls);
     if (!(hit && hit.score >= 0.6) && !/playlist/i.test(r)) return null;
     const what = m[1].trim();
+    const src = playlistSource(what);
+    if (src) return { type: "plcopy", source: src, target };
     if (/^(this|this song|this track|the current song|current song|whats playing|what's playing|it|that song)$/i.test(what)) return { type: "pladd", current: true, target };
     return { type: "pladd", songs: splitSongs(what), target };
+  }
+  // "add the nonstop pop playlist from gta 5 to my mix": a whole playlist, never a song search (v1.030)
+  // Song lists Jarvis knows by heart (titles and artists only), for radio stations and the like.
+  const KNOWN_LISTS = [
+    { name: "Non-Stop-Pop FM (GTA V)", keys: ["non stop pop", "nonstop pop", "non stop pop fm", "nonstop pop fm", "gta pop radio", "gta 5 pop radio", "gta v pop radio"],
+      songs: ["Pure Shores - All Saints", "1 Thing - Amerie", "Gimme More - Britney Spears", "The Rhythm of the Night - Corona", "Glamorous - Fergie", "Adult Education - Hall & Oates", "Don't Wanna Fall In Love - Jane Child", "Work Freemasons - Kelly Rowland", "Scandalous - Mis-Teeq", "Lady (Hear Me Tonight) - Modjo", "Anthem - N-Joi", "West End Girls - Pet Shop Boys", "Only Girl (In The World) - Rihanna", "With Every Heartbeat - Robyn", "Music Sounds Better With You - Stardust", "Everything She Wants - Wham!", "I Want It That Way - Backstreet Boys", "Meet Me Halfway - The Black Eyed Peas", "On Our Own - Bobby Brown", "Smalltown Boy - Bronski Beat", "Me & U - Cassie", "Days Go By - Dirty Vegas", "Wait - Robert Howard", "Feel Good Inc. - Gorillaz", "New Sensation - INXS", "Alright - Jamiroquai", "Applause - Lady Gaga", "Living In A Box - Living In A Box", "Tennis Court - Lorde", "Bad Girls - M.I.A.", "Midnight City - M83", "Cooler Than Me - Mike Posner", "The Time Is Now - Moloko", "Tape Loop - Morcheeba", "Moves Like Jagger - Maroon 5", "Promises, Promises - Naked Eyes", "Send Me an Angel - Real Life", "Kids - Robbie Williams", "Something Got Me Started - Simply Red", "Let's Go All the Way - Sly Fox", "6 Underground - Sneaker Pimps", "Tell It to My Heart - Taylor Dayne"] },
+  ];
+  // Returns the source name if the words describe a playlist/station rather than songs.
+  function playlistSource(what) {
+    const w = String(what || "").trim();
+    let m = w.match(/^(?:all\s+)?(?:the\s+)?(?:songs|tracks|music)\s+(?:from|in|on|off)\s+(?:the\s+|my\s+)?(.+)$/i);
+    if (m) return m[1].replace(/\s+playlist$/i, "").trim();
+    m = w.match(/^(?:the\s+|my\s+|a\s+)?(?:whole\s+|entire\s+)?(.+?)\s+(?:playlist|radio station|radio|station|soundtrack|album)(?:\s+(?:from|in|on|off)\s+(.+))?$/i);
+    if (m) return (m[1] + (m[2] ? " " + m[2] : "")).trim();
+    if (knownList(w)) return w;
+    return null;
+  }
+  function knownList(name) {
+    const n = normalize(name).replace(/\b(the|from|in|on|playlist|radio|station|fm|of)\b/g, " ").replace(/\s+/g, " ").trim();
+    for (const L of KNOWN_LISTS) for (const k of L.keys) {
+      const kn = normalize(k);
+      if (n.includes(kn.replace(/ fm$/, "")) || similarity(n, kn) > 0.8) return L;
+    }
+    return null;
+  }
+  async function runPlaylistCopy(cmd) {
+    if (!hasEditScope()) { askForEditScope(); return; }
+    const lists = await editablePlaylists();
+    const hit = bestMatch(cmd.target, lists);
+    if (!hit || hit.score < 0.5) { say("I couldn't find a playlist of yours called " + cmd.target + ". I can only add to playlists you own."); return; }
+    const dest = hit.item;
+    // 1. A list Jarvis knows: open the paste panel filled in, so you check every match.
+    const known = knownList(cmd.source);
+    if (known) { openBulkWith(dest, known.songs, "From " + known.name + ": " + known.songs.length + " songs. Check the matches, then tap Add."); say("I know that one: " + known.songs.length + " songs from " + known.name + ". I've lined them up on the Music tab. Check them, then tap Add."); return; }
+    // 2. One of your own playlists: Spotify lets me read those.
+    const all = await getPlaylists();
+    const src = bestMatch(cmd.source, all.filter((p) => p.uri !== dest.uri));
+    if (src && src.score >= 0.7) {
+      let uris = null;
+      try { uris = [...(await playlistUris(src.item.id))]; } catch (_) { uris = null; }
+      if (uris && uris.length) {
+        const have = await playlistUris(dest.id), fresh = uris.filter((u) => !have.has(u));
+        if (!fresh.length) { say("Everything in " + src.item.name + " is already in " + dest.name + "."); return; }
+        holo({ kicker: "COPY PLAYLIST", big: "+" + fresh.length + " SONG" + (fresh.length > 1 ? "S" : ""), sub: "From " + src.item.name + " into " + dest.name + (uris.length - fresh.length ? " (" + (uris.length - fresh.length) + " already there)" : "") + ".", stay: 60000,
+          choices: [{ label: "Add them", pick: () => copyUris(dest, fresh, src.item.name) }, { label: "Cancel", ghost: true, pick: () => toast("Nothing added.") }] });
+        say("Found " + src.item.name + ". Tap Add them to copy " + fresh.length + " song" + (fresh.length > 1 ? "s" : "") + " into " + dest.name + ".");
+        return;
+      }
+    }
+    // 3. Anything else: be honest, never guess a song.
+    holo({ kicker: "PLAYLIST NOT AVAILABLE", big: "CAN'T READ IT", sub: "Spotify only lets me see the songs inside playlists you own or collaborate on. Ask Claude in chat for the \"" + cmd.source.slice(0, 60) + "\" song list and paste it on the Music tab.", stay: 20000,
+      choices: [{ label: "Open the paste box", pick: () => openBulkWith(dest, [], "Paste the song list here, one per line.") }] });
+    say("I can't read the songs in " + cmd.source + ". Spotify only shows me playlists you own. Ask Claude in chat for the song list and paste it on the Music tab.");
+  }
+  async function copyUris(dest, uris, fromName) {
+    const tracks = uris.map((u) => ({ uri: u, name: "", artists: "" }));
+    const res = await addToPlaylist(dest, tracks);
+    say("Added " + res.added.length + " songs from " + fromName + " to " + dest.name + ". Say \"undo that\" to take them off.");
+  }
+  async function openBulkWith(dest, songs, note) {
+    switchTab("music");
+    await renderAddSongs();
+    const sel = $("as-pl"); if (sel) sel.value = dest.uri;
+    if ($("as-text")) $("as-text").value = songs.join("\n");
+    if (note && $("as-note")) $("as-note").textContent = note;
+    const box = $("addsongs"); if (box && box.scrollIntoView) box.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (songs.length && hasEditScope()) asFind();
   }
   async function runSongAdd(cmd) {
     if (!hasEditScope()) { askForEditScope(); return; }
@@ -2370,7 +2442,7 @@
 
   // ---------- Siri Shortcut: ?say=command runs it, ?listen=1 opens the mic ----------
   // Anyone can write a link, so commands that change or remove things ask for a tap first.
-  const ASK_FIRST = /^(forget|callme|pladd|plundo)$/;
+  const ASK_FIRST = /^(forget|callme|pladd|plcopy|plundo)$/;
   function handleShortcut() {
     const q = new URLSearchParams(location.search);
     const cmd = q.get("say"), listen = q.get("listen");
