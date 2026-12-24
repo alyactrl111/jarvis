@@ -29,6 +29,7 @@ Jarvis has a **Shop** tab (the $ button) for your planner business.
 Every subscription in one place: what it costs, when it renews next, and how to cancel it.
 
 - **Add them** by tapping a common service, typing one in, or pasting a list (one per line, like `Netflix $17.99 monthly Jan 5`).
+- **Notes:** every subscription has an "Add a note" box. Type and press Enter, as many as you like. Or say "Add a note to Netflix: shared with my sister".
 - **Heads up:** anything renewing in the next 3 days shows in the Today briefing.
 - **Find ones you forgot:** links to the Apple, Google Play, PayPal and Amazon pages that list them.
 - **Say:** "What are my subscriptions?", "What renews next?", "Add a subscription".
