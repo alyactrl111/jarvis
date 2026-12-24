@@ -14,9 +14,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&family=Anton&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Reenie+Beanie&display=swap" rel="stylesheet">
-  <script>window.JARVIS_VERSION = 28;</script>
+  <script>window.JARVIS_VERSION = 29;</script>
   <script>try { var th = localStorage.getItem("theme"); if (th && th !== "jarvis") document.documentElement.dataset.theme = th; } catch (e) {}</script>
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=29">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
@@ -24,7 +24,7 @@
   <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
   <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.028</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.029</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -291,6 +291,7 @@
         <p>Don't understand something? I'll ask what you meant and remember it.</p>
         <p>"Focus for 25 minutes" · "Weekly report" · "Open the lab"</p>
         <p>"What's my challenge?" · "Challenge done" · "What chores?" · "Did the dishes"</p>
+        <p>"Add goosebumps to Coding Vibe Mix" · "Add this song to Gym" · "Fast forward" · "Rewind 30 seconds"</p>
         <p>"What level am I?" · "Breathe" · "I feel good" · "How long until my birthday?" · "Give me a quote" · "Privacy panel"</p>
         <p>"Be serious" turns the jokes off · "Be funny" turns them back on</p>
         <p class="help-h">🎙️ Hey Siri, Jarvis</p>
@@ -302,7 +303,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.028</p>
+      <p class="version">Jarvis v1.029</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -436,9 +437,14 @@
           </g>
           <circle cx="166" cy="40" r="3" class="d-led" id="dash-led"/>
         </svg>
-        <div class="np-progress" aria-hidden="true">
-          <div class="np-bar"><span id="np-fill"></span></div>
-          <div class="np-times"><span id="np-pos">0:00</span><span id="np-dur">0:00</span></div>
+        <div class="np-progress">
+          <div class="np-bar-hit" id="np-bar-hit" role="slider" aria-label="Song position: tap to jump" tabindex="0"><div class="np-bar"><span id="np-fill"></span></div></div>
+          <div class="np-times"><span id="np-pos">0:00</span>
+            <span class="np-seek">
+              <button type="button" data-seek="-15" aria-label="Rewind 15 seconds"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/><text x="12.4" y="15.2" class="seek-n">15</text></svg></button>
+              <button type="button" data-seek="30" aria-label="Fast forward 30 seconds"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"/><text x="11.6" y="15.2" class="seek-n">30</text></svg></button>
+            </span>
+            <span id="np-dur">0:00</span></div>
         </div>
         <div class="controls soft">
           <button data-cmd="shuffle" id="shuffle-btn" class="mini" aria-label="Shuffle" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 4.8C14.3 16 15.5 17 17.5 17H21M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M14.3 8.4C15.1 7.5 16.1 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
@@ -462,6 +468,21 @@
       <h3 class="sub-title">Your playlists</h3>
       <div id="playlist-grid" class="playlist-grid">
         <p class="hint">Connect Spotify to see your playlists.</p>
+      </div>
+
+      <div class="addsongs" id="addsongs">
+        <h3 class="sub-title">Add songs to a playlist</h3>
+        <p class="as-note" id="as-note"></p>
+        <button id="as-allow" class="as-allow" type="button" hidden>Allow adding songs · Spotify sign-in</button>
+        <div id="as-form" hidden>
+          <label class="as-lbl">Playlist <select id="as-pl"></select></label>
+          <textarea id="as-text" rows="5" placeholder="goosebumps - Travis Scott&#10;Broccoli - DRAM&#10;Black Beatles - Rae Sremmurd" spellcheck="false" autocapitalize="off"></textarea>
+          <button id="as-find" class="as-find" type="button">Find songs</button>
+          <ul id="as-results" class="as-results"></ul>
+          <div id="as-actions" class="as-actions" hidden><button id="as-cancel" type="button">Clear</button><button id="as-add" class="as-go" type="button">Add 0 songs</button></div>
+          <div id="as-done" class="as-done" hidden><span id="as-done-t"></span> <button id="as-again" type="button">OK</button></div>
+          <p class="as-tip">Or just say it: "add goosebumps to Coding Vibe Mix" · "add this song to Gym" · "undo that"</p>
+        </div>
       </div>
 
       <div class="bg-style" role="group" aria-label="Background style">
@@ -782,11 +803,11 @@
     <button class="tabbtn" data-tab="subs"><span class="ti">↻</span>Subs</button>
   </nav>
 
-  <script src="config.js?v=28"></script>
-  <script src="meta.js?v=28"></script>
-  <script src="shop.js?v=28"></script>
-  <script src="subs.js?v=28"></script>
-  <script src="app.js?v=28"></script>
+  <script src="config.js?v=29"></script>
+  <script src="meta.js?v=29"></script>
+  <script src="shop.js?v=29"></script>
+  <script src="subs.js?v=29"></script>
+  <script src="app.js?v=29"></script>
 <div id="cave" class="cave" hidden><canvas id="cave-cv"></canvas><div class="cave-hud"><span id="cave-title">THE CAVE</span><small>drag to look · pinch to zoom</small></div><button id="cave-close" class="cave-close" type="button" aria-label="Close">✕</button></div>
 </body>
 </html>

@@ -1900,3 +1900,41 @@ html[data-theme="noir"] .mode-sw button { font-family: "IBM Plex Mono", monospac
   .mode-sw { margin-right: 2px; }
   .mode-sw button { padding: 6px 8px; }
 }
+
+/* v1.028: fast-forward / rewind + tap the bar to jump */
+.np-bar-hit { padding: 10px 0; margin: -10px 0; cursor: pointer; touch-action: manipulation; }
+.np-bar-hit:active .np-bar { height: 6px; }
+.np-times { align-items: center; }
+.np-seek { display: flex; gap: 18px; }
+.np-seek button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255,255,255,0.06); color: rgba(233,251,255,0.85); padding: 0; }
+.np-seek button:active { transform: scale(0.92); background: rgba(255,255,255,0.12); }
+.np-seek .ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.np-seek .seek-n { font: 700 7px "Rajdhani", sans-serif; fill: currentColor; stroke: none; text-anchor: middle; }
+
+/* v1.028: add songs to a playlist */
+.addsongs { margin: 18px 0 10px; padding: 16px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.09); background: linear-gradient(180deg, rgba(14,26,40,0.5), rgba(8,14,24,0.7)); position: relative; z-index: 1; }
+.addsongs .sub-title { margin-top: 0; }
+.addsongs.off { opacity: 0.6; }
+.as-note { margin: 0 0 10px; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.as-lbl { display: flex; align-items: center; gap: 10px; font: 13px "Share Tech Mono", monospace; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 8px; }
+.as-lbl select, .addsongs textarea { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: rgba(3,10,18,0.7); color: #e9f2ff; font: 15px "Rajdhani", sans-serif; color-scheme: dark; }
+.addsongs textarea { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.4; }
+.as-find, .as-allow, .as-go { width: 100%; margin-top: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--hud, #4fd8ff); background: rgba(79,216,255,0.1); color: #e9fbff; font: 600 16px "Rajdhani", sans-serif; letter-spacing: 0.06em; }
+.as-find:disabled, .as-go:disabled { opacity: 0.45; }
+.as-results { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.as-row { display: grid; grid-template-columns: 22px 40px 1fr; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.04); }
+.as-ck { width: 20px; height: 20px; accent-color: var(--hud, #4fd8ff); }
+.as-art { width: 40px; height: 40px; border-radius: 6px; background: rgba(255,255,255,0.08) center/cover; }
+.as-txt { min-width: 0; display: flex; flex-direction: column; }
+.as-txt b { font: 600 15px "Rajdhani", sans-serif; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-txt small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-row.miss { opacity: 0.55; }
+.as-row.miss small { color: #ff9aa4; }
+.as-row.dupe small { color: #ffe0a8; }
+.as-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 8px; }
+.as-actions button { margin-top: 0; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #e9f2ff; font: 600 15px "Rajdhani", sans-serif; }
+.as-actions .as-go { border-color: #7be3a1; background: rgba(123,227,161,0.14); color: #d8ffe8; }
+.as-done { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(123,227,161,0.12); color: #d8ffe8; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.as-done button { padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(123,227,161,0.6); background: none; color: #d8ffe8; }
+.as-tip { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.as-actions[hidden], .as-done[hidden], #as-form[hidden], .as-allow[hidden] { display: none; }
