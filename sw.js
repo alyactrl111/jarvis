@@ -2,7 +2,7 @@
 // phone so it opens with no signal. Live data (Spotify, Apex, weather, news) is
 // never stored here; those requests go straight to the internet as before.
 const CACHE = "jarvis-shell-v1";
-const SHELL = ["./", "index.html", "style.css", "app.js", "config.js", "meta.js", "shop.js", "manifest.json", "icon-180.png", "icon-512.png", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css"];
+const SHELL = ["./", "index.html", "style.css", "start.js", "app.js", "config.js", "meta.js", "shop.js", "manifest.json", "icon-180.png", "icon-512.png", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

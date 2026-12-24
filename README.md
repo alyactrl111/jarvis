@@ -1,6 +1,6 @@
 # Jarvis
 
-Sage's personal voice assistant web app (iPhone home-screen app).
+A personal voice assistant web app (iPhone home-screen app).
 
 - **Jarvis tab:** tap the orb and talk ("Play my gym playlist", "What's the Apex map?")
 - **Music tab:** Spotify controls and playlists
