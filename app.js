@@ -2232,6 +2232,17 @@
     }).sort((a, b) => b.at - a.at).slice(0, 150);
   }
 
+  // The ready-made file: a job in Jarvis's own GitHub collects every feed once an hour (tools/fetch-ainews.mjs),
+  // so the phone makes one request, to GitHub only. If the file is missing or over 6 hours old,
+  // the app asks the feed service instead. Returns { feed address: stories }.
+  async function aiReady() {
+    try {
+      const r = await withTimeout(fetch(window.AI_NEWS.ready, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" }), 8000);
+      const d = r.ok ? await r.json() : null;
+      return d && d.feeds && Date.now() - d.at < 6 * 3600e3 ? d.feeds : {};
+    } catch (_) { return {}; }
+  }
+
   // Resolves after the first pass. The free feed service sometimes turns away a few feeds
   // ("too many new feeds"), so those are asked again quietly, waiting longer each time (8, 20, 45, 90 seconds).
   function loadAiNews(force = false) {
@@ -2246,19 +2257,19 @@
     aiRetrying = false;
     aiLoading = (async () => {
       if (DEMO) { aiNews = { at: Date.now(), ok: total, items: mergeAi(A.sample(), []) }; return; }
-      const left = await aiPass(A.feeds, 0);
+      const left = await aiPass(A.feeds, 0, await aiReady());
       if (left.length && left.length < total) { aiRetrying = true; aiRetry(run, left, total - left.length); }
     })().finally(() => { aiLoading = null; });
     return aiLoading;
   }
 
   // Asks these feeds, two at a time, saves what came back, and returns the ones that didn't answer.
-  async function aiPass(feeds, okBefore) {
+  async function aiPass(feeds, okBefore, ready = {}) {
     const A = window.AI_NEWS, queue = feeds.slice(), got = [], left = [];
     await Promise.all([1, 2].map(async () => {
       for (let f; (f = queue.shift());) {
         try {
-          for (const it of await withTimeout(fetchFeed(f.url), 12000)) {
+          for (const it of Array.isArray(ready[f.url]) ? ready[f.url] : await withTimeout(fetchFeed(f.url), 12000)) {
             const topic = A.sort(f, it);
             // Titles arrive with HTML codes in them (&amp;), so turn those back into text.
             if (topic) got.push({ title: plainText(it.title), link: it.link, at: Math.min(it.at, Date.now()), src: f.name, co: !!f.company, an: A.aboutAnthropic(f, it), topic });

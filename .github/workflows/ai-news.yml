@@ -5,10 +5,9 @@ on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
-  push: # TEST ONLY, removed before release
-    branches: [claude/project-thread-bumnma]
 permissions:
-  contents: read
+  contents: write
+concurrency: ai-news
 jobs:
   collect:
     runs-on: ubuntu-latest
@@ -16,8 +15,15 @@ jobs:
     steps:
       - name: Collect headlines
         run: |
-          git clone -q --depth 1 --branch "$BRANCH" "https://github.com/$GITHUB_REPOSITORY.git" app
-          node app/tools/fetch-ainews.mjs ainews.json
-          echo "JSONB64:$(gzip -9c ainews.json | base64 -w0)"
+          git clone -q --depth 1 --branch gh-pages "https://github.com/$GITHUB_REPOSITORY.git" app
+          mkdir data
+          node app/tools/fetch-ainews.mjs data/ainews.json
+      - name: Save them on the news-data branch
         env:
-          BRANCH: ${{ github.ref_name }}
+          TOKEN: ${{ github.token }}
+        run: |
+          cd data
+          git init -q -b news-data
+          git add ainews.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "AI headlines"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" news-data

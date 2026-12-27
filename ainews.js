@@ -79,5 +79,8 @@
     return { title, link, at: Date.now() - h * 3600e3, src, co: !!f.company, an: aboutAnthropic(f, { title, cats }), topic: sort(f, { title, link, cats, desc: "AI" }) };
   });
 
-  window.AI_NEWS = { feeds, sort, sample, aboutAnthropic };
+  // The hourly file made by .github/workflows/ai-news.yml.
+  const ready = "https://raw.githubusercontent.com/alyactrl111/jarvis/news-data/ainews.json";
+
+  window.AI_NEWS = { ready, feeds, sort, sample, aboutAnthropic };
 })();
