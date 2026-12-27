@@ -511,6 +511,7 @@
     if (/\b(ai|a i|artificial intelligence)\b/.test(t) && /\b(news|new|happening|headlines|update|updates)\b/.test(t)) {
       return { type: "ainews", topic: aiTopicFromWords(t) };
     }
+    if (/^((any|open|show me|read( me)?|whats the) )?(new |latest )?(anthropic|claude) (news|headlines|updates?)$|^whats new (with|at|from|in) (anthropic|claude)$/.test(t)) return { type: "ainews", topic: "anthropic" };
     if (/^((open|show|show me|whats the|read|read me) )?(the |my )?(ai|a i) (tab|safety|rules|regulations?|laws?|policy|models|progress|watch)$/.test(t)) return { type: "ainews", topic: aiTopicFromWords(t) };
     if (/\b(gaming|game|games|video game) (news|headlines)\b/.test(t)) return { type: "news", which: "gaming" };
     if (/^(news|headlines|whats the news|read (me )?the (news|headlines))$/.test(t)) return { type: "news", which: "" };
@@ -2213,10 +2214,12 @@
   // Feeds and sorting words live in ainews.js. Every story lands in exactly one topic.
   // Saved copy: { at, items, ok } in localStorage "ainews_cache" (never in a backup file).
   const AI_TOPICS = [["safety", "Safety", "amber"], ["models", "New models", "blue"], ["rules", "Regulation", "violet"], ["progress", "Progress", "green"]];
+  // An extra button that cuts across the topics: every story about Anthropic or Claude, whoever wrote it.
+  const AI_FOCUS = ["anthropic", "Anthropic", "coral"];
   const AI_FRESH = 30 * 60 * 1000, AI_KEEP = 21 * 86400e3;
   let aiTopic = "all", aiNews = null, aiLoading = null, aiSince = 0;
 
-  const aiTopicFromWords = (t) => /regulat|\brules?\b|\blaws?\b|policy/.test(t) ? "rules" : /safety/.test(t) ? "safety" : /\bmodels?\b/.test(t) ? "models" : /\bprogress\b/.test(t) ? "progress" : "all";
+  const aiTopicFromWords = (t) => /\b(anthropic|claude)\b/.test(t) ? "anthropic" : /regulat|\brules?\b|\blaws?\b|policy/.test(t) ? "rules" : /safety/.test(t) ? "safety" : /\bmodels?\b/.test(t) ? "models" : /\bprogress\b/.test(t) ? "progress" : "all";
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 
   // New stories first, then the saved ones, so a source that is down keeps its last headlines.
@@ -2251,7 +2254,7 @@
               for (const it of items) {
                 const topic = A.sort(f, it);
                 // The feed service sends titles with HTML codes in them (&amp;), so turn those back into text.
-                if (topic) got.push({ title: plainText(it.title), link: it.link, img: it.img, at: Math.min(it.at, Date.now()), src: f.name, co: !!f.company, topic });
+                if (topic) got.push({ title: plainText(it.title), link: it.link, img: it.img, at: Math.min(it.at, Date.now()), src: f.name, co: !!f.company, an: A.aboutAnthropic(f, it), topic });
               }
             } catch (_) { /* this source is down: its saved stories stay */ }
           }
@@ -2276,7 +2279,7 @@
     renderAiNews();
   }
 
-  const aiItems = (topic) => (aiNews ? aiNews.items : []).filter((it) => topic === "all" || it.topic === topic);
+  const aiItems = (topic) => (aiNews ? aiNews.items : []).filter((it) => topic === "all" || (topic === "anthropic" ? it.an : it.topic === topic));
   function aiRow(it) {
     const isNew = it.at > aiSince;
     return '<a class="news-item ai-item" target="_blank" rel="noopener" href="' + esc(safeLink(it.link)) + '">' +
@@ -2288,24 +2291,24 @@
   function renderAiNews() {
     const total = window.AI_NEWS.feeds.length, busy = !!aiLoading;
     $("ai-refresh").disabled = busy;
-    $("ai-status").textContent = busy ? "Checking " + total + " sources…"
+    $("ai-status").textContent = busy ? "Checking " + total + " news feeds…"
       : !aiNews || !aiNews.at ? "Couldn't reach the news. Tap ↻ to try again."
       : !aiNews.ok ? "Couldn't refresh. Showing headlines saved " + ago(aiNews.at) + "."
-      : "Updated " + ago(aiNews.at) + (aiNews.ok < total ? " · " + aiNews.ok + " of " + total + " sources answered" : " · all " + total + " sources");
-    $("ai-filter").innerHTML = [["all", "All", ""]].concat(AI_TOPICS).map(([id, label, dot]) =>
+      : "Updated " + ago(aiNews.at) + (aiNews.ok < total ? " · " + aiNews.ok + " of " + total + " news feeds answered" : " · all " + total + " news feeds");
+    $("ai-filter").innerHTML = [["all", "All", ""]].concat(AI_TOPICS, [AI_FOCUS]).map(([id, label, dot]) =>
       '<button type="button" class="ai-chip' + (id === aiTopic ? " on" : "") + '" data-topic="' + id + '" aria-pressed="' + (id === aiTopic) + '">' + (dot ? '<span class="tagdot ' + dot + '"></span>' : "") + label + "</button>").join("");
-    const groups = AI_TOPICS.filter(([id]) => aiTopic === "all" || id === aiTopic);
+    const groups = aiTopic === AI_FOCUS[0] ? [AI_FOCUS] : AI_TOPICS.filter(([id]) => aiTopic === "all" || id === aiTopic);
     $("ai-list").innerHTML = groups.map(([id, label, dot]) => {
       const items = aiItems(id), show = aiTopic === "all" ? items.slice(0, 3) : items.slice(0, 30);
       return '<div class="news-sec"><p class="news-sec-h"><span class="tagdot ' + dot + '"></span>' + label + "</p>" +
         '<div class="news-list">' + (show.length ? show.map(aiRow).join("") : '<p class="news-empty">' + (busy ? "Loading…" : aiNews && aiNews.at ? "Nothing in the last 3 weeks." : "No headlines yet.") + "</p>") + "</div>" +
         (items.length > show.length && aiTopic === "all" ? '<button type="button" class="news-more" data-topic="' + id + '">See all ' + items.length + " ›</button>" : "") + "</div>";
     }).join("");
-    $("ai-sources").textContent = "Headlines from " + window.AI_NEWS.feeds.map((f) => f.name).join(", ") + ".";
+    $("ai-sources").textContent = "Headlines from " + [...new Set(window.AI_NEWS.feeds.map((f) => f.name))].join(", ") + ".";
   }
 
   function sayAiNews(topic) {
-    const topics = AI_TOPICS.filter(([id]) => topic === "all" || id === topic);
+    const topics = topic === AI_FOCUS[0] ? [AI_FOCUS] : AI_TOPICS.filter(([id]) => topic === "all" || id === topic);
     const parts = topics.map(([id, label]) => {
       const it = aiItems(id).slice(0, topic === "all" ? 1 : 3);
       return it.length ? label + ": " + it.map((x) => x.title.replace(/[.\s]+$/, "") + ", from " + x.src).join(". ") + "." : "";

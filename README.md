@@ -39,5 +39,5 @@ Every subscription in one place: what it costs, when it renews next, and how to 
 AI headlines in four topics: safety, new models, regulation and progress.
 
 - **Sources and sorting words** live in `ainews.js`. To add a source, add one line to `feeds`.
-- **Say:** "What's new in AI?", "AI safety news", "Any new AI models?", "AI regulation news".
+- **Say:** "What's new in AI?", "AI safety news", "Any new AI models?", "AI regulation news", "Anthropic news".
 - Headlines come through rss2json.com (free, no key). The last ones are saved on the phone, so the tab still opens with no signal.

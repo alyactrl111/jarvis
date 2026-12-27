@@ -1964,7 +1964,7 @@ html, body { overflow-x: clip; }
 
 /* ---------- AI news tab (v1.033) ---------- */
 .tabbtn.active[data-tab="ai"] { color: #b9a6ff; }
-.tagdot.violet { background: #b9a6ff; } .tagdot.green { background: #7be3a1; }
+.tagdot.violet { background: #b9a6ff; } .tagdot.coral { background: #e08a66; } .tagdot.green { background: #7be3a1; }
 .ai-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ai-status { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--muted); }
 .ai-filter { display: flex; flex-wrap: wrap; gap: 8px; }

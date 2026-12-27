@@ -2,10 +2,12 @@
 //   name    = shown on each story
 //   url     = the site's own RSS feed
 //   topic   = where a story goes when no sorting word matches
+//   hosts   = only keep links to these sites (used for feeds that volunteers build)
 //   company = true when the company is writing about itself (gets a COMPANY tag)
 (() => {
   const feeds = [
     { name: "TechCrunch", url: "https://techcrunch.com/category/artificial-intelligence/feed/", topic: "progress" },
+    { name: "TechCrunch", url: "https://techcrunch.com/tag/anthropic/feed/", topic: "progress" },
     { name: "The Verge", url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", topic: "progress" },
     { name: "MIT Technology Review", url: "https://www.technologyreview.com/topic/artificial-intelligence/feed", topic: "progress" },
     { name: "Center for AI Safety", url: "https://newsletter.safe.ai/feed", topic: "safety" },
@@ -13,10 +15,18 @@
     { name: "EU AI Act Newsletter", url: "https://artificialintelligenceact.substack.com/feed", topic: "rules" },
     { name: "OpenAI", url: "https://openai.com/news/rss.xml", topic: "progress", company: true },
     { name: "Google DeepMind", url: "https://deepmind.google/blog/rss.xml", topic: "progress", company: true },
+    // Anthropic has no feed of its own. These two are rebuilt from its public pages by an open-source project
+    // (github.com/Olshansk/rss-feeds), so only links that really go to Anthropic are let through.
+    { name: "Anthropic", url: "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml", topic: "progress", company: true, hosts: ["anthropic.com", "claude.com"] },
+    { name: "Anthropic", url: "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_research.xml", topic: "progress", company: true, hosts: ["anthropic.com", "claude.com"] },
   ];
+  const onHosts = (link, hosts) => {
+    try { const u = new URL(link); return u.protocol === "https:" && hosts.some((h) => u.hostname === h || u.hostname.endsWith("." + h)); } catch (_) { return false; }
+  };
+  const aboutAnthropic = (feed, it) => feed.name === "Anthropic" || /anthropic|\bclaude\b/i.test(it.title + " " + it.cats);
 
   const RULES = /regulat|\blaws?\b|lawsuit|legislat|\bAI Act\b|congress|\bsenat|parliament|\bbills?\b|\bban(s|ned)?\b|\bcourts?\b|\bsu(e|es|ed|ing)\b|government|\bpolicy\b|\bfederal\b|\bfeds\b|\bFTC\b|\bEU\b|antitrust|executive order|attorney general|treaty|midterm|copyright|white house/i;
-  const SAFETY = /safety|\bsafe\b|\brisk(s|y)?\b|\bharm|threat|danger|\balign(ed|ment)\b|misalign|oversight|extinction|superintelligence|\bpac(e|ing)\b|\bpause\b|deepfake|security|cyber|\battacks?\b|\bhack|encryption|crypto war|privacy|whistleblow|conscious|\bscams?\b/i;
+  const SAFETY = /safety|\bsafe\b|\brisk(s|y)?\b|\bharm|threat|danger|\balign(ed|ment)\b|misalign|oversight|extinction|superintelligence|\bpac(e|ing)\b|speed limit|safeguard|constitution|\baligning\b|deceptive|misuse|vulnerabilit|\bpause\b|deepfake|security|cyber|\battacks?\b|\bhack|encryption|crypto war|privacy|whistleblow|conscious|\bscams?\b/i;
   const MODEL_NAME = "(GPT|Claude|Opus|Sonnet|Haiku|Gemini|Gemma|Llama|Grok|Mistral|Qwen|DeepSeek|Kimi|Phi|Nova|Muse|Lyria|Veo|Sora|Nano Banana)";
   const MODELS = new RegExp("\\b(introducing|launch(es|ed)?|releas(es|ed|ing)|unveil(s|ed)?|debut(s|ed)?|rolls? out|announc(es|ed|ing)|new)\\b.*(\\bmodels?\\b|\\b" + MODEL_NAME + "\\b)|\\bAI models?\\b|\\bfrontier (\\w+ )?models?\\b", "i");
   // How a company names a release on its own blog: "Introducing X", or "Lyria 4: ...".
@@ -28,7 +38,9 @@
     const title = String(it.title || ""), cats = String(it.cats || "");
     if (!title || /gift guide|customer-stories/i.test(title + " " + it.link)) return "";
     if (feed.name === "MIT Technology Review" && !ABOUT_AI.test(title + " " + String(it.desc || "").replace(/<[^>]*>/g, " "))) return "";
-    if (RULES.test(title)) return "rules";
+    if (feed.hosts && !onHosts(it.link, feed.hosts)) return "";
+    // "Anthropic bans use of Claude to..." is a company's own rule, not a law.
+    if (RULES.test(title.replace(/^(Anthropic|OpenAI|Google|Meta|Microsoft|xAI) bans\b/i, ""))) return "rules";
     if (/safety/i.test(cats) || SAFETY.test(title)) return "safety";
     if (MODELS.test(title) || (feed.company && (/\brelease\b/i.test(cats) || (RELEASE.test(title) && !/^how\b|helps?\b/i.test(title))))) return "models";
     if (/government|policy|regulation|antitrust/i.test(cats)) return "rules";
@@ -37,7 +49,7 @@
 
   // Preview (?demo) only: real headlines from December 2026, so the preview looks like the real thing.
   const sample = () => [
-    [9, "TechCrunch", "2026 was the year AI pace-quitting became a thing", "https://techcrunch.com/2026/12/25/2026-was-the-year-ai-pace-quitting-became-a-thing/", "AI, Government & Policy, ai safety"],
+    [9, "TechCrunch", "2026 was the year AI pace-quitting became a thing", "https://techcrunch.com/2026/12/25/2026-was-the-year-ai-pace-quitting-became-a-thing/", "AI, Government & Policy, ai safety, Anthropic"],
     [18, "MIT Technology Review", "AI is giving people an extreme case of future shock", "https://www.technologyreview.com/2026/12/24/1151655/book-review-ai-giving-extreme-future-shock/", ""],
     [30, "TechCrunch", "Popular to-do app Things now works with ChatGPT and Claude", "https://techcrunch.com/2026/12/24/popular-to-do-app-things-now-works-with-chatgpt-and-claude/", "AI, Apps"],
     [40, "TechCrunch", "Sam Altman proposes a new federal agency, says AI safety 'requires the attention of the federal government'", "https://techcrunch.com/2026/12/23/sam-altman-proposes-a-new-federal-agency-says-ai-safety-requires-the-attention-of-the-federal-government/", "AI"],
@@ -50,14 +62,20 @@
     [80, "OpenAI", "Introducing OpenAI Voyager", "https://openai.com/index/voyager", "Release"],
     [84, "TechCrunch", "Anthropic releases new Sonnet and Opus models with enhanced 3D skills", "https://techcrunch.com/2026/12/21/anthropic-releases-new-sonnet-and-opus-models-with-enhanced-3d-skills/", "AI, Anthropic"],
     [86, "OpenAI", "GPT-Ada helps physicists make progress on decades-old problems", "https://openai.com/index/gpt-ada-physics", "Science"],
+    [87, "Anthropic", "Introducing Claude Opus 5.6 and Claude Sonnet 5.6", "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6", ""],
+    [88, "Anthropic", "Updating Claude's constitution", "https://www.anthropic.com/news/updating-claudes-constitution", ""],
+    [89, "Anthropic", "Piloting a speed limit on AI self-improvement", "https://www.anthropic.com/news/piloting-a-speed-limit", ""],
+    [63, "Anthropic", "Will Claude discover dark matter? No, but it can help (a lot)", "https://www.anthropic.com/research/will-claude-discover-dark-matter", ""],
+    [42, "TechCrunch", "Inside Anthropic, AI agents run the show and humans try to catch up", "https://techcrunch.com/2026/12/23/inside-anthropic-ai-agents-run-the-show-and-humans-try-to-catch-up/", "AI, Anthropic"],
+    [130, "TechCrunch", "Is Anthropic restricting AI research for safety — or to 'kneecap' its competitors?", "https://techcrunch.com/2026/12/19/is-anthropic-restricting-ai-research-for-safety-or-to-kneecap-its-competitors/", "AI, Government & Policy, Anthropic"],
     [90, "TechCrunch", "OpenAI wants partners for GPT-Ada, a powerful unreleased AI model", "https://techcrunch.com/2026/12/21/openai-wants-partners-for-gpt-ada-a-powerful-unreleased-ai-model/", "AI, OpenAI"],
     [250, "Google DeepMind", "Lyria 4: Evolving music generation into co-production", "https://deepmind.google/blog/lyria-4-evolving-music-generation-into-co-production/", ""],
     [252, "Google DeepMind", "Gemini Decision 2: A frontier decision model", "https://deepmind.google/blog/gemini-decision-2-a-frontier-decision-model/", ""],
     [430, "EU AI Act Newsletter", "The EU AI Act Newsletter #116: Nudification Ban Takes Effect", "https://artificialintelligenceact.substack.com/p/the-eu-ai-act-newsletter-116-nudification", ""],
   ].map(([h, src, title, link, cats]) => {
     const f = feeds.find((x) => x.name === src);
-    return { title, link, img: "", at: Date.now() - h * 3600e3, src, co: !!f.company, topic: sort(f, { title, link, cats, desc: "AI" }) };
+    return { title, link, img: "", at: Date.now() - h * 3600e3, src, co: !!f.company, an: aboutAnthropic(f, { title, cats }), topic: sort(f, { title, link, cats, desc: "AI" }) };
   });
 
-  window.AI_NEWS = { feeds, sort, sample };
+  window.AI_NEWS = { feeds, sort, sample, aboutAnthropic };
 })();
