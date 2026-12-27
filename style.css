@@ -1961,3 +1961,23 @@ html, body { overflow-x: clip; }
   body.hud .controls.soft button.big { width: 66px; height: 66px; }
   .tabbtn { font-size: 10px; letter-spacing: 0; padding-left: 0; padding-right: 0; }
 }
+
+/* ---------- AI news tab (v1.033) ---------- */
+.tabbtn.active[data-tab="ai"] { color: #b9a6ff; }
+.tagdot.violet { background: #b9a6ff; } .tagdot.green { background: #7be3a1; }
+.ai-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ai-status { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--muted); }
+.ai-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-chip { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; }
+.ai-chip.on { color: var(--text); border-color: var(--hud); background: rgba(var(--c), 0.14); }
+.ai-list { display: flex; flex-direction: column; gap: 20px; }
+.ai-item { min-height: 60px; padding: 11px 12px; }
+.ai-body { flex: 1; min-width: 0; }
+.ai-item .news-t { font-size: 16px; -webkit-line-clamp: 3; }
+.ai-item .news-when { display: block; font-size: 13px; }
+.ai-new { margin-right: 7px; color: var(--amber); font-weight: 700; }
+.ai-co { font-size: 10px; letter-spacing: 0.06em; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); white-space: nowrap; }
+.ai-list .news-more, #ai-open { min-height: 40px; font-size: 15px; }
+#ai-refresh:disabled { opacity: 0.4; }
+/* Nine tabs on the smallest iPhones: tighter labels so they don't touch. */
+@media (max-width: 360px) { body.hud .tabbtn, html[data-theme] body.hud .tabbtn { font-size: 8.5px; letter-spacing: 0; } }

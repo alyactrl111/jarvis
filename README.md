@@ -33,3 +33,11 @@ Every subscription in one place: what it costs, when it renews next, and how to 
 - **Find ones you forgot:** links to the Apple, Google Play, PayPal and Amazon pages that list them.
 - **Say:** "What are my subscriptions?", "What renews next?", "Add a subscription".
 - **Private:** your list is saved only on your phone (and in backups you save). `subs.js` is public and holds only the service names and links.
+
+## AI tab (AI news)
+
+AI headlines in four topics: safety, new models, regulation and progress.
+
+- **Sources and sorting words** live in `ainews.js`. To add a source, add one line to `feeds`.
+- **Say:** "What's new in AI?", "AI safety news", "Any new AI models?", "AI regulation news".
+- Headlines come through rss2json.com (free, no key). The last ones are saved on the phone, so the tab still opens with no signal.

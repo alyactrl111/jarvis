@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&family=Anton&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Reenie+Beanie&display=swap" rel="stylesheet">
-  <script src="start.js?v=31"></script>
-  <link rel="stylesheet" href="style.css?v=31">
+  <script src="start.js?v=33"></script>
+  <link rel="stylesheet" href="style.css?v=33">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
@@ -25,7 +25,7 @@
   <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
   <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.031</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.033</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -268,7 +268,9 @@
         <p>"Play on my <b>computer</b>" · "Switch to my <b>phone</b>"</p>
         <p class="help-h">🌤 Today</p>
         <p>"What's the weather?" · "Any storm alerts?" · "Brief me"</p>
-        <p>"What's new in AI?" · "AI safety news" · "Gaming news"</p>
+        <p>"Gaming news" · "What's the news?"</p>
+        <p class="help-h">◈ AI news</p>
+        <p>"What's new in AI?" · "AI safety news" · "Any new AI models?" · "AI regulation news"</p>
         <p class="help-h">☑︎ Lists</p>
         <p>"Add <b>buy milk</b> to my list" · "What's on my list?"</p>
         <p>"Remind me to <b>call mom</b>" · "Note: <b>gym at 6</b>"</p>
@@ -304,7 +306,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.031</p>
+      <p class="version">Jarvis v1.033</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -366,6 +368,7 @@
       <div class="news-sec">
         <p class="news-sec-h"><span class="tagdot blue"></span>AI Progress</p>
         <div id="news-progress" class="news-list"><p class="hint">Loading…</p></div>
+        <button id="ai-open" class="news-more" type="button">All AI news ›</button>
       </div>
       <div class="news-sec">
         <p class="news-sec-h"><span class="tagdot red"></span>Gaming</p>
@@ -777,6 +780,19 @@
       <p class="shop-note">🔒 Your list is saved only on this phone. Save a backup in The Lab so you don't lose it.</p>
     </section>
 
+    <!-- ===== Tab: AI news ===== -->
+    <section id="tab-ai" class="tab">
+      <div class="tab-title-row">
+        <div><p class="tab-kicker">// 08 · AI WATCH</p><h2 class="tab-title">AI News</h2></div>
+        <button id="ai-refresh" class="icon-btn" aria-label="Refresh">↻</button>
+      </div>
+      <div class="ai-bar"><p id="ai-status" class="ai-status" role="status">Loading…</p><button id="ai-read" class="brief-read" type="button">🔊 Read</button></div>
+      <div id="ai-filter" class="ai-filter" role="group" aria-label="Pick a topic"></div>
+      <div id="ai-list" class="ai-list"></div>
+      <p class="shop-note"><span class="ai-co">COMPANY</span> means the company wrote it about itself, so it isn't independent reporting.</p>
+      <p id="ai-sources" class="credit"></p>
+    </section>
+
   </main>
   <!-- v1.023 overlays -->
   <div id="breath" class="breath" hidden>
@@ -802,13 +818,15 @@
     <button class="tabbtn" data-tab="lab"><span class="ti">⬡</span>Lab</button>
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
     <button class="tabbtn" data-tab="subs"><span class="ti">↻</span>Subs</button>
+    <button class="tabbtn" data-tab="ai"><span class="ti">◈</span>AI</button>
   </nav>
 
-  <script src="config.js?v=31"></script>
-  <script src="meta.js?v=31"></script>
-  <script src="shop.js?v=31"></script>
-  <script src="subs.js?v=31"></script>
-  <script src="app.js?v=31"></script>
+  <script src="config.js?v=33"></script>
+  <script src="meta.js?v=33"></script>
+  <script src="shop.js?v=33"></script>
+  <script src="subs.js?v=33"></script>
+  <script src="ainews.js?v=33"></script>
+  <script src="app.js?v=33"></script>
 <div id="cave" class="cave" hidden><canvas id="cave-cv"></canvas><div class="cave-hud"><span id="cave-title">THE CAVE</span><small>drag to look · pinch to zoom</small></div><button id="cave-close" class="cave-close" type="button" aria-label="Close">✕</button></div>
 </body>
 </html>

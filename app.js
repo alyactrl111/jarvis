@@ -79,6 +79,7 @@
     if (name === "lab") renderLab();
     if (name === "shop") renderShop();
     if (name === "subs") renderSubs();
+    if (name === "ai") openAiTab();
   }
 
   // v1.026: lens blink (Red Rain) / screen flicker (Batcomputer) when changing tabs.
@@ -508,8 +509,9 @@
     if (/\b(storm|weather|wind|severe) alerts?\b|\bany alerts\b/.test(t)) return { type: "weather", kind: "alerts" };
     if (/\b(weather|temperature|forecast)\b|how (hot|cold|warm) is it|is it (windy|raining|going to rain|cold|hot)/.test(t)) return { type: "weather", kind: "now" };
     if (/\b(ai|a i|artificial intelligence)\b/.test(t) && /\b(news|new|happening|headlines|update|updates)\b/.test(t)) {
-      return { type: "news", which: /safety|rules|regulation|law|policy/.test(t) ? "safety" : "progress" };
+      return { type: "ainews", topic: aiTopicFromWords(t) };
     }
+    if (/^((open|show|show me|whats the|read|read me) )?(the |my )?(ai|a i) (tab|safety|rules|regulations?|laws?|policy|models|progress|watch)$/.test(t)) return { type: "ainews", topic: aiTopicFromWords(t) };
     if (/\b(gaming|game|games|video game) (news|headlines)\b/.test(t)) return { type: "news", which: "gaming" };
     if (/^(news|headlines|whats the news|read (me )?the (news|headlines))$/.test(t)) return { type: "news", which: "" };
     if (/^(pause|stop|stop (the )?music|pause (the )?music)$/.test(t)) return { type: "pause" };
@@ -568,8 +570,8 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|seek|pladd|plcopy|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
-        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop|subs)$/.test(cmd.type));
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|subs|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
+        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop|subs|ainews)$/.test(cmd.type));
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|subs|ainews|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -814,6 +816,9 @@
           break;
         case "shop":
           await answerShop(cmd.kind);
+          break;
+        case "ainews":
+          await answerAiNews(cmd.topic);
           break;
         case "subs":
           answerSubs(cmd.kind);
@@ -2204,6 +2209,126 @@
     buildBriefing();
   }
 
+  // ---------- AI news tab ----------
+  // Feeds and sorting words live in ainews.js. Every story lands in exactly one topic.
+  // Saved copy: { at, items, ok } in localStorage "ainews_cache" (never in a backup file).
+  const AI_TOPICS = [["safety", "Safety", "amber"], ["models", "New models", "blue"], ["rules", "Regulation", "violet"], ["progress", "Progress", "green"]];
+  const AI_FRESH = 30 * 60 * 1000, AI_KEEP = 21 * 86400e3;
+  let aiTopic = "all", aiNews = null, aiLoading = null, aiSince = 0;
+
+  const aiTopicFromWords = (t) => /regulat|\brules?\b|\blaws?\b|policy/.test(t) ? "rules" : /safety/.test(t) ? "safety" : /\bmodels?\b/.test(t) ? "models" : /\bprogress\b/.test(t) ? "progress" : "all";
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+
+  // New stories first, then the saved ones, so a source that is down keeps its last headlines.
+  function mergeAi(fresh, saved) {
+    const seen = new Set(), now = Date.now();
+    return fresh.concat(saved).filter((it) => {
+      const k = normalize(it.title);
+      if (!k || seen.has(k) || !(it.at > now - AI_KEEP)) return false;
+      seen.add(k); return true;
+    }).sort((a, b) => b.at - a.at).slice(0, 150);
+  }
+
+  function loadAiNews(force = false) {
+    if (!aiNews) {
+      const c = loadJ("ainews_cache", null);
+      if (c && Array.isArray(c.items)) aiNews = { at: Number(c.at) || 0, ok: Number(c.ok) || 0, items: mergeAi(c.items.filter((x) => x && x.title), []) };
+    }
+    if (aiLoading) return aiLoading;
+    if (!force && aiNews && aiNews.ok && Date.now() - aiNews.at < AI_FRESH) return Promise.resolve();
+    aiLoading = (async () => {
+      const A = window.AI_NEWS, got = [];
+      let ok = 0;
+      if (DEMO) { got.push(...A.sample()); ok = A.feeds.length; }
+      else {
+        // Three at a time: the free feed service limits bursts.
+        const queue = A.feeds.slice();
+        await Promise.all([1, 2, 3].map(async () => {
+          for (let f; (f = queue.shift());) {
+            try {
+              const items = await withTimeout(fetchFeed(f.url), 12000);
+              ok++;
+              for (const it of items) {
+                const topic = A.sort(f, it);
+                // The feed service sends titles with HTML codes in them (&amp;), so turn those back into text.
+                if (topic) got.push({ title: plainText(it.title), link: it.link, img: it.img, at: Math.min(it.at, Date.now()), src: f.name, co: !!f.company, topic });
+              }
+            } catch (_) { /* this source is down: its saved stories stay */ }
+          }
+        }));
+      }
+      const old = aiNews || { at: 0, items: [] };
+      aiNews = { at: ok ? Date.now() : old.at, ok, items: mergeAi(got, old.items) };
+      if (ok && !DEMO) { try { saveJ("ainews_cache", aiNews); } catch (_) { /* storage full: still works, just not saved */ } }
+    })().finally(() => { aiLoading = null; });
+    return aiLoading;
+  }
+  const plainText = (h) => new DOMParser().parseFromString(String(h || ""), "text/html").body.textContent.replace(/\s+/g, " ").trim();
+
+  async function openAiTab(force = false) {
+    if (!force) {
+      aiSince = Number(localStorage.getItem("ainews_seen")) || Date.now() - 86400e3;
+      localStorage.setItem("ainews_seen", String(Date.now()));
+    }
+    const p = loadAiNews(force);
+    renderAiNews();
+    await p;
+    renderAiNews();
+  }
+
+  const aiItems = (topic) => (aiNews ? aiNews.items : []).filter((it) => topic === "all" || it.topic === topic);
+  function aiRow(it) {
+    const isNew = it.at > aiSince;
+    return '<a class="news-item ai-item" target="_blank" rel="noopener" href="' + esc(safeLink(it.link)) + '">' +
+      (it.img ? '<span class="news-thumb" style="background-image:url(\'' + safeImg(it.img) + '\')"></span>' : "") +
+      '<span class="ai-body"><span class="news-t">' + esc(it.title) + '</span><span class="news-when">' + (isNew ? '<b class="ai-new">NEW</b>' : "") +
+      esc(it.src) + (it.co ? ' <span class="ai-co">COMPANY</span>' : "") + " · " + ago(it.at) + "</span></span></a>";
+  }
+
+  function renderAiNews() {
+    const total = window.AI_NEWS.feeds.length, busy = !!aiLoading;
+    $("ai-refresh").disabled = busy;
+    $("ai-status").textContent = busy ? "Checking " + total + " sources…"
+      : !aiNews || !aiNews.at ? "Couldn't reach the news. Tap ↻ to try again."
+      : !aiNews.ok ? "Couldn't refresh. Showing headlines saved " + ago(aiNews.at) + "."
+      : "Updated " + ago(aiNews.at) + (aiNews.ok < total ? " · " + aiNews.ok + " of " + total + " sources answered" : " · all " + total + " sources");
+    $("ai-filter").innerHTML = [["all", "All", ""]].concat(AI_TOPICS).map(([id, label, dot]) =>
+      '<button type="button" class="ai-chip' + (id === aiTopic ? " on" : "") + '" data-topic="' + id + '" aria-pressed="' + (id === aiTopic) + '">' + (dot ? '<span class="tagdot ' + dot + '"></span>' : "") + label + "</button>").join("");
+    const groups = AI_TOPICS.filter(([id]) => aiTopic === "all" || id === aiTopic);
+    $("ai-list").innerHTML = groups.map(([id, label, dot]) => {
+      const items = aiItems(id), show = aiTopic === "all" ? items.slice(0, 3) : items.slice(0, 30);
+      return '<div class="news-sec"><p class="news-sec-h"><span class="tagdot ' + dot + '"></span>' + label + "</p>" +
+        '<div class="news-list">' + (show.length ? show.map(aiRow).join("") : '<p class="news-empty">' + (busy ? "Loading…" : aiNews && aiNews.at ? "Nothing in the last 3 weeks." : "No headlines yet.") + "</p>") + "</div>" +
+        (items.length > show.length && aiTopic === "all" ? '<button type="button" class="news-more" data-topic="' + id + '">See all ' + items.length + " ›</button>" : "") + "</div>";
+    }).join("");
+    $("ai-sources").textContent = "Headlines from " + window.AI_NEWS.feeds.map((f) => f.name).join(", ") + ".";
+  }
+
+  function sayAiNews(topic) {
+    const topics = AI_TOPICS.filter(([id]) => topic === "all" || id === topic);
+    const parts = topics.map(([id, label]) => {
+      const it = aiItems(id).slice(0, topic === "all" ? 1 : 3);
+      return it.length ? label + ": " + it.map((x) => x.title.replace(/[.\s]+$/, "") + ", from " + x.src).join(". ") + "." : "";
+    }).filter(Boolean);
+    say(parts.length ? parts.join(" ") : "I don't have any AI headlines right now.");
+  }
+  async function answerAiNews(topic) {
+    aiTopic = topic || "all";
+    switchTab("ai");
+    await loadAiNews();
+    sayAiNews(aiTopic);
+  }
+  function initAiNews() {
+    const pickTopic = (e) => {
+      const b = e.target.closest("[data-topic]"); if (!b) return;
+      aiTopic = b.dataset.topic; renderAiNews(); window.scrollTo(0, 0);
+    };
+    $("ai-filter").addEventListener("click", pickTopic);
+    $("ai-list").addEventListener("click", pickTopic);
+    $("ai-refresh").onclick = () => openAiTab(true);
+    $("ai-read").onclick = () => sayAiNews(aiTopic);
+  }
+
   // Only today's stories (last 24 hours); if none, the latest one or two.
   function todays(list) {
     const fresh = list.filter((it) => Date.now() - it.at < 24 * 3600e3);
@@ -2393,6 +2518,8 @@
     $("today-refresh").onclick = () => loadToday(true);
     $("brief-read").onclick = () => say(buildBriefing());
     $("news-read").onclick = () => readHeadlines();
+    $("ai-open").onclick = () => switchTab("ai");
+    initAiNews();
     $("loc-change").onclick = () => { showLocForm(); $("loc-box").scrollIntoView({ behavior: "smooth" }); };
     document.querySelectorAll("[data-list]").forEach((b) => { b.onclick = () => switchListPane(b.dataset.list); });
     $("list-form").onsubmit = (e) => {
@@ -4245,6 +4372,7 @@
     ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
     ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "meals", "cipher", "map_pins", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
     ["restore", "Subscriptions", ["subs"]],
+    ["gear", "AI news: last visit", ["ainews_seen"]],
   ];
   const lsKeys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) a.push(localStorage.key(i)); return a; };
   const kb = (keys) => { const b = keys.reduce((s, k) => s + (localStorage.getItem(k) || "").length + k.length, 0); return b < 1024 ? b + " B" : (b / 1024).toFixed(1) + " KB"; };
@@ -5392,6 +5520,7 @@
       refreshMusic();
       const h = location.hash.slice(1);
       if (h === "music" || h === "apex") switchTab(h);
+      if (h === "ai" || h.startsWith("ai-")) { aiTopic = h.slice(3) || "all"; switchTab("ai"); }
       if (h === "help") { $("help-box").hidden = false; }
       if (h === "today") { if (!localStorage.getItem("lists")) saveLists({ todo: [{ id: "b", text: "Buy groceries", done: false }, { id: "c", text: "Ranked grind", done: false }], remind: [{ id: "d", text: "Call mom", when: new Date(Date.now() - 600e3).toISOString().slice(0, 16), done: false }], notes: [] }); switchTab("today"); }
       if (h.startsWith("lists")) {
