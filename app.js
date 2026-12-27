@@ -2217,7 +2217,7 @@
   // An extra button that cuts across the topics: every story about Anthropic or Claude, whoever wrote it.
   const AI_FOCUS = ["anthropic", "Anthropic", "coral"];
   const AI_FRESH = 30 * 60 * 1000, AI_KEEP = 21 * 86400e3;
-  let aiTopic = "all", aiNews = null, aiLoading = null, aiSince = 0;
+  let aiTopic = "all", aiNews = null, aiLoading = null, aiSince = 0, aiRun = 0, aiRetrying = false;
 
   const aiTopicFromWords = (t) => /\b(anthropic|claude)\b/.test(t) ? "anthropic" : /regulat|\brules?\b|\blaws?\b|policy/.test(t) ? "rules" : /safety/.test(t) ? "safety" : /\bmodels?\b/.test(t) ? "models" : /\bprogress\b/.test(t) ? "progress" : "all";
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
@@ -2232,39 +2232,57 @@
     }).sort((a, b) => b.at - a.at).slice(0, 150);
   }
 
+  // Resolves after the first pass. The free feed service sometimes turns away a few feeds
+  // ("too many new feeds"), so those are asked again quietly, waiting longer each time (8, 20, 45, 90 seconds).
   function loadAiNews(force = false) {
     if (!aiNews) {
       const c = loadJ("ainews_cache", null);
       if (c && Array.isArray(c.items)) aiNews = { at: Number(c.at) || 0, ok: Number(c.ok) || 0, items: mergeAi(c.items.filter((x) => x && x.title), []) };
     }
     if (aiLoading) return aiLoading;
-    if (!force && aiNews && aiNews.ok && Date.now() - aiNews.at < AI_FRESH) return Promise.resolve();
+    const A = window.AI_NEWS, total = A.feeds.length;
+    if (!force && aiNews && aiNews.ok && Date.now() - aiNews.at < (aiNews.ok < total ? 3 * 60 * 1000 : AI_FRESH)) return Promise.resolve();
+    const run = ++aiRun;
+    aiRetrying = false;
     aiLoading = (async () => {
-      const A = window.AI_NEWS, got = [];
-      let ok = 0;
-      if (DEMO) { got.push(...A.sample()); ok = A.feeds.length; }
-      else {
-        // Three at a time: the free feed service limits bursts.
-        const queue = A.feeds.slice();
-        await Promise.all([1, 2, 3].map(async () => {
-          for (let f; (f = queue.shift());) {
-            try {
-              const items = await withTimeout(fetchFeed(f.url), 12000);
-              ok++;
-              for (const it of items) {
-                const topic = A.sort(f, it);
-                // The feed service sends titles with HTML codes in them (&amp;), so turn those back into text.
-                if (topic) got.push({ title: plainText(it.title), link: it.link, img: it.img, at: Math.min(it.at, Date.now()), src: f.name, co: !!f.company, an: A.aboutAnthropic(f, it), topic });
-              }
-            } catch (_) { /* this source is down: its saved stories stay */ }
-          }
-        }));
-      }
-      const old = aiNews || { at: 0, items: [] };
-      aiNews = { at: ok ? Date.now() : old.at, ok, items: mergeAi(got, old.items) };
-      if (ok && !DEMO) { try { saveJ("ainews_cache", aiNews); } catch (_) { /* storage full: still works, just not saved */ } }
+      if (DEMO) { aiNews = { at: Date.now(), ok: total, items: mergeAi(A.sample(), []) }; return; }
+      const left = await aiPass(A.feeds, 0);
+      if (left.length && left.length < total) { aiRetrying = true; aiRetry(run, left, total - left.length); }
     })().finally(() => { aiLoading = null; });
     return aiLoading;
+  }
+
+  // Asks these feeds, two at a time, saves what came back, and returns the ones that didn't answer.
+  async function aiPass(feeds, okBefore) {
+    const A = window.AI_NEWS, queue = feeds.slice(), got = [], left = [];
+    await Promise.all([1, 2].map(async () => {
+      for (let f; (f = queue.shift());) {
+        try {
+          for (const it of await withTimeout(fetchFeed(f.url), 12000)) {
+            const topic = A.sort(f, it);
+            // Titles arrive with HTML codes in them (&amp;), so turn those back into text.
+            if (topic) got.push({ title: plainText(it.title), link: it.link, at: Math.min(it.at, Date.now()), src: f.name, co: !!f.company, an: A.aboutAnthropic(f, it), topic });
+          }
+        } catch (_) { left.push(f); /* its saved stories stay */ }
+      }
+    }));
+    const old = aiNews || { at: 0, items: [] }, ok = okBefore + feeds.length - left.length;
+    aiNews = { at: left.length < feeds.length ? Date.now() : old.at, ok, items: mergeAi(got, old.items) };
+    if (ok) { try { saveJ("ainews_cache", aiNews); } catch (_) { /* storage full: still works, just not saved */ } }
+    return left;
+  }
+  async function aiRetry(run, left, ok) {
+    for (const wait of [8000, 20000, 45000, 90000]) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (run !== aiRun) return; // a newer refresh took over
+      const still = await aiPass(left, ok);
+      ok += left.length - still.length; left = still;
+      if (run !== aiRun) return;
+      if (!left.length) break;
+      if (currentTab === "ai") renderAiNews();
+    }
+    aiRetrying = false;
+    if (currentTab === "ai") renderAiNews();
   }
   const plainText = (h) => new DOMParser().parseFromString(String(h || ""), "text/html").body.textContent.replace(/\s+/g, " ").trim();
 
@@ -2282,8 +2300,9 @@
   const aiItems = (topic) => (aiNews ? aiNews.items : []).filter((it) => topic === "all" || (topic === "anthropic" ? it.an : it.topic === topic));
   function aiRow(it) {
     const isNew = it.at > aiSince;
-    return '<a class="news-item ai-item" target="_blank" rel="noopener" href="' + esc(safeLink(it.link)) + '">' +
-      (it.img ? '<span class="news-thumb" style="background-image:url(\'' + safeImg(it.img) + '\')"></span>' : "") +
+    // No pictures: loading them would tell each site you were here before you tapped anything.
+    // noreferrer: the site you open isn't told you came from Jarvis.
+    return '<a class="news-item ai-item" target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(it.link)) + '">' +
       '<span class="ai-body"><span class="news-t">' + esc(it.title) + '</span><span class="news-when">' + (isNew ? '<b class="ai-new">NEW</b>' : "") +
       esc(it.src) + (it.co ? ' <span class="ai-co">COMPANY</span>' : "") + " · " + ago(it.at) + "</span></span></a>";
   }
@@ -2294,7 +2313,7 @@
     $("ai-status").textContent = busy ? "Checking " + total + " news feeds…"
       : !aiNews || !aiNews.at ? "Couldn't reach the news. Tap ↻ to try again."
       : !aiNews.ok ? "Couldn't refresh. Showing headlines saved " + ago(aiNews.at) + "."
-      : "Updated " + ago(aiNews.at) + (aiNews.ok < total ? " · " + aiNews.ok + " of " + total + " news feeds answered" : " · all " + total + " news feeds");
+      : "Updated " + ago(aiNews.at) + (aiNews.ok < total ? " · " + aiNews.ok + " of " + total + " news feeds" + (aiRetrying ? ", asking the rest again…" : " answered") : " · all " + total + " news feeds");
     $("ai-filter").innerHTML = [["all", "All", ""]].concat(AI_TOPICS, [AI_FOCUS]).map(([id, label, dot]) =>
       '<button type="button" class="ai-chip' + (id === aiTopic ? " on" : "") + '" data-topic="' + id + '" aria-pressed="' + (id === aiTopic) + '">' + (dot ? '<span class="tagdot ' + dot + '"></span>' : "") + label + "</button>").join("");
     const groups = aiTopic === AI_FOCUS[0] ? [AI_FOCUS] : AI_TOPICS.filter(([id]) => aiTopic === "all" || id === aiTopic);

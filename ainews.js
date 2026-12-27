@@ -6,19 +6,20 @@
 //   company = true when the company is writing about itself (gets a COMPANY tag)
 (() => {
   const feeds = [
+    // Order matters: if the feed service is busy, the first ones answer soonest, so every topic is covered early.
     { name: "TechCrunch", url: "https://techcrunch.com/category/artificial-intelligence/feed/", topic: "progress" },
-    { name: "TechCrunch", url: "https://techcrunch.com/tag/anthropic/feed/", topic: "progress" },
-    { name: "The Verge", url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", topic: "progress" },
-    { name: "MIT Technology Review", url: "https://www.technologyreview.com/topic/artificial-intelligence/feed", topic: "progress" },
     { name: "Center for AI Safety", url: "https://newsletter.safe.ai/feed", topic: "safety" },
-    { name: "Transformer", url: "https://www.transformernews.ai/feed", topic: "rules" },
     { name: "EU AI Act Newsletter", url: "https://artificialintelligenceact.substack.com/feed", topic: "rules" },
-    { name: "OpenAI", url: "https://openai.com/news/rss.xml", topic: "progress", company: true },
-    { name: "Google DeepMind", url: "https://deepmind.google/blog/rss.xml", topic: "progress", company: true },
-    // Anthropic has no feed of its own. These two are rebuilt from its public pages by an open-source project
+    // Anthropic has no feed of its own. Its two here are rebuilt from its public pages by an open-source project
     // (github.com/Olshansk/rss-feeds), so only links that really go to Anthropic are let through.
     { name: "Anthropic", url: "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml", topic: "progress", company: true, hosts: ["anthropic.com", "claude.com"] },
+    { name: "OpenAI", url: "https://openai.com/news/rss.xml", topic: "progress", company: true },
+    { name: "Google DeepMind", url: "https://deepmind.google/blog/rss.xml", topic: "progress", company: true },
+    { name: "MIT Technology Review", url: "https://www.technologyreview.com/topic/artificial-intelligence/feed", topic: "progress" },
+    { name: "Transformer", url: "https://www.transformernews.ai/feed", topic: "safety" },
     { name: "Anthropic", url: "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_research.xml", topic: "progress", company: true, hosts: ["anthropic.com", "claude.com"] },
+    { name: "TechCrunch", url: "https://techcrunch.com/tag/anthropic/feed/", topic: "progress" },
+    { name: "The Verge", url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", topic: "progress" },
   ];
   const onHosts = (link, hosts) => {
     try { const u = new URL(link); return u.protocol === "https:" && hosts.some((h) => u.hostname === h || u.hostname.endsWith("." + h)); } catch (_) { return false; }
@@ -36,14 +37,15 @@
   // Returns the topic for one story, or "" to leave it out.
   function sort(feed, it) {
     const title = String(it.title || ""), cats = String(it.cats || "");
-    if (!title || /gift guide|customer-stories/i.test(title + " " + it.link)) return "";
+    if (!title || /gift guide|\bis hiring\b|^hiring:|customer-stories/i.test(title + " " + it.link)) return "";
     if (feed.name === "MIT Technology Review" && !ABOUT_AI.test(title + " " + String(it.desc || "").replace(/<[^>]*>/g, " "))) return "";
     if (feed.hosts && !onHosts(it.link, feed.hosts)) return "";
     // "Anthropic bans use of Claude to..." is a company's own rule, not a law.
     if (RULES.test(title.replace(/^(Anthropic|OpenAI|Google|Meta|Microsoft|xAI) bans\b/i, ""))) return "rules";
     if (/safety/i.test(cats) || SAFETY.test(title)) return "safety";
     if (MODELS.test(title) || (feed.company && (/\brelease\b/i.test(cats) || (RELEASE.test(title) && !/^how\b|helps?\b/i.test(title))))) return "models";
-    if (/government|policy|regulation|antitrust/i.test(cats)) return "rules";
+    // The Verge files lots of unrelated stories under "Policy", so its categories don't count here.
+    if (feed.name !== "The Verge" && /government|policy|regulation|antitrust/i.test(cats)) return "rules";
     return feed.topic;
   }
 
@@ -74,7 +76,7 @@
     [430, "EU AI Act Newsletter", "The EU AI Act Newsletter #116: Nudification Ban Takes Effect", "https://artificialintelligenceact.substack.com/p/the-eu-ai-act-newsletter-116-nudification", ""],
   ].map(([h, src, title, link, cats]) => {
     const f = feeds.find((x) => x.name === src);
-    return { title, link, img: "", at: Date.now() - h * 3600e3, src, co: !!f.company, an: aboutAnthropic(f, { title, cats }), topic: sort(f, { title, link, cats, desc: "AI" }) };
+    return { title, link, at: Date.now() - h * 3600e3, src, co: !!f.company, an: aboutAnthropic(f, { title, cats }), topic: sort(f, { title, link, cats, desc: "AI" }) };
   });
 
   window.AI_NEWS = { feeds, sort, sample, aboutAnthropic };

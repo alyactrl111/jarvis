@@ -1,0 +1,23 @@
+# Collects AI headlines once an hour for the AI tab. It must sit on the main branch to run on its schedule.
+# It can only write to this repository, uses no secrets of yours, and saves one file to the "news-data" branch.
+name: AI news
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push: # TEST ONLY, removed before release
+    branches: [claude/project-thread-bumnma]
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Collect headlines
+        run: |
+          git clone -q --depth 1 --branch "$BRANCH" "https://github.com/$GITHUB_REPOSITORY.git" app
+          node app/tools/fetch-ainews.mjs ainews.json
+          echo "JSONB64:$(gzip -9c ainews.json | base64 -w0)"
+        env:
+          BRANCH: ${{ github.ref_name }}
