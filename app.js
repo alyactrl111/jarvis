@@ -203,6 +203,17 @@
     try { speakParts(parts); } catch (_) { /* speaking out loud is optional */ }
   }
 
+  // Show a line without speaking it. Used while the app opens, so opening is never read aloud.
+  function showQuietly(text) {
+    typeOut(replyEl, text);
+    if (currentTab !== "jarvis") toast(text);
+  }
+  // iPhone only lets a page speak after a tap has started speech once. A blank
+  // line does that without a sound, so later replies are still read aloud.
+  function primeVoice() {
+    try { if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (_) {}
+  }
+
   let connected = false;
   function setConnected(on) {
     connected = on;
@@ -3623,21 +3634,25 @@
     localStorage.setItem("focus_len", String(focusMins));
     armFocus();
   }
-  function stopFocus(done) {
+  function stopFocus(done, quiet) {
     const len = Number(localStorage.getItem("focus_len") || 0), at = Number(localStorage.getItem("focus_at") || 0);
     localStorage.removeItem("focus_at"); clearInterval(focusTimer);
     const spent = done ? len : Math.max(0, Math.round((len * 60000 - (at - Date.now())) / 60000));
     if (spent > 0) logDay((d) => { d.focus = (d.focus || 0) + spent; });
     renderFocus();
-    if (done) { blip("done"); say(quip("Focus session complete.", ["Focus session complete. " + len + " minutes of pure productivity. I'm almost proud.", "Time's up. Excellent work. Do stretch something."])); }
+    if (done) { if (!quiet) blip("done"); (quiet ? showQuietly : say)(quip("Focus session complete.", ["Focus session complete. " + len + " minutes of pure productivity. I'm almost proud.", "Time's up. Excellent work. Do stretch something."])); }
   }
   function armFocus() {
     clearInterval(focusTimer);
     renderFocus();
     const at = Number(localStorage.getItem("focus_at") || 0);
     if (!at) return;
-    if (at <= Date.now()) { stopFocus(true); return; }
-    focusTimer = setInterval(() => { if (Number(localStorage.getItem("focus_at") || 0) <= Date.now()) stopFocus(true); else renderFocus(); }, 1000);
+    if (at <= Date.now()) { stopFocus(true, true); return; } // finished while the app was closed
+    focusTimer = setInterval(() => {
+      const late = Date.now() - Number(localStorage.getItem("focus_at") || 0);
+      if (late >= 0) stopFocus(true, late > 5000); // long overdue = it ended while the app was in the background
+      else renderFocus();
+    }, 1000);
   }
   function initLab() {
     document.querySelectorAll("[data-focus]").forEach((b) => { b.onclick = () => { focusMins = +b.dataset.focus; document.querySelectorAll("[data-focus]").forEach((x) => x.classList.toggle("on", x === b)); renderFocus(); }; });
@@ -5315,7 +5330,7 @@
     orbState(m[1]);
     if (m[1] === "speaking") { replyEl.textContent = "Right away. Playing Gym on shuffle."; orb.classList.add("word"); }
   }
-  // Start-up sequence: system check, then "tap to engage" for the voice greeting.
+  // Start-up sequence: system check, then "tap to engage" for a written greeting (no voice).
   function powerUp() {
     if (localStorage.getItem("sounds") === "off") return;
     try {
@@ -5383,10 +5398,11 @@
       el.classList.add("ready");
       blip("done");
     }, total + 75);
-    // Tapping wakes the voice (iPhone only allows sound after a tap).
+    // The greeting is typed, not spoken. The tap also readies the voice for later replies.
     $("boot-engage").onclick = () => {
       powerUp();
-      setTimeout(() => say(greeting() + ", " + userName() + ". All systems are online." + (witOn() ? pick([" How can I help?", " What are we breaking today?", lateNight() ? " It's rather late, but I'm not judging." : " Shall we begin?"]) : " How can I help?")), 450);
+      primeVoice();
+      setTimeout(() => showQuietly(greeting() + ", " + userName() + ". All systems are online." + (witOn() ? pick([" How can I help?", " What are we breaking today?", lateNight() ? " It's rather late, but I'm not judging." : " Shall we begin?"]) : " How can I help?")), 450);
       setTimeout(close, 300);
     };
     if (demoBoot && hash !== "#boot") return; // frozen preview states
