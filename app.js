@@ -2464,7 +2464,7 @@
     const day = new Date(S.checked + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
     $("gta-status").innerHTML = (brk ? '<p class="gta-new"><b>This may have changed.</b> <a target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(brk.link)) + '">' + esc(brk.title) + "</a> (" + esc(brk.src) + ")</p>" : "") +
       '<p class="gta-head">' + esc(S.head) + "</p><p>" + esc(S.text) + '</p><p class="gta-warn">' + esc(S.warn) + "</p>" +
-      '<p class="gta-foot">Checked by hand ' + esc(day) + ' · <a target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(S.link)) + '">Rockstar\'s platform page</a></p>';
+      '<p class="gta-foot">Checked ' + esc(day) + ' · <a target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(S.link)) + '">Rockstar\'s platform page</a></p>';
     $("gta-when").textContent = gtaLoading ? "Checking for GTA 6 headlines…"
       : !gtaNews ? "Couldn't reach the news. Tap ↻ at the top to try again."
       : (gtaFailed ? "Couldn't refresh. Saved " : "Updated ") + ago(gtaNews.at);

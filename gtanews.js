@@ -7,7 +7,8 @@
   const gnews = (q) => "https://news.google.com/rss/search?q=" + encodeURIComponent(q).replace(/%20/g, "+") + "&hl=en-US&gl=US&ceid=US:en";
   const feeds = [
     { name: "Google News", url: gnews('(intitle:"GTA 6" OR intitle:"GTA VI") intitle:PC when:7d'), hosts: ["news.google.com"], via: true },
-    { name: "Google News", url: gnews('(intitle:"GTA 6" OR intitle:"GTA VI") (malware OR infostealer OR scam) when:21d'), hosts: ["news.google.com"], via: true },
+    { name: "Google News", url: gnews('(intitle:"GTA 6" OR intitle:"GTA VI") intitle:PC when:21d (site:' + ["pcgamer.com", "ign.com", "gamesradar.com", "eurogamer.net", "theverge.com", "rockpapershotgun.com", "tomshardware.com", "techpowerup.com", "pcmag.com", "videogameschronicle.com", "insider-gaming.com"].join(" OR site:") + ")"), hosts: ["news.google.com"], via: true },
+    { name: "Google News", url: gnews('("GTA 6" OR "GTA VI") (intitle:malware OR intitle:infostealer OR intitle:infostealers OR intitle:scams OR intitle:fake) when:21d'), hosts: ["news.google.com"], via: true },
     { name: "RockstarINTEL", url: "https://rockstarintel.com/feed/", hosts: ["rockstarintel.com"] },
   ];
 
@@ -19,7 +20,8 @@
 
   const GTA6 = /\b(GTA|Grand Theft Auto)\s*(6|VI)\b/i;
   const PC = /\bPCs?\b|\bSteam(OS)?\b|\bmod(s|ded|der|ders|ding)?\b|nexus|\bWindows\b|\bGPUs?\b|\bRTX\b|\bports?\b|system requirements/i;
-  const SCAM = /malware|infostealer|\bstealers?\b|\bscam|phish|backdoor|\bvirus|\btrojan|\bfake\b.*\b(ports?|installers?|downloads?|builds?|betas?|demos?|sites?|apps?|pages?)\b/i;
+  // The game has a scam quest of its own, so the plain word "scam" isn't enough.
+  const SCAM = /malware|infostealer|\bstealers?\b|phishing|backdoor|\btrojan|\bfake\b.*\b(ports?|installers?|downloads?|builds?|betas?|demos?|sites?|apps?|pages?)\b|\bscam(s|mers?)?\b.*\b(downloads?|PC|gamers|players|fans)\b|\b(downloads?|PC|gamers|players|fans)\b.*\bscam(s|mers?)?\b/i;
   // Never list step-by-step or download pages for unofficial copies: that's where the fakes live.
   const HOWTO = /\bhow to\b.*\b(download|install|play|run|get|emulate)\b|download (link|here|now)|free download|\bcrack(ed)?\b|torrent/i;
   const UNOFFICIAL = /unofficial|vodka|tequila|kerosene|homestead|larp|bootleg|leaked (xbox |ps5 )?build|DMCA|takedown|takes down|taken down|cease-and-desist|\bC&D\b|github|\bmod(s|ded|der|ders|ding)?\b|jailbr|recompil|emulat|pregnancy|\bports\b|\bthis port\b|port (dev|project|reach|vodka)|fans? (finish|manag)/i;
@@ -78,8 +80,8 @@
     [270, "GTA 6 Could Hit PC By March If Sony's DualSense Leak Proves True - HotHardware"],
     [300, "The first 10 GTA 6 mods we want when it comes to PC - PC Gamer"],
     [420, "Fake GTA VI PC installers seen distributing infostealers and backdoors - TechRadar"],
-    [15, "Doctors Send Letter to Sam Houser Over GTA VI Hospital Violence", 2],
-    [84, "Hidden GTA VI Setting Revealed, Rockstar To Fix A Major Complaint", 2],
+    [15, "Doctors Send Letter to Sam Houser Over GTA VI Hospital Violence", 3],
+    [84, "Hidden GTA VI Setting Revealed, Rockstar To Fix A Major Complaint", 3],
   ].map(([h, title, f = 0]) => {
     const link = f ? "https://rockstarintel.com/" : "https://news.google.com/";
     return Object.assign({ link, at: Date.now() - h * 3600e3 }, read(feeds[f], { title, link }));
