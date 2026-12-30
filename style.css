@@ -1981,3 +1981,4 @@ html, body { overflow-x: clip; }
 #ai-refresh:disabled { opacity: 0.4; }
 /* Nine tabs on the smallest iPhones: tighter labels so they don't touch. */
 @media (max-width: 360px) { body.hud .tabbtn, html[data-theme] body.hud .tabbtn { font-size: 8.5px; letter-spacing: 0; } }
+.ai-status.old { color: var(--amber); }
