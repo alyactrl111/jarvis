@@ -1,0 +1,16 @@
+# TEST ONLY: runs the real collector with the GTA list, read-only. Removed before release.
+name: GTA feed test
+on:
+  push:
+    branches: [claude/project-thread-g5sxel]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          git clone -q --depth 1 --branch claude/project-thread-g5sxel "https://github.com/$GITHUB_REPOSITORY.git" app
+          node app/tools/fetch-ainews.mjs out.json
+          echo "JSONB64:$(gzip -9c out.json | base64 -w0)"

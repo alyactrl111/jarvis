@@ -587,8 +587,8 @@
       if (cmd.type === "unknown") { teachMe(text); return; }
       learnRecord(text, cmd);
       pendingAck = /^(toggle|pause|resume|next|previous|seek|pladd|plcopy|replay|shufflemode|repeatmode|volume|playlist|device|listadd|gametime|setgame)$/.test(cmd.type) ||
-        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop|subs|ainews)$/.test(cmd.type));
-      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|subs|ainews|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
+        (isAlfred() && /^(apex|weather|brief|news|status|mission|rank|rptrend|patch|list|countdown|squad|protocol|focus|weekly|challenge|shop|subs|ainews|gtanews)$/.test(cmd.type));
+      if (!/^(apex|unknown$|list|brief|weather|news|gametime|setgame|status|mission|chat|goodnight|sleep|squad|habit|protocol|learned|forget|callme|focus|weekly|lab|shop|subs|ainews|gtanews|patch|rptrend|challenge|challengedone|choredone|rank|breathe|mood|countdown|quote|privacy|theme|widget|meal|suitup|alfred|cipher|journal|citymap|cave)/.test(cmd.type) && !connected) {
         say(DEMO ? "Music works once Spotify is connected." : "Connect Spotify first, then I can do that.");
         return;
       }
@@ -2440,7 +2440,7 @@
     gtaLoading = (async () => {
       const G = window.GTA_NEWS;
       if (DEMO) { gtaNews = { at: Date.now(), items: mergeAi(G.sample(), []) }; return; }
-      const ready = await aiReady(), got = [];
+      const ready = await aiReady(force), got = [];
       let answered = 0;
       for (const f of G.feeds) { // the feed service (backup) dislikes several requests at once, so one at a time
         try {
