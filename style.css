@@ -1096,6 +1096,17 @@ body.mood-late .core { fill: #cfe9f5; }
 .subs-bar b { color: #f2f7ff; min-width: 52px; text-align: right; }
 .subs-bar i { display: block; height: 14px; }
 .subs-bar u { display: block; height: 100%; background: var(--hud); border-radius: 0 4px 4px 0; }
+.subs-notes { margin-top: 10px; }
+.subs-notes ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.subs-notes li { display: flex; align-items: center; gap: 8px; padding: 6px 0 6px 10px; margin-bottom: 4px; border-left: 3px solid var(--hud); font-size: 15px; line-height: 1.35; color: #f2f7ff; }
+.subs-notes li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.subs-notes li small { margin-left: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.subs-notes li button { flex: none; min-width: 40px; min-height: 36px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; border-radius: 8px; }
+.subs-notes li button.sure { color: #fff; background: #b3261e; padding: 0 10px; }
+.subs-notes form { display: flex; gap: 8px; }
+.subs-notes input { flex: 1; min-width: 0; min-height: 42px; box-sizing: border-box; background: rgba(var(--bg1), 0.75); color: var(--text); border: 1px solid var(--hud-dim); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 16px; }
+.subs-notes input:focus { outline: 2px solid var(--hud); outline-offset: 0; }
+.subs-notes form .shop-btn { min-width: 44px; padding: 0; font-size: 20px; }
 .subs-quick { justify-content: flex-start; }
 .subs-finds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .subs-find { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--hud-dim); border-radius: 12px; text-decoration: none; color: #cfdbe9; font-size: 14px; line-height: 1.35; }
@@ -1982,3 +1993,9 @@ html, body { overflow-x: clip; }
 /* Nine tabs on the smallest iPhones: tighter labels so they don't touch. */
 @media (max-width: 360px) { body.hud .tabbtn, html[data-theme] body.hud .tabbtn { font-size: 8.5px; letter-spacing: 0; } }
 .ai-status.old { color: var(--amber); }
+/* Undo bar after deleting a list item or habit. Pop-up messages move up while it shows. */
+#undo-bar { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 41; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 4px 4px 4px 16px; background: rgba(6, 14, 24, 0.97); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
+#undo-bar[hidden] { display: none; }
+#undo-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#undo-bar button { flex: none; min-height: 44px; padding: 0 16px; background: rgba(var(--c), 0.16); border: 1px solid var(--hud); border-radius: 9px; color: var(--text); font: inherit; font-weight: 700; }
+body.undo-on #toast, body.undo-on .xp-chip, body.undo-on .holo { bottom: calc(144px + env(safe-area-inset-bottom)) !important; }
