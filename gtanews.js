@@ -16,7 +16,7 @@
   const TRUSTED = new Set(["ars technica", "bbc", "bitdefender", "bleepingcomputer", "bloomberg", "bloomberg.com", "cnbc", "cnet", "digital foundry", "dsogaming", "engadget", "eurogamer", "eurogamer.net", "forbes",
     "game informer", "gamesbeat", "gamesindustry.biz", "gamespot", "gamesradar+", "help net security", "hothardware", "ign", "insider gaming", "kotaku", "malwarebytes", "mashable", "notebookcheck", "pc gamer", "pc guide", "pcgamesn",
     "pcmag", "pcworld", "polygon", "reuters", "rock paper shotgun", "screenrant", "techcrunch", "techpowerup", "techradar", "techspot", "the guardian", "the register", "the verge", "thegamer", "tom's hardware", "tweaktown",
-    "variety", "video games chronicle", "vgc", "vice", "windows central", "wired", "xda"]);
+    "cyber daily", "huntress", "yahoo tech", "variety", "video games chronicle", "vgc", "vice", "windows central", "wired", "xda"]);
 
   const GTA6 = /\b(GTA|Grand Theft Auto)\s*(6|VI)\b/i;
   const PC = /\bPCs?\b|\bSteam(OS)?\b|\bmod(s|ded|der|ders|ding)?\b|nexus|\bWindows\b|\bGPUs?\b|\bRTX\b|\bports?\b|system requirements/i;
@@ -43,7 +43,8 @@
       if (!TRUSTED.has(src.toLowerCase().replace(/’/g, "'"))) return null;
     }
     if (!GTA6.test(title) || HOWTO.test(title)) return null;
-    const aboutPc = PC.test(title.replace(/PC (Gamer|Guide|World)/gi, "")) || /\bgta (6|vi) (pc|mod)/i.test(String(it.cats || ""));
+    // "Bigger than GTA 6" and "games like GTA 6" are about another game.
+    const aboutPc = !/\b(than|like|unlike) (GTA|Grand Theft Auto) ?(6|VI)\b/i.test(title) && (PC.test(title.replace(/PC (Gamer|Guide|World)/gi, "")) || /\bgta (6|vi) (pc|mod)/i.test(String(it.cats || "")));
     const group = SCAM.test(title) ? "scam"
       : !aboutPc ? "more"
       : MAYBE.test(title) && TIMING.test(title) ? "rumor"
