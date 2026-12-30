@@ -2,7 +2,7 @@
 // phone so it opens with no signal. Live data (Spotify, Apex, weather, news) is
 // never stored here; those requests go straight to the internet as before.
 const CACHE = "jarvis-shell-v2";
-const SHELL = ["./", "index.html", "style.css", "start.js", "app.js", "config.js", "meta.js", "shop.js", "subs.js", "ainews.js", "manifest.json", "icon-180.png", "icon-512.png", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "fonts/fonts.css",
+const SHELL = ["./", "index.html", "style.css", "start.js", "app.js", "config.js", "meta.js", "shop.js", "subs.js", "ainews.js", "gtanews.js", "manifest.json", "icon-180.png", "icon-512.png", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "fonts/fonts.css",
   "fonts/anton-400-latin.woff2", "fonts/caveat-latin.woff2", "fonts/ibm-plex-mono-400-latin.woff2", "fonts/ibm-plex-mono-500-latin.woff2", "fonts/inter-latin.woff2", "fonts/rajdhani-500-latin.woff2", "fonts/rajdhani-600-latin.woff2", "fonts/rajdhani-700-latin.woff2", "fonts/reenie-beanie-400-latin.woff2", "fonts/share-tech-mono-400-latin.woff2", "fonts/special-elite-400-latin.woff2"];
 
 self.addEventListener("install", (e) => {

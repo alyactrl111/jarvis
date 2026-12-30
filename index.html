@@ -266,7 +266,7 @@
         <p>"Play on my <b>computer</b>" · "Switch to my <b>phone</b>"</p>
         <p class="help-h">🌤 Today</p>
         <p>"What's the weather?" · "Any storm alerts?" · "Brief me"</p>
-        <p>"Gaming news" · "What's the news?"</p>
+        <p>"Gaming news" · "GTA 6 PC news" · "Is GTA 6 on PC?" · "What's the news?"</p>
         <p class="help-h">◈ AI news</p>
         <p>"What's new in AI?" · "AI safety news" · "Any new AI models?" · "AI regulation news" · "Anthropic news"</p>
         <p class="help-h">☑︎ Lists</p>
@@ -372,7 +372,17 @@
       </div>
       <div class="news-sec">
         <p class="news-sec-h"><span class="tagdot red"></span>Gaming</p>
+        <div class="seg seg2" id="game-seg" role="group" aria-label="Which gaming news">
+          <button type="button" class="seg-btn active" data-game="all" aria-pressed="true">All gaming</button>
+          <button type="button" class="seg-btn" data-game="gta" aria-pressed="false">GTA 6 PC</button>
+        </div>
         <div id="news-gaming" class="news-list"><p class="hint">Loading…</p></div>
+        <div id="news-gta" class="gta" hidden>
+          <div id="gta-status" class="gta-status"></div>
+          <div class="ai-bar"><p id="gta-when" class="ai-status" role="status">Loading…</p><button id="gta-read" class="brief-read" type="button">🔊 Read</button></div>
+          <div id="gta-list" class="ai-list"></div>
+          <p class="credit">Sorted by the words in each headline, so a story can land in the wrong group. Headlines from RockstarINTEL and, through Google News, about 50 known newsrooms.</p>
+        </div>
       </div>
       <p class="credit">Headlines from <a href="https://www.theverge.com" target="_blank" rel="noopener">The Verge</a> · Weather from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> &amp; <a href="https://www.weather.gov" target="_blank" rel="noopener">weather.gov</a></p>
 
@@ -826,6 +836,7 @@
   <script src="shop.js?v=36"></script>
   <script src="subs.js?v=36"></script>
   <script src="ainews.js?v=36"></script>
+  <script src="gtanews.js?v=36"></script>
   <script src="app.js?v=36"></script>
 <div id="cave" class="cave" hidden><canvas id="cave-cv"></canvas><div class="cave-hud"><span id="cave-title">THE CAVE</span><small>drag to look · pinch to zoom</small></div><button id="cave-close" class="cave-close" type="button" aria-label="Close">✕</button></div>
 </body>

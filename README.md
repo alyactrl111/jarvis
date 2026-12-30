@@ -37,10 +37,12 @@ Every subscription in one place: what it costs, when it renews next, and how to 
 
 ## AI tab (AI news)
 
-AI headlines in four topics: safety, new models, regulation and progress.
+Anthropic news first, then four topics: safety, new models, regulation and progress.
 
 - **Sources and sorting words** live in `ainews.js`. To add a source, add one line to `feeds`.
 - **Say:** "What's new in AI?", "AI safety news", "Any new AI models?", "AI regulation news", "Anthropic news".
-- **How it gets news:** `.github/workflows/ai-news.yml` collects every source once an hour with `tools/fetch-ainews.mjs` and saves one file on the `news-data` branch, so your phone only contacts GitHub. If that file is missing or old, the app asks rss2json.com instead (free, no key).
+- **How it gets news:** `.github/workflows/ai-news.yml` collects every source once an hour with `tools/fetch-ainews.mjs` and saves one file on the `news-data` branch, so your phone only contacts GitHub. A source that doesn't answer keeps its last good stories for 3 weeks.
+- **Backup:** the app asks rss2json.com (free, no key) only for sources missing from that file, or for all of them if the file is over 6 hours old.
+- **Link rule:** every source lists its own `hosts`. A story that links anywhere else is thrown away.
 - The workflow only runs from the `main` branch, and it can only write to this repo.
 - The last headlines are saved on the phone, so the tab still opens with no signal.
