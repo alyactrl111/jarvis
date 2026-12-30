@@ -16,8 +16,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Special+Elite&family=Caveat:wght@600;700&family=Anton&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Reenie+Beanie&display=swap" rel="stylesheet">
-  <script src="start.js?v=34"></script>
-  <link rel="stylesheet" href="style.css?v=34">
+  <script src="start.js?v=35"></script>
+  <link rel="stylesheet" href="style.css?v=35">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
@@ -25,7 +25,7 @@
   <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
   <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.034</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.035</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -274,6 +274,7 @@
         <p class="help-h">☑︎ Lists</p>
         <p>"Add <b>buy milk</b> to my list" · "What's on my list?"</p>
         <p>"Remind me to <b>call mom</b>" · "Note: <b>gym at 6</b>"</p>
+        <p>"Undo that" (after deleting a list item or habit)</p>
         <p class="help-h">🎮 Apex</p>
         <p>"What's the Apex map?" · "What's the ranked map?"</p>
         <p>"What's my Apex rank?" · "Are the Apex servers up?"</p>
@@ -284,6 +285,7 @@
         <p>"Check my shop" (fresh numbers) · "Open my shop"</p>
         <p class="help-h">💳 Subscriptions</p>
         <p>"What are my subscriptions?" · "What renews next?" · "Add a subscription"</p>
+        <p>"Add a note to <b>Netflix</b>: shared with my sister"</p>
         <p class="help-h">🛰 Jarvis</p>
         <p>"Status report" · "Run diagnostics"</p>
         <p>"Tell me a joke" · "Who are you?" · "Thank you" · "Good night"</p>
@@ -306,7 +308,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.034</p>
+      <p class="version">Jarvis v1.035</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -821,12 +823,12 @@
     <button class="tabbtn" data-tab="ai"><span class="ti">◈</span>AI</button>
   </nav>
 
-  <script src="config.js?v=34"></script>
-  <script src="meta.js?v=34"></script>
-  <script src="shop.js?v=34"></script>
-  <script src="subs.js?v=34"></script>
-  <script src="ainews.js?v=34"></script>
-  <script src="app.js?v=34"></script>
+  <script src="config.js?v=35"></script>
+  <script src="meta.js?v=35"></script>
+  <script src="shop.js?v=35"></script>
+  <script src="subs.js?v=35"></script>
+  <script src="ainews.js?v=35"></script>
+  <script src="app.js?v=35"></script>
 <div id="cave" class="cave" hidden><canvas id="cave-cv"></canvas><div class="cave-hud"><span id="cave-title">THE CAVE</span><small>drag to look · pinch to zoom</small></div><button id="cave-close" class="cave-close" type="button" aria-label="Close">✕</button></div>
 </body>
 </html>
