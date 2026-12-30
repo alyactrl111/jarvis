@@ -528,6 +528,7 @@
     }
     if (/^((any|open|show me|read( me)?|whats the) )?(new |latest )?(anthropic|claude) (news|headlines|updates?)$|^whats new (with|at|from|in) (anthropic|claude)$/.test(t)) return { type: "ainews", topic: "anthropic" };
     if (/^((open|show|show me|whats the|read|read me) )?(the |my )?(ai|a i) (tab|safety|rules|regulations?|laws?|policy|models|progress|watch)$/.test(t)) return { type: "ainews", topic: aiTopicFromWords(t) };
+    if (/\b(gta|grand theft auto) ?(6|six|vi)\b/.test(t) && /\b(news|headlines|updates?|pc|p c|computer|rumou?rs?|leaks?)\b/.test(t) && !/^(play|add|remind|remember|note|put|queue)\b/.test(t)) return { type: "gtanews" };
     if (/\b(gaming|game|games|video game) (news|headlines)\b/.test(t)) return { type: "news", which: "gaming" };
     if (/^(news|headlines|whats the news|read (me )?the (news|headlines))$/.test(t)) return { type: "news", which: "" };
     if (/^(pause|stop|stop (the )?music|pause (the )?music)$/.test(t)) return { type: "pause" };
@@ -837,6 +838,9 @@
           break;
         case "shop":
           await answerShop(cmd.kind);
+          break;
+        case "gtanews":
+          await answerGtaNews();
           break;
         case "ainews":
           await answerAiNews(cmd.topic);
@@ -2382,6 +2386,91 @@
     $("ai-read").onclick = () => sayAiNews(aiTopic);
   }
 
+  // ---------- GTA 6 PC news (Today > Gaming > GTA 6 PC) ----------
+  // Feeds, sorting words and the hand-checked status box live in gtanews.js.
+  // Nothing is fetched until the tab is opened. Saved copy: { at, items } in "gtanews_cache" (never in a backup file).
+  const GTA_GROUPS = [["release", "PC release news", "green"], ["rumor", "Rumours and leaks", "amber"], ["port", "Unofficial ports and mods", "violet"], ["scam", "Scam warnings", "red"], ["more", "Other GTA 6 news", "blue"]];
+  let gtaNews = null, gtaLoading = null, gtaFailed = false, gtaOpen = "";
+
+  function loadGtaNews(force = false) {
+    if (!gtaNews) {
+      const c = loadJ("gtanews_cache", null);
+      if (c && Array.isArray(c.items)) gtaNews = { at: Number(c.at) || 0, items: mergeAi(c.items.filter((x) => x && x.title && x.group), []) };
+    }
+    if (gtaLoading) return gtaLoading;
+    if (!force && gtaNews && Date.now() - gtaNews.at < AI_FRESH) return Promise.resolve();
+    gtaLoading = (async () => {
+      const G = window.GTA_NEWS;
+      if (DEMO) { gtaNews = { at: Date.now(), items: mergeAi(G.sample(), []) }; return; }
+      const ready = await aiReady(), got = [];
+      let answered = 0;
+      for (const f of G.feeds) { // the feed service (backup) dislikes several requests at once, so one at a time
+        try {
+          for (const it of Array.isArray(ready[f.url]) ? ready[f.url] : await withTimeout(fetchFeed(f.url), 12000)) {
+            const s = G.read(f, { title: plainText(it.title), link: it.link, cats: it.cats });
+            if (s && it.at > 0) got.push({ title: s.title, src: s.src, group: s.group, link: it.link, at: Math.min(it.at, Date.now()) });
+          }
+          answered++;
+        } catch (_) { /* its saved stories stay */ }
+      }
+      gtaFailed = !answered;
+      if (!answered) return;
+      gtaNews = { at: Date.now(), items: mergeAi(got, gtaNews ? gtaNews.items : []) };
+      try { saveJ("gtanews_cache", gtaNews); } catch (_) { /* storage full: still works, just not saved */ }
+    })().finally(() => { gtaLoading = null; });
+    return gtaLoading;
+  }
+
+  function renderGtaNews() {
+    const S = window.GTA_NEWS.status, items = gtaNews ? gtaNews.items : [], brk = window.GTA_NEWS.boxMayBeOld(items);
+    const day = new Date(S.checked + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    $("gta-status").innerHTML = (brk ? '<p class="gta-new"><b>This may have changed.</b> <a target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(brk.link)) + '">' + esc(brk.title) + "</a> (" + esc(brk.src) + ")</p>" : "") +
+      '<p class="gta-head">' + esc(S.head) + "</p><p>" + esc(S.text) + '</p><p class="gta-warn">' + esc(S.warn) + "</p>" +
+      '<p class="gta-foot">Checked by hand ' + esc(day) + ' · <a target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(S.link)) + '">Rockstar\'s platform page</a></p>';
+    $("gta-when").textContent = gtaLoading ? "Checking for GTA 6 headlines…"
+      : !gtaNews ? "Couldn't reach the news. Tap ↻ at the top to try again."
+      : (gtaFailed ? "Couldn't refresh. Saved " : "Updated ") + ago(gtaNews.at);
+    $("gta-list").innerHTML = GTA_GROUPS.map(([id, label, dot]) => {
+      const all = items.filter((it) => it.group === id), show = all.slice(0, id === gtaOpen ? 30 : 2);
+      if (!all.length && id !== "release") return "";
+      return '<div class="news-sec"><p class="news-sec-h"><span class="tagdot ' + dot + '"></span>' + label + "</p>" +
+        '<div class="news-list">' + (show.length ? show.map((it) =>
+          '<a class="news-item ai-item" target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(it.link)) + '"><span class="ai-body"><span class="news-t">' + esc(it.title) +
+          '</span><span class="news-when">' + esc(it.src) + " · " + ago(it.at) + "</span></span></a>").join("")
+          : '<p class="news-empty">' + (gtaLoading ? "Loading…" : gtaNews ? "Nothing in the last 3 weeks." : "No headlines yet.") + "</p>") + "</div>" +
+        (all.length > 2 ? '<button type="button" class="news-more" data-group="' + id + '">' + (id === gtaOpen ? "Show fewer" : "See all " + all.length + " ›") + "</button>" : "") + "</div>";
+    }).join("");
+  }
+
+  async function showGameNews(which, force = false) {
+    const gta = which === "gta";
+    document.querySelectorAll("#game-seg [data-game]").forEach((b) => { const on = b.dataset.game === which; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });
+    $("news-gaming").hidden = gta; $("news-gta").hidden = !gta;
+    if (!gta) return;
+    const p = loadGtaNews(force);
+    renderGtaNews();
+    await p;
+    renderGtaNews();
+  }
+  function sayGtaNews() {
+    const items = gtaNews ? gtaNews.items : [], brk = window.GTA_NEWS.boxMayBeOld(items);
+    const top = items.find((it) => it.group === "release") || items.find((it) => it.group === "rumor");
+    say((brk ? "This may have just changed. " + brk.src + " says: " + brk.title.replace(/[.\s]+$/, "") + "."
+      : window.GTA_NEWS.status.say + (top ? " Latest " + (top.group === "rumor" ? "rumour" : "headline") + ", from " + top.src + ": " + top.title.replace(/[.\s]+$/, "") + "." : "")));
+  }
+  async function answerGtaNews() {
+    switchTab("today");
+    await showGameNews("gta");
+    $("game-seg").scrollIntoView({ block: "start" });
+    sayGtaNews();
+  }
+  function initGtaNews() {
+    $("game-seg").addEventListener("click", (e) => { const b = e.target.closest("[data-game]"); if (b) showGameNews(b.dataset.game); });
+    $("gta-list").addEventListener("click", (e) => { const b = e.target.closest("[data-group]"); if (b) { gtaOpen = gtaOpen === b.dataset.group ? "" : b.dataset.group; renderGtaNews(); } });
+    $("gta-read").onclick = sayGtaNews;
+    $("today-refresh").addEventListener("click", () => { if (!$("news-gta").hidden) showGameNews("gta", true); });
+  }
+
   // Only today's stories (last 24 hours); if none, the latest one or two.
   function todays(list) {
     const fresh = list.filter((it) => Date.now() - it.at < 24 * 3600e3);
@@ -2631,6 +2720,7 @@
     $("news-read").onclick = () => readHeadlines();
     $("ai-open").onclick = () => switchTab("ai");
     initAiNews();
+    initGtaNews();
     $("loc-change").onclick = () => { showLocForm(); $("loc-box").scrollIntoView({ behavior: "smooth" }); };
     document.querySelectorAll("[data-list]").forEach((b) => { b.onclick = () => switchListPane(b.dataset.list); });
     $("list-form").onsubmit = (e) => {

@@ -1998,3 +1998,18 @@ html, body { overflow-x: clip; }
 #undo-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #undo-bar button { flex: none; min-height: 44px; padding: 0 16px; background: rgba(var(--c), 0.16); border: 1px solid var(--hud); border-radius: 9px; color: var(--text); font: inherit; font-weight: 700; }
 body.undo-on #toast, body.undo-on .xp-chip, body.undo-on .holo { bottom: calc(144px + env(safe-area-inset-bottom)) !important; }
+
+/* ---------- GTA 6 PC news (Today > Gaming) ---------- */
+.seg2 { grid-template-columns: 1fr 1fr; }
+#game-seg { scroll-margin-top: 90px; }
+#game-seg .seg-btn { min-height: 40px; }
+.gta { display: flex; flex-direction: column; gap: 14px; }
+.gta[hidden] { display: none; }
+.gta-status { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 8px; font-size: 15px; line-height: 1.4; }
+.gta-head { font-size: 18px; font-weight: 700; }
+.gta-warn { color: var(--amber); }
+.gta-foot { font-size: 13px; color: var(--muted); }
+.gta-status a { color: var(--accent); }
+.gta-new { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.gta .news-more { min-height: 40px; font-size: 15px; }
+.news-list[hidden] { display: none; }
