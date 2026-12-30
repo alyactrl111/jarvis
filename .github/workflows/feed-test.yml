@@ -1,0 +1,31 @@
+# TEST ONLY: checks which GTA 6 feeds answer GitHub's servers. Read-only, removed before release.
+name: GTA feed test
+on:
+  push:
+    branches: [claude/project-thread-g5sxel]
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          get() { curl -sL -m 20 -o "$1.xml" -w "$1 %{http_code} %{size_download}\n" -A "Mozilla/5.0 (compatible; RSS reader)" "$2" || true; }
+          get gnews "https://news.google.com/rss/search?q=%22GTA+6%22+PC+when:30d&hl=en-US&gl=US&ceid=US:en" &
+          get gnewssites "https://news.google.com/rss/search?q=(%22GTA+6%22+OR+%22GTA+VI%22)+PC+when:30d+(site:pcgamer.com+OR+site:ign.com+OR+site:gamesradar.com+OR+site:eurogamer.net+OR+site:theverge.com+OR+site:videogameschronicle.com+OR+site:tomshardware.com+OR+site:techpowerup.com+OR+site:notebookcheck.net+OR+site:pcgamesn.com)&hl=en-US&gl=US&ceid=US:en" &
+          get rockstarintel "https://rockstarintel.com/feed/" &
+          get pcgamer "https://www.pcgamer.com/rss/" &
+          get pcgamergta "https://www.pcgamer.com/games/grand-theft-auto/rss/" &
+          get pcgamesn "https://www.pcgamesn.com/mainrss.xml" &
+          get eurogamer "https://www.eurogamer.net/feed" &
+          get rps "https://www.rockpapershotgun.com/feed" &
+          get vgc "https://www.videogameschronicle.com/feed/" &
+          get ign "https://feeds.feedburner.com/ign/games-all" &
+          get gamesradar "https://www.gamesradar.com/rss/" &
+          get techpowerup "https://www.techpowerup.com/rss/news" &
+          get toms "https://www.tomshardware.com/feeds/all" &
+          get wccf "https://wccftech.com/feed/" &
+          get dsog "https://www.dsogaming.com/feed/" &
+          wait
+          for f in *.xml; do echo "$f items=$(grep -oE '<(item|entry)[ >]' $f | wc -l) gta=$(grep -oiE 'GTA (6|VI)|Grand Theft Auto VI' $f | wc -l)"; done
+          echo "B64:$(tar cz gnews.xml gnewssites.xml rockstarintel.xml | base64 -w0)"
