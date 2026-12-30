@@ -503,6 +503,8 @@
     if (gp) return { type: "setgame", name: gp[1] };
     // Songs into a playlist ("add goosebumps to Coding Vibe Mix") before to-do adds
     const sa = parseSongAdd(raw); if (sa) return sa;
+    // "Undo" goes to whichever happened last: a delete or a song add.
+    if (/^(undo|undo that|undo (the |that )?delete|undelete( that)?|bring (it|that) back|put (it|that) back)$/.test(t) && lastDeleted() && !(lastSongAdd && lastSongAdd.at > lastDeleted().at)) return { type: "listundo" };
     if (/^(undo that|undo|undo the last song|remove that song|take that off)$/.test(t) && lastSongAdd) return { type: "plundo" };
     // Lists
     let lm = t.match(/^(?:add|put) (.+?) (?:to|on) (?:my |the )?(?:to ?do|to do|todo|list|to ?do list|to do list|todo list|shopping list)$/);
@@ -608,6 +610,11 @@
         case "plcopy":
           await runPlaylistCopy(cmd);
           break;
+        case "listundo": {
+          const d = undoDelete();
+          say(d ? "Put back " + d.label + "." : "There's nothing recent to undo.");
+          break;
+        }
         case "plundo": {
           const L = await undoSongAdd();
           say(L ? "Undone. Removed " + L.uris.length + " song" + (L.uris.length > 1 ? "s" : "") + " from " + L.name + "." : "There's nothing recent to undo.");
@@ -2505,6 +2512,64 @@
     catch (_) { return { todo: [], remind: [], notes: [] }; }
   }
   function saveLists(L) { localStorage.setItem("lists", JSON.stringify(L)); }
+
+  // ---------- Undo for deleted list items and habits ----------
+  // Kept in memory only: deleted text is never stored anywhere, and it's gone once the app closes.
+  const UNDO_BAR_MS = 8000, UNDO_SAY_MS = 10 * 60000; // tap the bar, or say "undo that" for longer
+  let deleted = [], undoBarTimer = null; // newest last: { kind, label, at, rows: [{ i, item }] }
+  function lastDeleted() {
+    deleted = deleted.filter((d) => Date.now() - d.at < UNDO_SAY_MS);
+    return deleted[deleted.length - 1] || null;
+  }
+  const readKind = (kind) => (kind === "habits" ? getHabits() : getLists()[kind]);
+  function writeKind(kind, items) {
+    if (kind === "habits") { saveHabits(items); return; }
+    const L = getLists(); L[kind] = items; saveLists(L);
+  }
+  // Delete everything `gone` matches, and remember what it was and where it sat.
+  function removeItems(kind, gone) {
+    const rows = [], keep = [];
+    readKind(kind).forEach((item, i) => { if (gone(item)) rows.push({ i, item }); else keep.push(item); });
+    if (!rows.length) return;
+    writeKind(kind, keep);
+    const what = rows[0].item.text || rows[0].item.name || "item";
+    deleted.push({ kind, at: Date.now(), rows, label: rows.length > 1 ? rows.length + " done items" : "“" + what + "”" });
+    showUndoBar();
+  }
+  // Puts items back into the list as it is now, so anything added or ticked since is kept.
+  function undoDelete() {
+    const d = lastDeleted();
+    if (!d) return null;
+    deleted.pop();
+    const items = readKind(d.kind);
+    for (const { i, item } of d.rows) {
+      const twin = d.kind === "habits" && items.find((h) => h.name.toLowerCase() === item.name.toLowerCase());
+      if (twin) twin.days = Object.assign({}, item.days, twin.days); // re-added by hand: give it its old streak back
+      else if (!items.some((x) => x.id === item.id)) items.splice(Math.min(i, items.length), 0, item);
+    }
+    writeKind(d.kind, items);
+    renderLists(); renderLab();
+    showUndoBar();
+    return d;
+  }
+  function showUndoBar() {
+    let bar = $("undo-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "undo-bar"; bar.hidden = true;
+      bar.innerHTML = '<span role="status"></span><button type="button">↶ UNDO</button>';
+      bar.lastChild.onclick = () => { const d = undoDelete(); if (d) { blip("tap"); toast("Put back " + d.label + "."); } };
+      document.body.appendChild(bar);
+    }
+    const d = lastDeleted(), left = d ? UNDO_BAR_MS - (Date.now() - d.at) : 0;
+    clearTimeout(undoBarTimer);
+    bar.hidden = left <= 0;
+    document.body.classList.toggle("undo-on", left > 0);
+    if (left <= 0) return;
+    bar.firstChild.textContent = "Deleted " + d.label;
+    undoBarTimer = setTimeout(showUndoBar, left);
+  }
+
   let listPane = "todo";
   const LIST_PH = { todo: "Add a to-do…", remind: "What should I remind you about?", notes: "Write a note…", habits: "Add a habit (e.g. Gym)…" };
 
@@ -2543,7 +2608,7 @@
       if (it.when) li.querySelector(".todo-when").textContent = (due ? "⏰ Due " : "⏰ ") + new Date(it.when).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
       const chk = li.querySelector(".check");
       if (chk) chk.onclick = () => { const A = getLists(); const x = A[listPane].find((y) => y.id === it.id); if (x) { x.done = !x.done; logDay((d) => { d.todos = Math.max(0, (d.todos || 0) + (x.done ? 1 : -1)); }); } saveLists(A); renderLists(); };
-      li.querySelector(".del").onclick = () => { const A = getLists(); A[listPane] = A[listPane].filter((y) => y.id !== it.id); saveLists(A); renderLists(); };
+      li.querySelector(".del").onclick = () => { removeItems(listPane, (y) => y.id === it.id); renderLists(); };
       ul.appendChild(li);
     }
     $("list-clear").hidden = !items.some((x) => x.done);
@@ -2576,7 +2641,7 @@
       $("list-when").value = "";
       renderLists();
     };
-    $("list-clear").onclick = () => { const A = getLists(); A[listPane] = A[listPane].filter((y) => !y.done); saveLists(A); renderLists(); };
+    $("list-clear").onclick = () => { removeItems(listPane, (y) => y.done); renderLists(); };
   }
 
   // ---------- Game time: gaming playlist on the PC + Apex info ----------
@@ -2775,7 +2840,7 @@
         '<button class="del" aria-label="Delete">✕</button>';
       li.querySelector(".todo-text").textContent = h.name;
       li.querySelector(".check").onclick = () => { const r = checkHabit(h.name, !done); renderHabits(); if (!done) toast(h.name + " ✓ " + (r.streak > 1 ? r.streak + "-day streak" : "")); };
-      li.querySelector(".del").onclick = () => { saveHabits(getHabits().filter((x) => x.id !== h.id)); renderHabits(); };
+      li.querySelector(".del").onclick = () => { removeItems("habits", (x) => x.id === h.id); renderHabits(); };
       ul.appendChild(li);
     }
   }
@@ -3085,7 +3150,7 @@
       li.innerHTML = '<i style="--i:' + i + '"></i><span></span><b></b><button class="del" aria-label="Delete">✕</button>';
       li.children[1].textContent = h.name;
       li.children[2].textContent = st ? (st >= 3 ? "🔥" : "") + st + "d" : "–";
-      li.onclick = (e) => { if (e.target.classList.contains("del")) { saveHabits(getHabits().filter((x) => x.id !== h.id)); renderLab(); return; }
+      li.onclick = (e) => { if (e.target.classList.contains("del")) { removeItems("habits", (x) => x.id === h.id); renderLab(); return; }
         const r = checkHabit(h.name, !today); renderLab(); if (!today) toast(h.name + " ✓" + (r.streak > 1 ? " · " + r.streak + "-day streak" : "")); };
       leg.appendChild(li);
     });
