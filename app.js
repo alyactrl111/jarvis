@@ -3170,7 +3170,8 @@
   async function gumroad(path) {
     let res;
     try {
-      res = await fetch("https://api.gumroad.com/v2" + path + (path.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(GUMROAD_TOKEN));
+      // The token goes in a header, never in the address: addresses end up in server logs.
+      res = await fetch("https://api.gumroad.com/v2" + path, { headers: { Authorization: "Bearer " + GUMROAD_TOKEN }, referrerPolicy: "no-referrer", cache: "no-store" });
     } catch (_) {
       throw new Error(navigator.onLine ? "Your phone couldn't get an answer from Gumroad (network blocked). Your token was kept. Tap ↻ to try again."
                                        : "You're offline. Connect to the internet and tap ↻.");

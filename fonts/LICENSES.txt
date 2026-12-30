@@ -1,0 +1,3 @@
+Fonts in this folder, unmodified as served by Google Fonts:
+SIL Open Font License 1.1 (https://openfontlicense.org): Anton, Caveat, IBM Plex Mono, Inter, Rajdhani, Reenie Beanie, Share Tech Mono
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0): Special Elite
