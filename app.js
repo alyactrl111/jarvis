@@ -2236,11 +2236,11 @@
 
   // ---------- AI news tab ----------
   // Feeds and sorting words live in ainews.js. Every story lands in exactly one topic.
-  // Saved copy: { at, items, ok } in localStorage "ainews_cache" (never in a backup file).
+  // Saved copy: { at: when the headlines were collected, asked: when we last checked, items, ok, late: [names] } in localStorage "ainews_cache" (never in a backup file).
   const AI_TOPICS = [["safety", "Safety", "amber"], ["models", "New models", "blue"], ["rules", "Regulation", "violet"], ["progress", "Progress", "green"]];
   // An extra button that cuts across the topics: every story about Anthropic or Claude, whoever wrote it.
   const AI_FOCUS = ["anthropic", "Anthropic", "coral"];
-  const AI_FRESH = 30 * 60 * 1000, AI_KEEP = 21 * 86400e3;
+  const AI_FRESH = 15 * 60 * 1000, AI_LATE = 6 * 3600e3, AI_KEEP = 21 * 86400e3;
   let aiTopic = "all", aiNews = null, aiLoading = null, aiSince = 0, aiRun = 0, aiRetrying = false;
 
   const aiTopicFromWords = (t) => /\b(anthropic|claude)\b/.test(t) ? "anthropic" : /regulat|\brules?\b|\blaws?\b|policy/.test(t) ? "rules" : /safety/.test(t) ? "safety" : /\bmodels?\b/.test(t) ? "models" : /\bprogress\b/.test(t) ? "progress" : "all";
@@ -2253,56 +2253,86 @@
       const k = normalize(it.title);
       if (!k || seen.has(k) || !(it.at > now - AI_KEEP)) return false;
       seen.add(k); return true;
-    }).sort((a, b) => b.at - a.at).slice(0, 150);
+    }).sort((a, b) => b.at - a.at).filter((it, i) => i < 150 || it.an).slice(0, 250); // when trimming, Anthropic stories go last
   }
 
   // The ready-made file: a job in Jarvis's own GitHub collects every feed once an hour (tools/fetch-ainews.mjs),
-  // so the phone makes one request, to GitHub only. If the file is missing or over 6 hours old,
-  // the app asks the feed service instead. Returns { feed address: stories }.
-  async function aiReady() {
-    try {
-      const r = await withTimeout(fetch(window.AI_NEWS.ready, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" }), 8000);
-      const d = r.ok ? await r.json() : null;
-      return d && d.feeds && Date.now() - d.at < 6 * 3600e3 ? d.feeds : {};
-    } catch (_) { return {}; }
+  // so the phone makes one request, to GitHub only. Shared by every news tab, so it is asked for at most once a minute.
+  let aiFileAsk = null, aiFileAt = 0;
+  function aiFile(force = false) {
+    if (aiFileAsk && !force && Date.now() - aiFileAt < 60000) return aiFileAsk;
+    aiFileAt = Date.now();
+    return (aiFileAsk = (async () => {
+      try {
+        const r = await withTimeout(fetch(window.AI_NEWS.ready, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" }), 8000);
+        const d = r.ok ? await withTimeout(r.json(), 8000) : null;
+        if (d && d.feeds && typeof d.feeds === "object" && d.at > 0) return { at: Math.min(d.at, Date.now()), feeds: d.feeds, got: d.got || {} };
+      } catch (_) { /* handled below */ }
+      aiFileAt = 0; // failed: the next look asks again
+      return { at: 0, feeds: {}, got: {} };
+    })());
   }
+  // Just the stories: { feed address: [story] }, or {} when the file can't be reached.
+  const aiReady = async (force) => (await aiFile(force)).feeds;
 
   // Resolves after the first pass. The free feed service sometimes turns away a few feeds
   // ("too many new feeds"), so those are asked again quietly, waiting longer each time (8, 20, 45, 90 seconds).
   function loadAiNews(force = false) {
     if (!aiNews) {
       const c = loadJ("ainews_cache", null);
-      if (c && Array.isArray(c.items)) aiNews = { at: Number(c.at) || 0, ok: Number(c.ok) || 0, items: mergeAi(c.items.filter((x) => x && x.title), []) };
+      if (c && Array.isArray(c.items)) aiNews = { at: Number(c.at) || 0, asked: Number(c.asked) || 0, ok: Number(c.ok) || 0, late: Array.isArray(c.late) ? c.late.map(String) : [],
+        items: mergeAi(c.items.filter((x) => x && typeof x.title === "string" && window.AI_NEWS.okLink(x.src, x.link)), []) };
     }
     if (aiLoading) return aiLoading;
     const A = window.AI_NEWS, total = A.feeds.length;
-    if (!force && aiNews && aiNews.ok && Date.now() - aiNews.at < (aiNews.ok < total ? 3 * 60 * 1000 : AI_FRESH)) return Promise.resolve();
+    if (!force && aiNews && aiNews.ok && Date.now() - aiNews.asked < (aiNews.ok < total ? 3 * 60 * 1000 : AI_FRESH)) return Promise.resolve();
     const run = ++aiRun;
     aiRetrying = false;
     aiLoading = (async () => {
-      if (DEMO) { aiNews = { at: Date.now(), ok: total, items: mergeAi(A.sample(), []) }; return; }
-      const left = await aiPass(A.feeds, 0, await aiReady());
+      if (DEMO) { aiNews = { at: Date.now(), asked: Date.now(), ok: total, late: [], items: mergeAi(A.sample(), []) }; return; }
+      const left = await aiPass(A.feeds, 0, await aiFile(force));
       if (left.length && left.length < total) { aiRetrying = true; aiRetry(run, left, total - left.length); }
     })().finally(() => { aiLoading = null; });
     return aiLoading;
   }
 
-  // Asks these feeds, two at a time, saves what came back, and returns the ones that didn't answer.
-  async function aiPass(feeds, okBefore, ready = {}) {
-    const A = window.AI_NEWS, queue = feeds.slice(), got = [], left = [];
+  // One story from outside, checked and tidied, or null. A single bad story never spoils the rest of its feed.
+  function aiStory(f, it) {
+    const A = window.AI_NEWS;
+    try {
+      const at = Number(it.at), title = plainText(it.title).slice(0, 240);
+      if (!title || !(at > 0) || at > Date.now() + 86400e3) return null; // no title, no date, or dated in the future
+      const clean = { title, link: String(it.link), cats: String(it.cats || ""), desc: String(it.desc || "") };
+      const topic = A.sort(f, clean);
+      return topic ? { title, link: clean.link, at: Math.min(at, Date.now()), src: f.name, co: !!f.company, an: A.aboutAnthropic(f, clean), topic } : null;
+    } catch (_) { return null; }
+  }
+
+  // Takes stories from the ready-made file, and asks the feed service (two at a time) for feeds the file doesn't
+  // have, or for all of them if the hourly job has gone quiet. Saves the result and returns the feeds still missing.
+  async function aiPass(feeds, okBefore, file = null) {
+    const A = window.AI_NEWS, quiet = !!file && Date.now() - file.at > AI_LATE, got = [], left = [], late = new Set();
+    const take = (f, list) => { for (const it of list) { const x = aiStory(f, it); if (x) got.push(x); } };
+    const queue = feeds.filter((f) => {
+      const list = file && file.feeds[f.url];
+      if (!Array.isArray(list)) return true; // an empty list is fine: that source just hasn't posted in 3 weeks
+      take(f, list);
+      if (Date.now() - (Number(file.got[f.url]) || file.at) > 86400e3) late.add(f.name);
+      return quiet;
+    });
+    const asked = queue.length;
     await Promise.all([1, 2].map(async () => {
       for (let f; (f = queue.shift());) {
-        try {
-          for (const it of Array.isArray(ready[f.url]) ? ready[f.url] : await withTimeout(fetchFeed(f.url), 12000)) {
-            const topic = A.sort(f, it);
-            // Titles arrive with HTML codes in them (&amp;), so turn those back into text.
-            if (topic) got.push({ title: plainText(it.title), link: it.link, at: Math.min(it.at, Date.now()), src: f.name, co: !!f.company, an: A.aboutAnthropic(f, it), topic });
-          }
-        } catch (_) { left.push(f); /* its saved stories stay */ }
+        try { take(f, await withTimeout(fetchFeed(f.url), 12000)); late.delete(f.name); }
+        catch (_) { left.push(f); /* its saved stories stay */ }
       }
     }));
-    const old = aiNews || { at: 0, items: [] }, ok = okBefore + feeds.length - left.length;
-    aiNews = { at: left.length < feeds.length ? Date.now() : old.at, ok, items: mergeAi(got, old.items) };
+    const old = aiNews || { at: 0, items: [], late: [] }, ok = okBefore + feeds.length - left.length, direct = asked > left.length;
+    aiNews = {
+      // The true age of the headlines: when they were collected, not when the phone looked.
+      at: quiet && direct ? Date.now() : Math.max(file ? file.at : 0, old.at) || (direct ? Date.now() : 0),
+      asked: Date.now(), ok, late: file ? [...late] : old.late || [], items: mergeAi(got, old.items),
+    };
     if (ok) { try { saveJ("ainews_cache", aiNews); } catch (_) { /* storage full: still works, just not saved */ } }
     return left;
   }
@@ -2319,7 +2349,8 @@
     aiRetrying = false;
     if (currentTab === "ai") renderAiNews();
   }
-  const plainText = (h) => new DOMParser().parseFromString(String(h || ""), "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const plainText = (h) => new DOMParser().parseFromString(String(h || ""), "text/html").body.textContent.replace(/\s+/g, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim(); // no invisible or text-flipping characters
 
   async function openAiTab(force = false) {
     if (!force) {
@@ -2337,7 +2368,7 @@
     const isNew = it.at > aiSince;
     // No pictures: loading them would tell each site you were here before you tapped anything.
     // noreferrer: the site you open isn't told you came from Jarvis.
-    return '<a class="news-item ai-item" target="_blank" rel="noopener noreferrer" href="' + esc(safeLink(it.link)) + '">' +
+    return '<a class="news-item ai-item" target="_blank" rel="noopener noreferrer" href="' + esc(window.AI_NEWS.okLink(it.src, it.link) ? it.link : "#") + '">' +
       '<span class="ai-body"><span class="news-t">' + esc(it.title) + '</span><span class="news-when">' + (isNew ? '<b class="ai-new">NEW</b>' : "") +
       esc(it.src) + (it.co ? ' <span class="ai-co">COMPANY</span>' : "") + " · " + ago(it.at) + "</span></span></a>";
   }
@@ -2345,26 +2376,33 @@
   function renderAiNews() {
     const total = window.AI_NEWS.feeds.length, busy = !!aiLoading;
     $("ai-refresh").disabled = busy;
-    $("ai-status").textContent = busy ? "Checking " + total + " news feeds…"
+    const age = aiNews && aiNews.at ? Date.now() - aiNews.at : 0, late = (aiNews && aiNews.late) || [];
+    $("ai-status").textContent = busy ? "Checking the news…"
       : !aiNews || !aiNews.at ? "Couldn't reach the news. Tap ↻ to try again."
-      : !aiNews.ok ? "Couldn't refresh. Showing headlines saved " + ago(aiNews.at) + "."
-      : "Updated " + ago(aiNews.at) + (aiNews.ok < total ? " · " + aiNews.ok + " of " + total + " news feeds" + (aiRetrying ? ", asking the rest again…" : " answered") : " · all " + total + " news feeds");
-    $("ai-filter").innerHTML = [["all", "All", ""]].concat(AI_TOPICS, [AI_FOCUS]).map(([id, label, dot]) =>
+      : !aiNews.ok ? "Couldn't refresh. Showing headlines from " + ago(aiNews.at) + "."
+      : "Collected " + ago(aiNews.at) + (aiNews.ok < total ? " · " + aiNews.ok + " of " + total + " news feeds" + (aiRetrying ? ", asking the rest again…" : " answered")
+        : late.length ? " · waiting on " + late.join(", ") : " · all " + total + " news feeds");
+    $("ai-status").classList.toggle("old", !busy && age > 3 * 3600e3);
+    $("ai-filter").innerHTML = [["all", "All", ""], AI_FOCUS].concat(AI_TOPICS).map(([id, label, dot]) =>
       '<button type="button" class="ai-chip' + (id === aiTopic ? " on" : "") + '" data-topic="' + id + '" aria-pressed="' + (id === aiTopic) + '">' + (dot ? '<span class="tagdot ' + dot + '"></span>' : "") + label + "</button>").join("");
-    const groups = aiTopic === AI_FOCUS[0] ? [AI_FOCUS] : AI_TOPICS.filter(([id]) => aiTopic === "all" || id === aiTopic);
+    // Anthropic comes first. What it already shows isn't repeated in the topics below it.
+    const all = aiTopic === "all", groups = [AI_FOCUS].concat(AI_TOPICS).filter(([id]) => all || id === aiTopic);
+    const shown = new Set();
     $("ai-list").innerHTML = groups.map(([id, label, dot]) => {
-      const items = aiItems(id), show = aiTopic === "all" ? items.slice(0, 3) : items.slice(0, 30);
-      return '<div class="news-sec"><p class="news-sec-h"><span class="tagdot ' + dot + '"></span>' + label + "</p>" +
+      const items = aiItems(id), show = all ? items.filter((it) => !shown.has(it)).slice(0, id === AI_FOCUS[0] ? 5 : 3) : items.slice(0, 40);
+      show.forEach((it) => shown.add(it));
+      return '<div class="news-sec" data-sec="' + id + '"><p class="news-sec-h"><span class="tagdot ' + dot + '"></span>' + label + "</p>" +
         '<div class="news-list">' + (show.length ? show.map(aiRow).join("") : '<p class="news-empty">' + (busy ? "Loading…" : aiNews && aiNews.at ? "Nothing in the last 3 weeks." : "No headlines yet.") + "</p>") + "</div>" +
-        (items.length > show.length && aiTopic === "all" ? '<button type="button" class="news-more" data-topic="' + id + '">See all ' + items.length + " ›</button>" : "") + "</div>";
+        (all && items.length > show.length ? '<button type="button" class="news-more" data-topic="' + id + '">See all ' + items.length + " ›</button>" : "") + "</div>";
     }).join("");
     $("ai-sources").textContent = "Headlines from " + [...new Set(window.AI_NEWS.feeds.map((f) => f.name))].join(", ") + ".";
   }
 
   function sayAiNews(topic) {
-    const topics = topic === AI_FOCUS[0] ? [AI_FOCUS] : AI_TOPICS.filter(([id]) => topic === "all" || id === topic);
+    const all = topic === "all", said = new Set(), topics = [AI_FOCUS].concat(AI_TOPICS).filter(([id]) => all || id === topic);
     const parts = topics.map(([id, label]) => {
-      const it = aiItems(id).slice(0, topic === "all" ? 1 : 3);
+      const it = aiItems(id).filter((x) => !said.has(x)).slice(0, all ? (id === AI_FOCUS[0] ? 2 : 1) : 3);
+      it.forEach((x) => said.add(x));
       return it.length ? label + ": " + it.map((x) => x.title.replace(/[.\s]+$/, "") + ", from " + x.src).join(". ") + "." : "";
     }).filter(Boolean);
     say(parts.length ? parts.join(" ") : "I don't have any AI headlines right now.");
