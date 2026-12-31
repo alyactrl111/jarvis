@@ -2014,3 +2014,36 @@ body.undo-on #toast, body.undo-on .xp-chip, body.undo-on .holo { bottom: calc(14
 .gta-new { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .gta .news-more { min-height: 40px; font-size: 15px; }
 .news-list[hidden] { display: none; }
+
+/* ---------- v1.037: "Quick win" chore card on the Jarvis screen ---------- */
+body.hud .win-card { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px 14px; border-color: rgba(var(--a), 0.65);
+  background-image: linear-gradient(180deg, rgba(var(--a), 0.16), rgba(var(--a), 0.03)); animation: win-glow 2.6s ease-in-out infinite; }
+body.hud .win-card[hidden] { display: none; }
+@keyframes win-glow { 0%, 100% { box-shadow: 0 0 6px rgba(var(--a), 0.15); } 50% { box-shadow: 0 0 22px rgba(var(--a), 0.5); } }
+.win-head { display: flex; align-items: center; gap: 10px; min-height: 20px; }
+.win-k { flex: 1; font-size: 15px; font-weight: 700; color: rgb(var(--a)); }
+.win-pips { display: flex; gap: 5px; }
+.win-pips i { width: 22px; height: 6px; border-radius: 3px; background: rgba(var(--a), 0.22); }
+.win-pips i.on { background: #7be3a1; box-shadow: 0 0 8px rgba(123,227,161,0.7); }
+.win-card button { font: inherit; }
+.win-task { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 0; background: none; border: 0; text-align: left; color: var(--text); }
+.win-task b { flex: 1; min-width: 0; font-size: 23px; line-height: 1.15; font-weight: 700; color: #fff; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.win-task small { flex: none; font-size: 14px; font-weight: 600; color: rgb(var(--a)); }
+.win-btns { display: flex; gap: 8px; }
+.win-btns button { min-height: 46px; border-radius: 6px; }
+.win-card .win-go { flex: 1.7; border: 0; background: rgb(var(--a)); color: #10131a; font-size: 18px; font-weight: 700; }
+.win-card .win-go:active { transform: scale(0.97); }
+.win-card .win-swap { flex: 1; border: 1px solid rgba(var(--a), 0.4); background: none; color: var(--text); font-size: 15px; }
+.win-card .win-undo { position: relative; padding: 0 4px; background: none; border: 0; color: var(--text); font-size: 14px; text-decoration: underline; }
+.win-card .win-undo::after { content: ""; position: absolute; inset: -12px -8px; }
+/* all done: shrink to a calm green strip */
+body.hud .win-card.clear { animation: none; border-color: rgba(123,227,161,0.55); background-image: linear-gradient(180deg, rgba(123,227,161,0.13), rgba(123,227,161,0.02)); padding-bottom: 6px; gap: 2px; }
+.win-card.clear .win-k { color: #7be3a1; }
+.win-card .win-more { min-height: 40px; padding: 0; background: none; border: 0; text-align: left; color: var(--text); font-size: 16px; }
+/* tap "Did it": green flash, then the next chore slides in */
+body.hud .win-card.burst { animation: win-burst 0.7s ease-out, win-glow 2.6s ease-in-out 0.7s infinite; }
+body.hud .win-card.clear.burst { animation: win-burst 0.7s ease-out; }
+@keyframes win-burst { 0% { box-shadow: 0 0 0 0 rgba(123,227,161,0.9); transform: scale(1.03); } 100% { box-shadow: 0 0 0 26px rgba(123,227,161,0); transform: none; } }
+.win-card:is(.burst, .next) :is(.win-task, .win-more) { animation: win-in 0.35s ease-out; }
+@keyframes win-in { from { opacity: 0; transform: translateX(28px); } }
+@media (prefers-reduced-motion: reduce) { body.hud .win-card, body.hud .win-card.burst, .win-card :is(.win-task, .win-more) { animation: none !important; } }

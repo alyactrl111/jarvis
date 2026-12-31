@@ -817,7 +817,7 @@
         case "choredone": {
           const i = choreByWords(cmd.text), D = dailyState();
           if (i < 0) { say("I couldn't match that to today's chores."); break; }
-          D.chores[i].done = true; saveDaily(D); logDay((x) => { x.chores = (x.chores || 0) + 1; }); checkAutoChallenge();
+          D.chores[i].done = true; saveDaily(D); logDay((x) => { x.chores = (x.chores || 0) + 1; }); checkAutoChallenge(); renderWin();
           const left = D.chores.filter((x) => !x.done).length;
           say(D.chores[i].t + ": done. " + (left ? left + " to go." : quip("All chores done.", ["All chores done. The house thanks you.", "That's the lot. Domestic excellence."])));
           if (currentTab === "lab") renderDaily();
@@ -4217,7 +4217,64 @@
     const D = dailyState(), c = CHALLENGES[D.ch];
     if (!D.done && c.auto && c.auto(loadJ("mission_log", {})[dayKey()] || {})) { completeChallenge(); toast("🎯 Challenge complete: " + c.t); }
   }
+  // v1.037: the "Quick win" card on the Jarvis screen. Shows ONE chore, shortest first,
+  // so there's nothing to choose. Same data as the Lab list, so they always match.
+  let winUndo = null, winUndoTimer = null, winLock = 0;
+  const choreMin = (t) => CHORE_MIN[t] || 2;
+  function nextWin(D) {
+    let best = -1;
+    D.chores.forEach((c, i) => { if (!c.done && (best < 0 || choreMin(c.t) < choreMin(D.chores[best].t))) best = i; });
+    return best;
+  }
+  function renderWin(fx) {
+    const el = $("win-card"); if (!el) return;
+    const D = dailyState(), n = D.chores.length, done = D.chores.filter((c) => c.done).length, i = nextWin(D);
+    const canUndo = winUndo && winUndo.date === D.date && Date.now() < winUndo.until && D.chores[winUndo.i] && D.chores[winUndo.i].done;
+    const undo = canUndo ? '<button type="button" class="win-undo">↶ Undo</button>' : "";
+    const pips = '<span class="win-pips" role="img" aria-label="' + done + " of " + n + ' done">' + D.chores.map((_, k) => '<i class="' + (k < done ? "on" : "") + '"></i>').join("") + "</span>";
+    el.hidden = !n;
+    el.className = "glance-card win-card" + (i < 0 ? " clear" : "") + (fx ? " " + fx : "");
+    if (i < 0) {
+      el.innerHTML = '<div class="win-head"><span class="win-k">✓ All ' + n + " chores done</span>" + undo + pips + "</div>" +
+        '<button type="button" class="win-more">' + (D.done ? "See your badges ›" : "Next: today's challenge ›") + "</button>";
+      el.querySelector(".win-more").onclick = () => openLabAt(D.done ? "rank-card" : "daily-card");
+    } else {
+      const c = D.chores[i], paid = (xpState().day.chores || 0) < 8; // XP for chores stops at 8 a day
+      el.innerHTML = '<div class="win-head"><span class="win-k">Quick win</span>' + undo + pips + "</div>" +
+        '<button type="button" class="win-task"><b></b><small></small></button>' +
+        '<div class="win-btns"><button type="button" class="win-go">✓ Did it</button><button type="button" class="win-swap">↻ Not this one</button></div>';
+      el.querySelector("b").textContent = c.t; // typed-in chores are shown as plain text
+      el.querySelector("small").textContent = choreMin(c.t) + " min" + (paid ? " · +10 XP" : "");
+      el.querySelector(".win-task").onclick = () => openLabAt("chores-card");
+      el.querySelector(".win-go").onclick = () => winDone(i, c.t);
+      el.querySelector(".win-swap").onclick = () => { blip("tap"); swapChore(i); renderWin("next"); };
+    }
+    if (canUndo) el.querySelector(".win-undo").onclick = undoWin;
+  }
+  function openLabAt(id) { switchTab("lab"); $(id).scrollIntoView({ block: "start" }); window.scrollBy(0, -80); }
+  function winDone(i, name) {
+    if (Date.now() < winLock) return; // a double tap must not tick off the next chore too
+    winLock = Date.now() + 700;
+    const D = dailyState(); if (!D.chores[i] || D.chores[i].t !== name || D.chores[i].done) { renderWin(); return; } // e.g. midnight passed: show today's list, tick nothing
+    D.chores[i].done = true; saveDaily(D);
+    logDay((x) => { x.chores = (x.chores || 0) + 1; }); // this is what pays the XP
+    checkAutoChallenge();
+    winUndo = { i, date: D.date, until: Date.now() + 8000 };
+    clearTimeout(winUndoTimer); winUndoTimer = setTimeout(() => { winUndo = null; renderWin(); }, 8000);
+    renderWin("burst");
+    if (D.chores.every((c) => c.done)) toast(quip("All chores done.", ["All chores done. The house thanks you.", "Chores complete. Domestic excellence achieved."]));
+  }
+  function undoWin() {
+    const D = dailyState(), u = winUndo; winUndo = null; clearTimeout(winUndoTimer);
+    if (u && u.date === D.date && D.chores[u.i] && D.chores[u.i].done) {
+      D.chores[u.i].done = false; saveDaily(D);
+      logDay((x) => { x.chores = Math.max(0, (x.chores || 0) - 1); });
+      blip("tap");
+    }
+    renderWin();
+  }
   function renderDaily() {
+    renderWin();
     const D = dailyState(), c = CHALLENGES[D.ch], st = challengeStreak();
     if (!$("ch-text")) return;
     $("ch-ic").textContent = D.done ? "✅" : c.ic;
@@ -4246,6 +4303,8 @@
     D.chores[i] = { t: pool[Math.floor(Math.random() * pool.length)], done: false }; saveDaily(D); renderDaily();
   }
   function initDaily() {
+    renderWin();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) renderWin(); }); // new day, new chores
     $("ch-done").onclick = () => {
       const D = dailyState();
       if (D.done) { D.done = false; saveDaily(D); saveJ("challenge_streak", Math.max(0, challengeStreak() - 1)); renderDaily(); return; }
