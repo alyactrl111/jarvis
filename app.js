@@ -104,8 +104,20 @@
   // ---------- Jarvis feel: sounds, typing, orb states ----------
   // Small original UI sounds made in code (no recordings). Quiet, and the
   // iPhone silent switch still mutes them.
+  // Opening or resuming Jarvis must not claim the phone's audio session.
+  // Allow effect sounds only after interaction outside the startup screen.
+  let effectsReady = false;
+  function enableEffects(event) {
+    if (event.isTrusted && !document.hidden && !event.target?.closest?.("#boot")) effectsReady = true;
+  }
+  document.addEventListener("click", enableEffects, true);
+  document.addEventListener("keydown", enableEffects, true);
+  document.addEventListener("visibilitychange", () => { effectsReady = false; });
+  window.addEventListener("pagehide", () => { effectsReady = false; });
+
   let actx = null;
   function blip(kind) {
+    if (!effectsReady || document.hidden) return;
     if (localStorage.getItem("sounds") === "off") return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -208,13 +220,6 @@
     typeOut(replyEl, text);
     if (currentTab !== "jarvis") toast(text);
   }
-  // iPhone only lets a page speak after a tap has started speech once. A blank
-  // line does that without a sound, so later replies are still read aloud.
-  function primeVoice() {
-    try { if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (_) {}
-  }
-
-  let connected = false;
   function setConnected(on) {
     connected = on;
     $("login-box").hidden = on;
@@ -5813,20 +5818,6 @@
     if (m[1] === "speaking") { replyEl.textContent = "Right away. Playing Gym on shuffle."; orb.classList.add("word"); }
   }
   // Start-up sequence: system check, then "tap to engage" for a written greeting (no voice).
-  function powerUp() {
-    if (localStorage.getItem("sounds") === "off") return;
-    try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === "suspended") actx.resume();
-      const t = actx.currentTime;
-      const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
-      o.type = "sawtooth"; f.type = "lowpass"; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3000, t + 0.9);
-      o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.9);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
-      o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 1.15);
-      setTimeout(() => blip("done"), 425);
-    } catch (_) {}
-  }
   function greeting() {
     const hr = new Date().getHours();
     return hr < 5 ? "Good evening" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
@@ -5878,12 +5869,9 @@
     }
     setTimeout(() => {
       el.classList.add("ready");
-      blip("done");
     }, total + 75);
-    // The greeting is typed, not spoken. The tap also readies the voice for later replies.
+    // Keep Engage visual only. Even an empty utterance can interrupt music on iOS.
     $("boot-engage").onclick = () => {
-      powerUp();
-      primeVoice();
       setTimeout(() => showQuietly(greeting() + ", " + userName() + ". All systems are online." + (witOn() ? pick([" How can I help?", " What are we breaking today?", lateNight() ? " It's rather late, but I'm not judging." : " Shall we begin?"]) : " How can I help?")), 450);
       setTimeout(close, 300);
     };
