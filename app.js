@@ -1402,6 +1402,7 @@
   function renderApex() {
     const box = $("apex-modes");
     if (!apexData) return;
+    document.querySelector("#meta-box .ji")?.syncMap?.();
     box.innerHTML = "";
     for (const mode of APEX_MODES) {
       const m = apexData[mode.key];
@@ -1479,6 +1480,7 @@
   let apexPane = "maps";
   function switchApexPane(name) {
     apexPane = name;
+    if (name === "maps") document.querySelector("#meta-box .ji")?.syncMap?.();
     document.querySelectorAll(".seg-btn[data-apex]").forEach((b) => b.classList.toggle("active", b.dataset.apex === name));
     document.querySelectorAll(".apex-pane").forEach((p) => p.classList.toggle("active", p.id === "apex-pane-" + name));
     if (name === "stats") renderStatsPane();
@@ -1603,6 +1605,88 @@
   }
   let lastDelta = null;
 
+  function careerValues(row = {}) {
+    const {kills, deaths, wins, games, heads, legend, played} = row;
+    return [deaths > 0 && kills != null ? kills/deaths : null,
+      games > 0 && wins != null ? 100*wins/games : null, heads ?? null,
+      legend && played > 0 ? played : null];
+  }
+  function careerBest(rows) {
+    const best = [null,null,null,null];
+    for (const [season,row] of Object.entries(rows)) {
+      if (!/^\d+$/.test(season)) continue;
+      careerValues(row).forEach((value,i) => {
+        if (value != null && (!best[i] || value > best[i].value))
+          best[i] = {value,season,legend:row.legend};
+      });
+    }
+    return best;
+  }
+  function mountCareer(root, acct) {
+    const key = "jarvis.career.v1." + acct.platform + "." + acct.name.toLowerCase();
+    let log;
+    try { log = JSON.parse(localStorage.getItem(key) || '{"rows":{}}'); if (!log?.rows) throw Error(); }
+    catch { root.textContent = "Unable to load saved stats on this device."; return; }
+    const fields = {kills:"Kills",deaths:"Deaths",wins:"Wins",games:"Games",heads:"Headshots",legend:"Most played legend",played:"Games as that legend"};
+    function draw() {
+      const rows = log.rows, current = log.current;
+      const seasons = Object.keys(rows).filter(s=>/^\d+$/.test(s)).sort((a,b)=>b-a);
+      function card(title,id) {
+        const row = rows[id] || {};
+        const values = id === "best" ? careerBest(rows) : careerValues(row).map(value=>({value,legend:row.legend}));
+        return '<section class="legend-card"><p class="legend-name">'+esc(title)+'</p><div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+
+          ["K/D","Win rate","Headshots","Most played"].map((label,i)=>{
+            const item = values[i], v = item?.value;
+            const display = i===3 ? (item?.legend || "—") : v==null ? "—" : i===0 ? v.toFixed(2) : i===1 ? v.toFixed(1)+"%" : v.toLocaleString();
+            return '<div class="stat" style="overflow-wrap:anywhere"><b>'+esc(display)+'</b><small>'+label+
+              (i===3 && v!=null ? " · "+v+" games" : "")+(item?.season ? " · S"+esc(item.season) : "")+'</small></div>';
+          }).join("")+'</div></section>';
+      }
+      root.innerHTML = '<p class="meta-src">Manual stats · Saved on this device only. Enter account totals from Apex. Blank values stay unknown.</p>'+
+        '<details><summary class="link">Add or edit stats</summary><form style="display:grid;gap:10px;padding:12px 0">'+
+        '<label>Record <select name="record"><option value="life">Lifetime</option><option value="new">New season</option>'+
+        seasons.map(s=>'<option value="'+s+'">Season '+s+'</option>').join("")+'</select></label>'+
+        '<label id="career-no">Season number <input type="number" name="season" min="1" max="999" required></label>'+
+        '<label id="career-now"><input type="checkbox" name="now"> Set as current season</label>'+
+        Object.entries(fields).map(([id,label])=>'<label>'+label+'<input style="display:block;width:100%;box-sizing:border-box;padding:9px;font-size:16px" name="'+id+'" '+(id==="legend"?'type="text" maxlength="32"':'type="number" inputmode="numeric" min="0" max="999999999"')+'></label>').join("")+
+        '<output role="alert"></output><button class="btn-red">Save stats</button></form></details>'+
+        card("Lifetime","life")+card("Current season"+(current ? " · S"+current : ""),current)+card("Season bests","best")+
+        '<p class="meta-src">Best per stat across saved seasons, including the current one. Legend ranked by games played. K/D needs at least one death.</p>';
+      const form = root.querySelector("form"), f = form.elements;
+      function fill() {
+        const id = f.record.value;
+        root.querySelector("#career-no").hidden = f.season.disabled = id !== "new";
+        root.querySelector("#career-now").hidden = id === "life";
+        f.now.checked = id===current || (id==="new" && !current);
+        f.now.disabled = id===current;
+        for (const k of Object.keys(fields)) f[k].value = rows[id]?.[k] ?? "";
+        form.querySelector("output").textContent = "";
+      }
+      f.record.onchange = fill;
+      fill();
+      form.onsubmit = e => {
+        e.preventDefault();
+        const fail = msg => form.querySelector("output").textContent = msg;
+        const add = f.record.value==="new", id = add ? String(Number(f.season.value)) : f.record.value;
+        if (add && rows[id]) return fail("Select this saved season to edit it.");
+        const row = {};
+        for (const k of Object.keys(fields)) {
+          const value = f[k].value.trim();
+          if (value) row[k] = k==="legend" ? value : Number(value);
+        }
+        if (!Object.keys(row).length) return fail("Enter at least one stat.");
+        if (row.wins > row.games || row.played > row.games) return fail("Wins and legend games cannot exceed games played.");
+        if (row.played != null && (!row.legend || !row.played)) return fail("Enter a legend and a positive game count.");
+        const next = {current:id!=="life" && f.now.checked ? id : current,rows:{...rows,[id]:row}};
+        try { localStorage.setItem(key,JSON.stringify(next)); }
+        catch { return fail("Storage unavailable. Changes were not saved."); }
+        log = next;
+        draw();
+      };
+    }
+    draw();
+  }
+
   async function renderStatsPane(force = false) {
     renderAcctSwitch();
     const box = $("stats-box");
@@ -1626,29 +1710,14 @@
           '<p class="rank-line">' + esc(rankTxt) + (r.rankScore != null ? ' <span>' + num(r.rankScore) + ' RP</span>' : "") + '</p>' +
           '<p class="online' + (online ? " on" : "") + '"><i></i>' + esc(rt.currentStateAsText || (online ? "Online" : "Offline")) + '</p></div>' +
         '</div>';
-      const trackers = (sel.data || []).slice(0, 3);
-      if (sel.LegendName) {
-        html += '<div class="legend-card"><p class="legend-name">Selected legend: ' + esc(sel.LegendName) + '</p>';
-        if (trackers.length) {
-          html += '<div class="stat-grid" style="margin-top:10px">' + trackers.map((t) => '<div class="stat"><b>' + num(t.value) + '</b><small>' + esc(t.name) + '</small></div>').join("") + '</div>';
-        } else {
-          html += '<p class="meta-empty">No trackers equipped on this legend.</p>';
-        }
-        html += '<p class="meta-src">Only stats shown on your equipped banner trackers are visible.</p></div>';
-      }
+      html += '<div id="career-panel"></div>';
       const dd = dayDelta(acct, d);
       lastDelta = dd;
-      if (dd) {
-        const sign = dd.rp > 0 ? "+" : "";
-        html += '<div class="stat-grid session">' +
-          '<div class="stat ' + (dd.rp > 0 ? "up" : dd.rp < 0 ? "down" : "") + '"><b>' + sign + num(dd.rp) + '</b><small>RP today</small></div>' +
-          '<div class="stat"><b>' + (dd.kills == null ? "—" : num(dd.kills)) + '</b><small>Kills today*</small></div>' +
-          '<div class="stat"><b>' + num(r.rankScore) + '</b><small>RP now</small></div></div>' +
-          '<p class="meta-src">*Counts kills on your banner tracker for the legend you had selected. Today starts the first time you open stats each day.</p>';
-      }
+      if (dd) html += '<p class="meta-src">RP today: ' + esc(dd.rp) + '</p>';
       html += rpChart(acct);
       html += '<button class="link" id="acct-edit">Edit account</button>';
       box.innerHTML = html;
+      mountCareer(box.querySelector('#career-panel'), acct);
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
       return d;
     } catch (e) {
@@ -1982,11 +2051,194 @@
   }
 
   // ---------- Apex meta (snapshot from meta.js) ----------
+  // Ranked snapshot and loadout notes. Refresh from linked sources as a set.
+  function mountPros(box,guns,reds) {
+    const pane = box.closest(".apex-pane");
+    if (!pane) return;
+    const tab = [...document.querySelectorAll(".seg-btn[data-apex]")].find(b=>"apex-pane-"+b.dataset.apex===pane.id);
+    if (!tab) return;
+    if (!document.querySelector('[data-apex="pros"]')) {
+      const b=document.createElement("button");
+      b.type="button"; b.className="seg-btn"; b.dataset.apex="pros";
+      b.textContent="Pros";
+      tab.after(b);
+      tab.parentElement.style.flexWrap="wrap";
+    }
+    let panel=document.getElementById("apex-pane-pros");
+    if (!panel) {
+      panel=document.createElement("div");
+      panel.id="apex-pane-pros"; panel.className="apex-pane";
+      pane.after(panel);
+    }
+    // ALS Y6 S2 playoffs finals. Unique players with >=60 seconds and share of gun time.
+    const usage=[["Nemesis",59,34.4],["Prowler",57,19.2],["Triple Take",38,10.8],["Hemlok",29,6.2],["C.A.R.",47,5.5],["G7 Scout",18,4.3],["Longbow",20,3.3],["Charge Rifle",8,2.1],["Havoc",12,1.5],["Sentinel",9,1.4],["Volt",11,1.2],["Flatline",13,1.1],["Alternator",12,1.1],["Bocek Bow",7,1],["RE-45",10,0.9],["P2020",10,0.9],["Mastiff",10,0.9],["R-99",14,0.8],["Wingman",4,0.7],["R-301",3,0.7],["Kraber",5,0.6],["Rampage",4,0.4],["Peacekeeper",4,0.3],["30-30 Repeater",4,0.3],["L-STAR",4,0.2],["Mozambique",2,0.2],["EVA-8",1,0.1],["Spitfire",0,0.1]];
+    const legends=[["Wattson",70],["Wraith",61],["Pathfinder",57],["Gibraltar",48],["Rampart",43],["Seer",41],["Alter",35],["Mad Maggie",32],["Sparrow",29],["Fuse",26],["Newcastle",26]];
+    const pros=[["Sikezz","Team Liquid","Prowler","Nemesis"],["Gild","Team Falcons","Nemesis","Triple Take"],["Monsoon","Sentinels","Charge Rifle","Nemesis"],["Blasts","Gaimin Gladiators","Longbow","Prowler"],["Dig","Forged Wolves","Triple Take","Prowler"],["zap","Shopify Rebellion","Prowler","Nemesis"]];
+    function kit(name) {
+      const [, ,setup,red]=guns.find(g=>g[0]===name);
+      return '<div class="ji-role"><b>'+name+'</b><p>'+setup+'</p><b class="'+(["none","fixed"].includes(red)?"ji-num":"ji-red")+'">'+reds[red][0]+'</b><p>'+reds[red][1]+'</p></div>';
+    }
+    const head=(num,title)=>'<div class="ji-tag">ALGS / '+num+'</div><h3>'+title+'</h3>';
+    const rank=i=>'<span class="ji-num">'+String(i+1).padStart(2,"0")+'</span>';
+    panel.innerHTML=`<div class="ji">
+    <section class="meta-card">${head("01","Pro loadouts")}
+    <p>Year 6 · Split 2 Playoffs · Finals · 9 games</p>
+    <p class="ji-foot">Most and second-most held guns per player across the event. They may have been used in different games. Expand for Jarvis setup suggestions.</p>
+    ${pros.map(([name,team,x,y],i)=>'<details><summary>'+rank(i)+'<span><b>'+name+'</b> · '+team+'<br>'+x+' / '+y+'</span></summary><p class="ji-num">Suggested attachments · unverified in play</p>'+kit(x)+kit(y)+'</details>').join("")}
+    <p class="ji-foot"><a href="https://apexlegendsstatus.com/algs/Y6-Split2/ALGS-Playoffs/Global/Finals/Finals" rel="noopener noreferrer" target="_blank">Apex Legends Status · Finals report ↗</a></p></section>
+    <section class="meta-card">${head("02","Legend picks")}
+    <p>Share of 180 team lineups · tied tenth included</p>
+    <div class="ji-chart">${legends.map(([name,n],i)=>'<div class="ji-row">'+rank(Math.min(i,9))+'<b>'+name+'</b><div class="ji-track"><i style="width:'+100*n/70+'%"></i></div><span class="ji-pct">'+(100*n/180).toFixed(1)+'%</span></div>').join("")}</div>
+    <h3>Most played trios</h3>
+    <p>13 picks · Gibraltar / Rampart / Wraith</p><p>12 picks · Seer / Wattson / Wraith</p><p>12 picks · Mad Maggie / Pathfinder / Wattson</p></section>
+    <section class="meta-card">${head("03","Most used guns")}
+    <p>Players who held each gun for at least one minute across the finals. Expand to see its share of total gun time and a suggested build.</p>
+    ${usage.sort((a,b)=>b[1]-a[1]||b[2]-a[2]).map(([name,n,p],i)=>'<details><summary>'+rank(i)+'<b><small>'+n+' players</small>'+name+'</b></summary><p>'+p.toFixed(1)+'% of gun time · Jarvis setup suggestion</p>'+kit(name)+'</details>').join("")}</section>
+    <section class="meta-card">${head("04","Red attachments")}
+    <p>Package contents across 36 drops. The report does not identify who equipped them.</p>
+    ${[["mag",4],["laser",3],["stock",1]].map(([key,n])=>'<div class="ji-role"><b class="ji-red">'+reds[key][0]+' · '+n+'/36</b><p>'+reds[key][1]+'</p></div>').join("")}</section></div>`;
+  }
+
+
+  function renderIntel(box) {
+    const picks = [
+      ["Pathfinder",16.7,15.6,17.7,16.7],["Loba",15.9,15.5,16.1,16.2],
+      ["Revenant",11.2,10.6,11.9,11.2],["Octane",10.8,10.5,11.1,10.9],
+      ["Mad Maggie",5.2,5.8,4.6,5],["Bangalore",3.7,3.5,3.7,3.8],
+      ["Alter",3.4,5,2.4,2.9],["Gibraltar",3.4,3.2,3.5,3.4],
+      ["Conduit",2.9,3,2.7,2.9],["Wraith",2.8,2.8,2.6,3]
+    ];
+    const maps = [
+      ["E-District","Take the rooftops",[[0,"Zip the squad above street level before the push."],[6,"Breach a defended floor through a wall or ceiling."],[4,"Drill enemies out of doorways and tight cover."]]],
+      ["Storm Point","Cross open ground",[[0,"Set a zipline to high ground before the ring moves."],[5,"Smoke the enemy sightline while the squad crosses."],[1,"Restock shields and ammo without leaving cover."]]],
+      ["World’s Edge","Own the choke",[[0,"Secure a roof overlooking the next rotation."],[4,"Force teams off rocks and out of narrow entrances."],[7,"Dome the squad for a reset between buildings."]]]
+    ];
+    const reds = {
+      mag:["Overflowing Magazine","Extra rounds, slower reload. Finish the push before you reload."],
+      laser:["Tactical Laser","Faster reloads and tight hipfire. Expect more recoil when aiming."],
+      stock:["Agile Standard Stock","Faster strafing costs magazine capacity."],
+      barrel:["Headseeker Barrel","More headshot damage at the cost of hipfire accuracy."],
+      rapid:["Rapid Sniper Stock","Faster follow-up shots, fewer rounds per magazine."],
+      none:["Keep standard gear","No red upgrade recommended for this setup."],
+      fixed:["Keep the supplied kit","Use the package configuration."]
+    };
+    const guns = [
+      ["R-99","SMG","1× HCOG · laser sight · standard stock","mag"],
+      ["C.A.R.","SMG","1× HCOG · standard stock · carry a spare ammo type","mag"],
+      ["Alternator","SMG","1× HCOG · light mag · laser sight","stock"],
+      ["Volt","SMG","1× HCOG · energy mag · standard stock","laser"],
+      ["Peacekeeper","Shotgun","Iron sights · highest available shotgun bolt","none"],
+      ["Mozambique","Shotgun","Akimbo · close range · keep both barrels trained on center mass","fixed"],
+      ["R-301","AR","2× Bruiser · light mag · standard stock","barrel"],
+      ["Nemesis","AR","2× Bruiser · energy mag · standard stock","barrel"],
+      ["EVA-8","Shotgun","Iron sights · prioritize the shotgun bolt","none"],
+      ["Havoc","AR","2× Bruiser · standard stock · prefire corners","mag"],
+      ["Hemlok","AR","2× Bruiser · heavy mag · fight from cover","stock"],
+      ["RE-45","Pistol","1× HCOG · prioritize close fights","none"],
+      ["Mastiff","Shotgun","Iron sights · shotgun bolt · aim before firing","none"],
+      ["Prowler","SMG","1× HCOG · purple laser sight · purple standard stock","mag"],
+      ["Flatline","AR","2× Bruiser · heavy mag · short bursts at range","stock"],
+      ["P2020","Pistol","Akimbo · light mag · hipfire up close","laser"],
+      ["Wingman","Pistol","1× HCOG · keep the sight picture clear","mag"],
+      ["L-STAR","LMG","2× Bruiser · standard stock · feather the trigger","none"],
+      ["Devotion","LMG","2× Bruiser · standard stock · hold a lane","mag"],
+      ["Spitfire","LMG","2× Bruiser · light mag · standard stock","barrel"],
+      ["Sentinel","Sniper","4–8× optic · sniper mag · charge behind cover","none"],
+      ["Kraber","Sniper","Integrated scope · take the opening shot","fixed"],
+      ["Rampage","LMG","3× Ranger · heavy mag · carry a Thermite","barrel"],
+      ["Bocek Bow","Marksman","3× Ranger · draw fully before peeking","none"],
+      ["Charge Rifle","Sniper","4–8× optic · sniper stock · hold long angles","none"],
+      ["30-30 Repeater","Marksman","3× Ranger · heavy mag · charge the first shot","none"],
+      ["Triple Take","Marksman","3× Ranger · energy mag · let the choke settle","rapid"],
+      ["G7 Scout","Marksman","3× Ranger · light mag · barrel stabilizer","rapid"],
+      ["Longbow","Sniper","4–8× optic · sniper mag · barrel stabilizer","rapid"]
+    ];
+    const tag = (n,label) => '<div class="ji-tag">'+n+' / '+label+'</div>';
+    const link = (url,label) => '<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+label+' ↗</a>';
+    const pad = n => String(n).padStart(2,"0");
+    const root = document.createElement("div");
+    root.className = "ji";
+    box.appendChild(root);
+    root.innerHTML = `<style>
+     #meta-box .ji,#apex-pane-pros .ji{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);--jet:var(--accent);font-size:15px;line-height:1.4}
+    .ji .meta-card{min-width:0;overflow:hidden;background-image:linear-gradient(125deg,rgba(var(--c),.09),transparent 55%)}
+    .ji .ji-tag,.ji .ji-num,.ji .ji-pct,.ji .ji-red{font:500 11px/1.5 "IBM Plex Mono",monospace;color:var(--jet);letter-spacing:.08em;text-transform:uppercase}
+    .ji .ji-tag{display:flex;align-items:center;gap:10px}
+    .ji .ji-tag:after{content:"";height:1px;background:var(--line);flex:1}
+    .ji h3{font:700 24px/1.12 Rajdhani,sans-serif;margin:7px 0}
+    .ji p{font-size:14px;margin:6px 0;line-height:1.45}
+    .ji a,.ji .ji-pct{color:var(--jet)}
+    .ji .ji-foot{font-size:12px;opacity:.85;margin-top:12px}
+    .ji .ji-row,.ji summary{display:grid;grid-template-columns:23px 1fr auto;gap:9px;align-items:center;min-height:44px}
+    .ji .ji-row{grid-template-columns:21px minmax(90px,auto) 1fr 51px;gap:6px;min-height:36px;font-size:14px}
+    .ji .ji-chart{display:grid;grid-template-columns:auto max-content 1fr auto;align-items:center;gap:0 8px}
+    .ji .ji-chart .ji-row{display:contents}
+    .ji .ji-row b{padding:8px 0}
+    .ji .ji-pct{text-align:right;font-size:12px}
+    .ji .ji-track{height:5px;border-radius:8px;background:var(--line);overflow:hidden}
+    .ji .ji-track i{height:100%;display:block;background:linear-gradient(90deg,rgba(var(--c),.42),var(--jet));border-radius:8px}
+    .ji button,.ji input{font:inherit;color:inherit;background:rgba(var(--c),.04);border:1px solid var(--line);border-radius:10px;padding:9px;min-height:44px}
+    .ji button{cursor:pointer;font-size:13px;font-weight:600;flex:1 1 74px;padding:6px}
+    .ji button[aria-pressed=true]{color:var(--jet);border-color:currentColor;background:rgba(var(--c),.12)}
+    .ji .ji-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}
+    .ji input{box-sizing:border-box;width:100%;font-size:16px;margin:8px 0}
+    .ji summary{cursor:pointer;list-style:none}
+    .ji summary::-webkit-details-marker{display:none}
+    .ji summary:after{content:"+";font-size:20px;color:var(--jet)}
+    .ji details[open] summary:after{content:"−"}
+    .ji details,.ji .ji-role{border-top:1px solid var(--line);padding:4px 0}
+    .ji .ji-role{padding:10px 0 4px}
+    .ji summary small,.ji .ji-role small{float:right;font-size:12px;font-weight:400;opacity:.8}
+    .ji .ji-red{color:#ff776e;display:block;margin:9px 0 3px}
+    .ji .ji-load{padding:0 0 10px 32px}
+    .ji details[hidden]{display:none}
+    </style>
+    <section class="meta-card">${tag("01","Ranked  ·  S31 / Split 2")}<h3>Top 10 legends</h3>
+    <p>All ranks · 1,189,359 ranked games</p>
+    <div class="ji-chart">${picks.map(([name,p],i)=>'<div class="ji-row"><span class="ji-num">'+pad(i+1)+'</span><b>'+name+'</b><div class="ji-track"><i style="width:'+p/picks[0][1]*100+'%"></i></div><span class="ji-pct">'+p.toFixed(1)+'%</span></div>').join("")}</div>
+    <p class="ji-foot">Pick rates · 1 Jan 2027 · ${link("https://apexlegendsstatus.com/meta","Apex Legends Status")}</p></section>
+    <section class="meta-card">${tag("02","Map strategy")}<h3>Ranked squads</h3>
+    <div class="ji-tabs">${maps.map(([name])=>'<button type="button">'+name+'</button>').join("")}</div>
+    <div class="ji-plan" aria-live="polite"></div>
+    <p class="ji-foot">Suggested trios · Percentages show map pick rates, not win rates.</p></section>
+    <section class="meta-card">${tag("03","Armory  ·  29 weapons")}<h3>Weapon setups</h3>
+    <p>Ordered by weapon trackers shown on ranked PC banners, not in-match picks.</p>
+    <p class="ji-foot">31,347 players · 30 Dec 2026 · ${link("https://apexkd.com/en/weapons","ApexKD")}</p>
+    <input type="search" aria-label="Find a weapon or class" placeholder="Find a gun or class, e.g. Prowler" autocomplete="off">
+    <div class="ji-results" role="status"></div>
+    ${guns.map(([name,type,kit,key],i)=>'<details><summary><span class="ji-num">'+pad(i+1)+'</span><b><small>'+type+'</small>'+name+'</b></summary><div class="ji-load"><p>'+kit+'</p><b class="'+(key==="none"||key==="fixed"?"ji-num":"ji-red")+'">'+(key==="none"||key==="fixed"?"":"Red pick · ")+reds[key][0]+'</b><p>'+reds[key][1]+'</p>'+(name==="Prowler"?'<p>Use the heavy version for extra bursts indoors. For faster resets, swap to Tactical Laser and a standard heavy mag.</p>':"")+'</div></details>').join("")}
+    <p class="ji-foot">One corrupted attachment per gun. Use the regular kit if a slot is locked. ${link("https://www.ea.com/games/apex-legends/apex-legends/news/marked-patch-notes","Attachment rules")} · ${link("https://www.ea.com/games/apex-legends/apex-legends/news/cipher-patch-notes","Cipher changes")}</p></section>`;
+    const norm = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g,"");
+    const buttons = [...root.querySelectorAll("button")];
+    function choose(i) {
+      const [,title,roles] = maps[i];
+      buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
+      root.querySelector(".ji-plan").innerHTML = '<p class="ji-num">'+title+'</p>'+roles.map(([id,why])=>'<div class="ji-role"><b><small>'+picks[id][i+2].toFixed(1)+'% picked</small>'+picks[id][0]+'</b><p>'+why+'</p></div>').join("");
+    }
+    buttons.forEach((b,i)=>b.onclick=()=>choose(i));
+    root.syncMap = () => {
+      const live = norm(apexData?.ranked?.current?.map);
+      const i = maps.findIndex(([name])=>norm(name)===live);
+      if (i>=0 || !root.querySelector(".ji-plan").innerHTML) choose(Math.max(0,i));
+    };
+    root.syncMap();
+    mountPros(box,guns,reds);
+    const search = root.querySelector("input"), cards = [...root.querySelectorAll("details")];
+    search.oninput = () => {
+      const q = norm(search.value);
+      cards.forEach((card,i)=>card.hidden = !norm(guns[i][0]).includes(q) && !norm(guns[i][1]).includes(q));
+      const matches = cards.filter(c=>!c.hidden);
+      if (matches.length===1) matches[0].open=true;
+      root.querySelector(".ji-results").textContent = matches.length ? "" : "No match. Try SMG, AR or a shorter name.";
+    };
+  }
   function renderMeta() {
-    const meta = window.APEX_META;
     const box = $("meta-box");
-    if (!meta) return;
+    if (!box) return;
     box.innerHTML = "";
+    renderIntel(box);
+    const meta = window.APEX_META;
+    if (!meta?.proComps?.length) return;
     const card = (title, note) => {
       const c = document.createElement("div");
       c.className = "meta-card";
@@ -1996,7 +2248,6 @@
       box.appendChild(c);
       return c;
     };
-    const src = (c, text) => { const p = document.createElement("p"); p.className = "meta-src"; p.textContent = text; c.appendChild(p); };
 
     // Pro team comps
     const pro = card("Pro team comps", "ALGS");
@@ -2016,31 +2267,6 @@
       pro.appendChild(p);
     }
 
-    const tl = meta.topLegends;
-    if (tl) {
-      const c = card(tl.title, tl.note);
-      const max = Math.max(...tl.items.map((i) => i.pct));
-      for (const it of tl.items) {
-        const r = document.createElement("div");
-        r.className = "bar-row";
-        r.innerHTML = '<span></span><div class="bar"><span></span></div><span class="bar-pct"></span>';
-        r.children[0].textContent = it.name;
-        r.querySelector(".bar span").style.width = (it.pct / max * 100) + "%";
-        r.children[2].textContent = it.pct + "%";
-        c.appendChild(r);
-      }
-      src(c, "Source: " + tl.source + " · " + meta.season);
-    }
-
-    const tw = meta.topWeapons;
-    if (tw) {
-      const c = card(tw.title, tw.note);
-      const list = document.createElement("div");
-      list.className = "weapon-list";
-      for (const w of tw.items) { const s = document.createElement("span"); s.className = "weapon"; s.textContent = w; list.appendChild(s); }
-      c.appendChild(list);
-      src(c, "Source: " + tw.source + " · updated " + meta.updated);
-    }
   }
 
   // ---------- Today: weather (Open-Meteo), alerts (weather.gov), news (The Verge) ----------
