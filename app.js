@@ -1533,13 +1533,51 @@
     }
   }
 
+  // Keep identifiers as strings: Steam-linked IDs can exceed JS safe integers.
+  function apexProfileLink(acct) {
+    if (!/^(PC|PS4|X1|SWITCH)$/.test(acct.platform) ||
+        typeof acct.uid !== "string" || !/^[1-9]\d{0,19}$/.test(acct.uid)) return "";
+    return "https://apexlegendsstatus.com/profile/uid/" + acct.platform + "/" + acct.uid;
+  }
+  function apexAccount(name, platform, input) {
+    name = name.trim();
+    input = input.trim();
+    if (!input && /^https?:\/\//i.test(name)) { input = name; name = ""; }
+    if (!input) {
+      if (!name) throw Error("Enter an EA name or paste a profile link.");
+      return { name, platform };
+    }
+    let uid = input;
+    if (!/^\d+$/.test(input)) {
+      const match = input.match(/^https:\/\/(?:www\.)?apexlegendsstatus\.com\/profile\/uid\/(PC|PS4|X1|SWITCH)\/([1-9]\d{0,19})\/?(?:[?#].*)?$/i);
+      if (!match) throw Error("Copy the Apex Legends Status profile link containing /profile/uid/.");
+      platform = match[1].toUpperCase();
+      uid = match[2];
+    }
+    if (!apexProfileLink({platform,uid})) throw Error("Check the numeric player ID and platform.");
+    return {name:name || "Player · " + uid.slice(-4), platform, uid};
+  }
+  function apexLookup(acct) {
+    if (acct.uid && !apexProfileLink(acct)) throw Error("Check your saved profile link.");
+    return "/bridge?" + (acct.uid ? "uid=" + acct.uid : "player=" + encodeURIComponent(acct.name)) +
+      "&platform=" + encodeURIComponent(acct.platform);
+  }
+  function profileButton(acct) {
+    const link = apexProfileLink(acct);
+    return link ? '<a class="row-link" target="_blank" rel="noopener noreferrer" href="'+link+'">Open tracker profile ↗</a>' : "";
+  }
+
   function renderAcctForm(box, idx) {
     const accts = getAccounts();
     const cur = accts[idx] || { name: "", platform: "PC" };
     box.innerHTML =
       '<form class="form-col" id="acct-form">' +
-        '<label>EA account name (PC players: your EA name, not Steam)</label>' +
+        '<label>EA name or label for a linked profile</label>' +
         '<input id="acct-name" type="text" autocomplete="off" autocapitalize="off" placeholder="EA name">' +
+        '<label for="acct-profile">Apex Legends Status link or UID (optional)</label>' +
+        '<input id="acct-profile" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste your profile link">' +
+        '<p class="meta-src">A link sets the platform and overrides name search. Clear it to search by EA name.</p>' +
+        '<p id="acct-alert" role="alert" hidden></p>' +
         '<label>Platform</label>' +
         '<select id="acct-plat"><option value="PC">PC</option><option value="PS4">PlayStation</option><option value="X1">Xbox</option><option value="SWITCH">Switch</option></select>' +
         '<div class="form-row"><button class="btn-red" style="flex:1" type="submit">Save</button>' +
@@ -1547,13 +1585,18 @@
         (accts.length ? '<button type="button" class="acct-btn" id="acct-cancel">Cancel</button>' : "") + '</div>' +
       '</form>';
     $("acct-name").value = cur.name;
+    $("acct-profile").value = apexProfileLink(cur);
     $("acct-plat").value = cur.platform;
     $("acct-form").onsubmit = (e) => {
       e.preventDefault();
-      const name = $("acct-name").value.trim();
-      if (!name) return;
       const list = getAccounts();
-      list[idx] = { name, platform: $("acct-plat").value };
+      try {
+        list[idx] = apexAccount($("acct-name").value, $("acct-plat").value, $("acct-profile").value);
+      } catch (error) {
+        $("acct-alert").textContent = error.message;
+        $("acct-alert").hidden = false;
+        return;
+      }
       setAccounts(list);
       activeAcct = idx; localStorage.setItem("apex_active", idx);
       editingAcct = null;
@@ -1567,7 +1610,7 @@
   }
 
   async function fetchStats(acct, force = false) {
-    const k = acct.name + "|" + acct.platform;
+    const k = apexLookup(acct);
     if (!force && statsCache[k] && Date.now() - statsCache[k].at < 2 * 60 * 1000) return statsCache[k].data;
     let data;
     if (DEMO) {
@@ -1575,7 +1618,7 @@
         realtime: { isOnline: 0, currentStateAsText: "Offline" },
         legends: { selected: { LegendName: "Pathfinder", data: [{ name: "BR Kills", value: 4821 }, { name: "BR Damage", value: 1203344 }, { name: "BR Wins", value: 377 }] } } };
     } else {
-      data = await alsGet("/bridge?player=" + encodeURIComponent(acct.name) + "&platform=" + acct.platform);
+      data = await alsGet(k);
     }
     statsCache[k] = { at: Date.now(), data };
     trackDay(acct, data);
@@ -1589,7 +1632,7 @@
   function trackDay(acct, d) {
     const rp = d.global && d.global.rank && d.global.rank.rankScore;
     if (rp == null) return;
-    const key = "apex_day_" + acct.name.toLowerCase() + "_" + acct.platform;
+    const key = "apex_day_" + (acct.uid ? "uid:" + acct.uid : acct.name.toLowerCase()) + "_" + acct.platform;
     const today = new Date().toDateString();
     let rec = null;
     try { rec = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) {}
@@ -1601,7 +1644,7 @@
   }
   function dayDelta(acct, d) {
     try {
-      const rec = JSON.parse(localStorage.getItem("apex_day_" + acct.name.toLowerCase() + "_" + acct.platform) || "null");
+      const rec = JSON.parse(localStorage.getItem("apex_day_" + (acct.uid ? "uid:" + acct.uid : acct.name.toLowerCase()) + "_" + acct.platform) || "null");
       if (!rec || rec.date !== new Date().toDateString()) return null;
       const rp = d.global.rank.rankScore - rec.rp;
       const sameLegend = rec.legend === (d.legends && d.legends.selected && d.legends.selected.LegendName);
@@ -1728,7 +1771,7 @@
           '<p class="rank-line">' + esc(rankTxt) + (r.rankScore != null ? ' <span>' + num(r.rankScore) + ' RP</span>' : "") + '</p>' +
           '<p class="online' + (online ? " on" : "") + '"><i></i>' + esc(rt.currentStateAsText || (online ? "Online" : "Offline")) + '</p></div>' +
         '</div>';
-      html += automaticStatsHtml(d);
+      html += automaticStatsHtml(d) + profileButton(acct);
       const dd = dayDelta(acct, d);
       lastDelta = dd;
       if (dd) html += '<p class="meta-src">RP today: ' + esc(dd.rp) + '</p>';
@@ -1741,6 +1784,7 @@
     } catch (e) {
       if (request !== statsRequest) return;
       box.innerHTML = '<div class="meta-card"><p class="meta-title">Couldn\'t find stats</p><p class="meta-empty"></p><button class="link" id="acct-edit">Edit account</button></div>';
+      if (apexProfileLink(acct)) box.insertAdjacentHTML("beforeend",profileButton(acct));
       box.querySelector(".meta-empty").textContent = e.message;
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
     }
@@ -4352,7 +4396,7 @@
   }
 
   // ---------- RP tracker over time ----------
-  const rpKey = (acct) => "rp_hist_" + acct.name.toLowerCase() + "_" + acct.platform;
+  const rpKey = (acct) => "rp_hist_" + (acct.uid ? "uid:" + acct.uid : acct.name.toLowerCase()) + "_" + acct.platform;
   function saveRpHist(acct, d) {
     const rp = d && d.global && d.global.rank && d.global.rank.rankScore;
     if (rp == null) return;
