@@ -1605,89 +1605,102 @@
   }
   let lastDelta = null;
 
-  function careerValues(row = {}) {
-    const {kills, deaths, wins, games, heads, legend, played} = row;
-    return [deaths > 0 && kills != null ? kills/deaths : null,
-      games > 0 && wins != null ? 100*wins/games : null, heads ?? null,
-      legend && played > 0 ? played : null];
-  }
-  function careerBest(rows) {
-    const best = [null,null,null,null];
-    for (const [season,row] of Object.entries(rows)) {
-      if (!/^\d+$/.test(season)) continue;
-      careerValues(row).forEach((value,i) => {
-        if (value != null && (!best[i] || value > best[i].value))
-          best[i] = {value,season,legend:row.legend};
-      });
-    }
-    return best;
-  }
-  function mountCareer(root, acct) {
-    const key = "jarvis.career.v1." + acct.platform + "." + acct.name.toLowerCase();
-    let log;
-    try { log = JSON.parse(localStorage.getItem(key) || '{"rows":{}}'); if (!log?.rows) throw Error(); }
-    catch { root.textContent = "Unable to load saved stats on this device."; return; }
-    const fields = {kills:"Kills",deaths:"Deaths",wins:"Wins",games:"Games",heads:"Headshots",legend:"Most played legend",played:"Games as that legend"};
-    function draw() {
-      const rows = log.rows, current = log.current;
-      const seasons = Object.keys(rows).filter(s=>/^\d+$/.test(s)).sort((a,b)=>b-a);
-      function card(title,id) {
-        const row = rows[id] || {};
-        const values = id === "best" ? careerBest(rows) : careerValues(row).map(value=>({value,legend:row.legend}));
-        return '<section class="legend-card"><p class="legend-name">'+esc(title)+'</p><div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+
-          ["K/D","Win rate","Headshots","Most played"].map((label,i)=>{
-            const item = values[i], v = item?.value;
-            const display = i===3 ? (item?.legend || "—") : v==null ? "—" : i===0 ? v.toFixed(2) : i===1 ? v.toFixed(1)+"%" : v.toLocaleString();
-            return '<div class="stat" style="overflow-wrap:anywhere"><b>'+esc(display)+'</b><small>'+label+
-              (i===3 && v!=null ? " · "+v+" games" : "")+(item?.season ? " · S"+esc(item.season) : "")+'</small></div>';
-          }).join("")+'</div></section>';
-      }
-      root.innerHTML = '<p class="meta-src">Manual stats · Saved on this device only. Enter account totals from Apex. Blank values stay unknown.</p>'+
-        '<details><summary class="link">Add or edit stats</summary><form style="display:grid;gap:10px;padding:12px 0">'+
-        '<label>Record <select name="record"><option value="life">Lifetime</option><option value="new">New season</option>'+
-        seasons.map(s=>'<option value="'+s+'">Season '+s+'</option>').join("")+'</select></label>'+
-        '<label id="career-no">Season number <input type="number" name="season" min="1" max="999" required></label>'+
-        '<label id="career-now"><input type="checkbox" name="now"> Set as current season</label>'+
-        Object.entries(fields).map(([id,label])=>'<label>'+label+'<input style="display:block;width:100%;box-sizing:border-box;padding:9px;font-size:16px" name="'+id+'" '+(id==="legend"?'type="text" maxlength="32"':'type="number" inputmode="numeric" min="0" max="999999999"')+'></label>').join("")+
-        '<output role="alert"></output><button class="btn-red">Save stats</button></form></details>'+
-        card("Lifetime","life")+card("Current season"+(current ? " · S"+current : ""),current)+card("Season bests","best")+
-        '<p class="meta-src">Best per stat across saved seasons, including the current one. Legend ranked by games played. K/D needs at least one death.</p>';
-      const form = root.querySelector("form"), f = form.elements;
-      function fill() {
-        const id = f.record.value;
-        root.querySelector("#career-no").hidden = f.season.disabled = id !== "new";
-        root.querySelector("#career-now").hidden = id === "life";
-        f.now.checked = id===current || (id==="new" && !current);
-        f.now.disabled = id===current;
-        for (const k of Object.keys(fields)) f[k].value = rows[id]?.[k] ?? "";
-        form.querySelector("output").textContent = "";
-      }
-      f.record.onchange = fill;
-      fill();
-      form.onsubmit = e => {
-        e.preventDefault();
-        const fail = msg => form.querySelector("output").textContent = msg;
-        const add = f.record.value==="new", id = add ? String(Number(f.season.value)) : f.record.value;
-        if (add && rows[id]) return fail("Select this saved season to edit it.");
-        const row = {};
-        for (const k of Object.keys(fields)) {
-          const value = f[k].value.trim();
-          if (value) row[k] = k==="legend" ? value : Number(value);
+  // Only compare counters from the same profile, scope, season and response.
+  function detectedStats(d) {
+    const legends = d.legends || {}, selected = legends.selected || {};
+    const groups = new Map(), extras = new Map();
+    const played = [];
+    const names = {kills:"Kills", deaths:"Deaths", wins:"Wins", games:"Games played", matches:"Games played",
+      gamesplayed:"Games played", matchesplayed:"Games played", headshots:"Headshots", damage:"Damage",
+      damagedone:"Damage", damagedealt:"Damage", kd:"K/D", kdr:"K/D", kdratio:"K/D", winrate:"Win rate"};
+    const current = selected.LegendName || selected.legendName;
+    function read(scope, data) {
+      if (!Array.isArray(data)) return;
+      for (const t of data) {
+        const raw = String(t?.value ?? "").trim();
+        if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?%?$/.test(raw)) continue;
+        const n = Number(raw.replace(/[,%]/g,""));
+        if (!Number.isFinite(n)) continue;
+        const label = String(t.name || t.key || "").trim();
+        if (!label) continue;
+        const clean = label.toLowerCase().replace(/[_:-]/g," ").replace(/\s+/g," ").trim();
+        const global = /^(?:br )?(?:global|account)\b/.test(clean);
+        const who = global || /^global$/i.test(scope) ? "Account" : scope;
+        const season = clean.match(/\b(?:season|s)\s*(\d{1,3})\b/);
+        const stat = clean.replace(/\b(?:season|s)\s*\d{1,3}\b/g,"").replace(/\b(?:global|career|account|br|battle royale|lifetime)\b/g,"").replace(/[^a-z0-9]/g,"");
+        const metric = Object.prototype.hasOwnProperty.call(names,stat) ? names[stat] : null;
+        if (!metric || (raw.endsWith("%") && metric!=="Win rate")) {
+          if (!extras.has(who)) extras.set(who,new Map());
+          extras.get(who).set(label,raw);
+          continue;
         }
-        if (!Object.keys(row).length) return fail("Enter at least one stat.");
-        if (row.wins > row.games || row.played > row.games) return fail("Wins and legend games cannot exceed games played.");
-        if (row.played != null && (!row.legend || !row.played)) return fail("Enter a legend and a positive game count.");
-        const next = {current:id!=="life" && f.now.checked ? id : current,rows:{...rows,[id]:row}};
-        try { localStorage.setItem(key,JSON.stringify(next)); }
-        catch { return fail("Storage unavailable. Changes were not saved."); }
-        log = next;
-        draw();
-      };
+        const s = season ? Number(season[1]) : 0;
+        if (metric==="Win rate" && (n>100 || (!raw.endsWith("%") && n>0 && n<=1))) continue;
+        const id = JSON.stringify([who,s]);
+        if (!groups.has(id)) groups.set(id,{who,s,stats:{}});
+        const row = groups.get(id).stats;
+        row[metric] = n;
+      }
     }
-    draw();
+    const all = legends.all || {};
+    const entries = Object.entries(all);
+    const canonical = name => /^global$/i.test(name) ? "Global" : String(name);
+    for (const [name, info] of entries) {
+      const who = canonical(info?.LegendName || info?.legendName || name);
+      read(current && who.toLowerCase()===String(current).toLowerCase() ? current : who,Array.isArray(info) ? info : info?.data);
+    }
+    read("Global",d.global?.data);
+    read("Global",legends.global?.data);
+    read(canonical(current || "Selected legend"),selected.data);
+    const rows = [...groups.values()].filter(r=>Object.keys(r.stats).length);
+    for (const {who,s,stats:r} of rows) {
+      if (r.Deaths>0 && r.Kills!=null) r["K/D"] ??= r.Kills/r.Deaths;
+      if (r["Games played"]>0 && r.Wins!=null && r.Wins<=r["Games played"])
+        r["Win rate"] ??= 100*r.Wins/r["Games played"];
+      if (!s && who!=="Account" && r["Games played"]>0) played.push([who,r["Games played"]]);
+    }
+    played.sort((a,b)=>b[1]-a[1]);
+    rows.sort((a,b)=>Number(b.who==="Account")-Number(a.who==="Account") ||
+      Number(b.who===current)-Number(a.who===current) || b.s-a.s);
+    return {rows,extras,played};
   }
 
+  function automaticStatsHtml(data) {
+    const {rows,extras,played} = detectedStats(data);
+    const show = (key,n) => key==="K/D" ? n.toFixed(2) : key==="Win rate" ? n.toFixed(1)+"%" : n.toLocaleString();
+    const cell = (name,value) => '<div class="stat" style="overflow-wrap:anywhere"><b>'+esc(value)+'</b><small>'+esc(name)+'</small></div>';
+    const card = (title,content) => '<section class="legend-card"><p class="legend-name">'+esc(title)+'</p><div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+content+'</div></section>';
+    let html = '<p class="meta-src">AUTO · '+(DEMO ? "Demo data" : "Public Apex stats")+'</p>';
+    const metrics=["K/D","Win rate","Headshots","Kills","Wins","Games played","Deaths","Damage"];
+    const best = new Map(), samples = new Map();
+    for (const {who,s,stats} of rows) {
+      const cells = metrics.filter(k=>stats[k]!=null).map(k=>{
+        if (s && who==="Account" && ["K/D","Win rate","Headshots"].includes(k)) {
+          samples.set(k,(samples.get(k)||0)+1);
+          const prev=best.get(k);
+          if (!prev || prev.value<stats[k]) best.set(k,{value:stats[k],season:s});
+        }
+        return cell(k,show(k,stats[k]));
+      }).join("");
+      html+=card(who+(s ? " · Season "+s : " · BR"),cells);
+    }
+    for (const [k,n] of samples) if (n<2) best.delete(k);
+    if (best.size)
+      html+=card("Best across detected seasons",[...best].map(([k,item])=>cell(k+" · S"+item.season,show(k,item.value))).join(""));
+    if (played.length>1) {
+      const leaders=played.filter(x=>x[1]===played[0][1]).map(x=>x[0]);
+      html+='<p class="meta-src">Most played among '+played.length+' legends with game counts: '+esc(leaders.join(", "))+' · '+num(played[0][1])+' games</p>';
+    }
+    for (const [who,items] of extras) html+=card(who+" · Other public stats",[...items].map(([k,v])=>cell(k,v)).join(""));
+    if (!rows.length && !extras.size) html+='<p class="meta-empty">No public stats found yet. Your rank is shown above.</p>';
+    html+='<p class="meta-src">Only public counters are shown. For missing stats, equip the matching tracker in Apex, select that legend in the lobby, then refresh here. Full career and season history may stay private.</p>'+
+      '<button type="button" class="acct-btn" id="stats-sync">Refresh stats</button> <a class="link" href="https://apexlegendsstatus.com" target="_blank" rel="noopener">Data provided by Apex Legends Status</a>';
+    return html;
+  }
+
+  let statsRequest = 0;
   async function renderStatsPane(force = false) {
+    const request = ++statsRequest;
     renderAcctSwitch();
     const box = $("stats-box");
     if (!apexReady()) { needKey(box); return; }
@@ -1698,8 +1711,8 @@
     box.innerHTML = '<p class="hint">Loading ' + esc(acct.name) + '…</p>';
     try {
       const d = await fetchStats(acct, force);
+      if (request !== statsRequest) return;
       const g = d.global || {}, r = g.rank || {}, rt = d.realtime || {};
-      const sel = (d.legends && d.legends.selected) || {};
       const online = rt.isOnline ? true : false;
       const rankTxt = r.rankName ? r.rankName + (r.rankDiv && r.rankName !== "Apex Predator" && r.rankName !== "Master" ? " " + r.rankDiv : "") : "Unranked";
       let html =
@@ -1710,19 +1723,20 @@
           '<p class="rank-line">' + esc(rankTxt) + (r.rankScore != null ? ' <span>' + num(r.rankScore) + ' RP</span>' : "") + '</p>' +
           '<p class="online' + (online ? " on" : "") + '"><i></i>' + esc(rt.currentStateAsText || (online ? "Online" : "Offline")) + '</p></div>' +
         '</div>';
-      html += '<div id="career-panel"></div>';
+      html += automaticStatsHtml(d);
       const dd = dayDelta(acct, d);
       lastDelta = dd;
       if (dd) html += '<p class="meta-src">RP today: ' + esc(dd.rp) + '</p>';
       html += rpChart(acct);
       html += '<button class="link" id="acct-edit">Edit account</button>';
       box.innerHTML = html;
-      mountCareer(box.querySelector('#career-panel'), acct);
+      $("stats-sync").onclick = () => renderStatsPane(true);
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
       return d;
     } catch (e) {
-      box.innerHTML = '<div class="meta-card"><p class="meta-title">Couldn\'t find stats</p><p class="meta-empty"></p><button class="link" id="acct-edit">Fix the name</button></div>';
-      box.querySelector(".meta-empty").textContent = e.message + ". Check the EA name spelling and platform.";
+      if (request !== statsRequest) return;
+      box.innerHTML = '<div class="meta-card"><p class="meta-title">Couldn\'t find stats</p><p class="meta-empty"></p><button class="link" id="acct-edit">Edit account</button></div>';
+      box.querySelector(".meta-empty").textContent = e.message;
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
     }
   }
