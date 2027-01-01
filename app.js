@@ -1511,7 +1511,8 @@
   function setAccounts(a) { localStorage.setItem("apex_accounts", JSON.stringify(a)); }
   let activeAcct = Number(localStorage.getItem("apex_active") || 0);
   let editingAcct = null; // index being added/edited, or null
-  const statsCache = {};  // "name|platform" -> { at, data }
+  const statsCache = {};
+  const pendingStats = new Map();
 
   function renderAcctSwitch() {
     const accts = getAccounts();
@@ -1612,17 +1613,22 @@
   async function fetchStats(acct, force = false) {
     const k = apexLookup(acct);
     if (!force && statsCache[k] && Date.now() - statsCache[k].at < 2 * 60 * 1000) return statsCache[k].data;
+    const ticket = {};
+    pendingStats.set(k,ticket);
     let data;
     if (DEMO) {
       data = { global: { name: acct.name, level: 312, rank: { rankName: "Diamond", rankDiv: 3, rankScore: 11240 } },
         realtime: { isOnline: 0, currentStateAsText: "Offline" },
         legends: { selected: { LegendName: "Pathfinder", data: [{ name: "BR Kills", value: 4821 }, { name: "BR Damage", value: 1203344 }, { name: "BR Wins", value: 377 }] } } };
     } else {
-      data = await alsGet(k);
+      try { data = await alsGet(k); }
+      catch (error) { if (pendingStats.get(k)===ticket) pendingStats.delete(k); throw error; }
     }
+    if (pendingStats.get(k)!==ticket) return data;
+    pendingStats.delete(k);
     statsCache[k] = { at: Date.now(), data };
-    trackDay(acct, data);
-    saveRpHist(acct, data);
+    rememberStats(acct,data);
+    try { trackDay(acct, data); saveRpHist(acct, data); } catch (_) { /* live stats still work without storage */ }
     try { const dd = dayDelta(acct, data); if (dd && acct === (getAccounts()[activeAcct] || getAccounts()[0])) logDay((x) => { x.rp = dd.rp; }); } catch (_) {}
     return data;
   }
@@ -1713,8 +1719,154 @@
     return {rows,extras,played};
   }
 
+  // Local tracker journal. Never sum successive readings or combine different scopes.
+  function journalKey(acct) {
+    return "apex_journal_v1_" + acct.platform + "_" + (acct.uid ? "uid:"+acct.uid : "name:"+acct.name.toLowerCase());
+  }
+  function historyStart(now, days) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - days + 1);
+    return dayKey(d);
+  }
+  function cleanExtras(extras) {
+    const result = new Map(), seen = new Set();
+    for (const [who,items] of extras) for (const [label,value] of items) {
+      if (/\b(?:3 strikes|three strikes|arenas?|mixtape|wildcard|control|gun run|team deathmatch|ltm|straight shot|solos?|knockout)\s*[:\-]/i.test(label)) continue;
+      const id = JSON.stringify([label.trim().toLowerCase(),String(value).replace(/,/g,"")]);
+      if (seen.has(id) && (who==="Account" || seen.has("global:"+id))) continue;
+      seen.add(id);
+      if (who==="Account") seen.add("global:"+id);
+      if (!result.has(who)) result.set(who,new Map());
+      result.get(who).set(label,value);
+    }
+    return result;
+  }
+  function journalReadings(d) {
+    const {rows,extras} = detectedStats(d), list = new Map();
+    function put(kind,who,metric,value,season=0) {
+      if (!Number.isFinite(value) || value<0 || !who || who==="Selected legend") return;
+      const id = JSON.stringify([kind,who.toLowerCase(),metric.toLowerCase(),season]);
+      list.set(id,{id,kind,who,metric,value,season});
+    }
+    const rp=d.global?.rank?.rankScore;
+    if (rp!=null && String(rp).trim()) put("rank","Ranked","RP",Number(rp));
+    for (const {who,s,stats} of rows) for (const [key,value] of Object.entries(stats))
+      put(who==="Account" ? "account" : "legend",who,key,value,s);
+    const aliases = new Map();
+    const clean = s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
+    for (const [gun] of apexArmory()) aliases.set(clean(gun),gun);
+    for (const [alias,gun] of [["car","C.A.R."],["3030","30-30 Repeater"],["bocek","Bocek Bow"],["vk47flatline","Flatline"],["m600spitfire","Spitfire"],["longbowdmr","Longbow"],["lstar emg","L-STAR"],["eva8auto","EVA-8"],["kraber50cal","Kraber"]]) aliases.set(clean(alias),gun);
+    for (const [who,items] of cleanExtras(extras)) for (const [label,raw] of items) {
+      const n=Number(raw.replace(/,/g,""));
+      const m=label.match(/^(?:BR\s+)?(.+?)\s*(?:[:\-]\s*|\s+)(kills|games played|matches played|damage(?: dealt)?|headshots|wins)$/i);
+      const gun=m && aliases.get(clean(m[1].replace(/\s+(?:assault rifle|rifle|smg|burst pdw|burst ar|carbine|lmg|shotgun|sniper|pistol)$/i,"")));
+      if (gun) {
+        const k=m[2].toLowerCase();
+        put("weapon",gun,k.endsWith("played")?"Games played":k.startsWith("damage")?"Damage":k[0].toUpperCase()+k.slice(1),n);
+      } else put("other",who,label,n);
+    }
+    return [...list.values()];
+  }
+  function journalLoad(acct) {
+    if (DEMO) return [];
+    const rows=loadJ(journalKey(acct),[]);
+    return Array.isArray(rows) ? rows.filter(r=>r && typeof r.id==="string" && typeof r.who==="string" &&
+      typeof r.metric==="string" && Number.isFinite(r.value) && Number.isFinite(r.peak) &&
+      Number.isFinite(r.at) && Number.isFinite(r.peakAt) && Array.isArray(r.days) &&
+      r.days.every(p=>Array.isArray(p) && /^\d{4}-\d\d-\d\d$/.test(p[0]) && p.slice(1).every(Number.isFinite) && p.length===5)) : [];
+  }
+  const journalErrors = new Set();
+  function rememberStats(acct,d,now=Date.now()) {
+    if (DEMO) return;
+    const key=journalKey(acct);
+    try {
+      const today=dayKey(new Date(now)), cutoff=historyStart(now,90);
+      const db=new Map(journalLoad(acct).map(r=>[r.id,r]));
+      for (const r of db.values()) r.days=r.days.filter(p=>p[0]>=cutoff);
+      for (const item of journalReadings(d)) {
+        const r=db.get(item.id) || {...item,days:[],peak:item.value,peakAt:now};
+        if (r.at>now) continue;
+        r.at=now;
+        r.value=item.value;
+        if (r.value>r.peak) {r.peak=r.value; r.peakAt=now;}
+        const point=r.days.find(p=>p[0]===today);
+        if (point) {point[2]=r.value; point[4]=now;}
+        else r.days.push([today,r.value,r.value,now,now]);
+        db.set(r.id,r);
+      }
+      saveJ(key,[...db.values()]);
+      journalErrors.delete(key);
+    } catch (_) { journalErrors.add(key); }
+  }
+  function journalDelta(r,days,now) {
+    const start=historyStart(now,days);
+    const first=r.days.find(p=>p[0]>=start);
+    if (!first || first[3]>=r.at) return null;
+    return {change:r.value-first[1],from:first[3],to:r.at};
+  }
+  function journalTitle(r) {
+    return r.who+(r.season?" · S"+r.season:"")+" · "+r.metric;
+  }
+  function journalNumber(r,v) {
+    return r.metric==="Win rate" ? v.toFixed(1)+"%" : r.metric==="K/D" ? v.toFixed(2) : v.toLocaleString();
+  }
+  function journalDate(t) {
+    return new Date(t).toLocaleDateString([], {month:"short",day:"numeric"});
+  }
+  function journalProgress(r,now=Date.now()) {
+    const blocks=[[1,"Today"],[7,"7 days"],[30,"30 days"]].map(([days,label])=>{
+      const delta=journalDelta(r,days,now);
+      if (!delta) return '<div class="stat"><b>…</b><small>'+label+'</small></div>';
+      const v=delta.change;
+      return '<div class="stat '+(v>0?"up":v<0?"down":"")+'"><b>'+(v>0?"+":"")+
+        (r.metric==="Win rate"?v.toFixed(1)+" pp":journalNumber(r,v))+'</b><small>'+label+'</small></div>';
+    });
+    return '<p class="meta-src">Last seen '+esc(new Date(r.at).toLocaleString())+'</p>'+
+      '<div class="stat-grid session">'+blocks.join("")+'</div>'+
+      '<p class="meta-src">Latest <b>'+journalNumber(r,r.value)+'</b> · Personal best <b>'+journalNumber(r,r.peak)+'</b> on '+esc(journalDate(r.peakAt))+'</p>'+
+      '<p class="meta-src">Changes compare the first and last readings in each period. … needs two readings. A reset can lower a counter.</p>';
+  }
+  function journalBoard(rows,kind,metric) {
+    const list=rows.filter(r=>r.kind===kind && !r.season && r.metric===metric && r.value>0)
+      .sort((a,b)=>b.value-a.value || a.who.localeCompare(b.who));
+    if (!list.length) return "";
+    return '<p class="lab-h">'+(kind==="legend"?"LEGENDS":"WEAPONS")+' · '+metric.toUpperCase()+'</p>'+
+      list.map((r,i)=>'<div style="margin:10px 0;overflow-wrap:anywhere"><b style="float:right;color:var(--accent)">'+num(r.value)+'</b>'+
+        '<span>'+String(i+1).padStart(2,"0")+' · '+esc(r.who)+'</span> <small>'+esc(journalDate(r.at))+'</small>'+
+        '<div style="height:4px;background:var(--line);margin-top:5px"><div style="height:100%;background:var(--accent);width:'+(100*r.value/list[0].value)+'%"></div></div></div>').join("");
+  }
+  function journalSorted(acct) {
+    return journalLoad(acct).sort((a,b)=>b.at-a.at || Number(b.kind==="rank")-Number(a.kind==="rank") || journalTitle(a).localeCompare(journalTitle(b)));
+  }
+  function journalPanel(acct) {
+    if (DEMO) return "";
+    const rows=journalSorted(acct);
+    const warning=journalErrors.has(journalKey(acct))?'<p role="alert">Could not save this refresh. Check available device storage.</p>':"";
+    if (!rows.length) return warning;
+    const boards=["legend","weapon"].map(kind=>["Games played","Kills"].map(metric=>journalBoard(rows,kind,metric)).join("")).join("");
+    const saved=rows.map(r=>'<p style="overflow-wrap:anywhere"><b style="color:var(--accent)">'+journalNumber(r,r.value)+'</b> · '+esc(journalTitle(r))+' <small> · '+esc(journalDate(r.at))+'</small></p>').join("");
+    return '<section class="legend-card" id="tracker-log">'+warning+
+      '<p class="legend-name">Personal tracker</p><p class="meta-src">Saved on this device · '+rows.length+' counters · Updates when Jarvis fetches this profile.</p>'+
+      '<label for="tracker-choice">Progress &amp; records</label>'+
+      '<select id="tracker-choice" style="display:block;box-sizing:border-box;width:100%;min-height:44px;margin:8px 0;font-size:16px;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px">'+
+      rows.map((r,i)=>'<option value="'+i+'">'+esc(journalTitle(r))+'</option>').join("")+'</select>'+
+      '<div id="tracker-progress" aria-live="polite">'+journalProgress(rows[0])+'</div>'+
+      (boards?'<details open><summary style="padding:12px 0">Legends &amp; weapons</summary><p class="meta-src">Only tracked counters. Kills and games played are ranked separately.</p>'+boards+'</details>':"")+
+      '<details><summary style="padding:12px 0">All saved counters</summary>'+saved+'</details></section>';
+  }
+  function bindJournal(acct) {
+    const choice=$("tracker-choice");
+    if (!choice) return;
+    const rows=journalSorted(acct);
+    choice.onchange=()=>{
+      const r=rows[Number(choice.value)];
+      if (r) $("tracker-progress").innerHTML=journalProgress(r);
+    };
+  }
+
   function automaticStatsHtml(data) {
-    const {rows,extras,played} = detectedStats(data);
+    const {rows,extras:rawExtras,played} = detectedStats(data);
+    const extras=cleanExtras(rawExtras);
     const show = (key,n) => key==="K/D" ? n.toFixed(2) : key==="Win rate" ? n.toFixed(1)+"%" : n.toLocaleString();
     const cell = (name,value) => '<div class="stat" style="overflow-wrap:anywhere"><b>'+esc(value)+'</b><small>'+esc(name)+'</small></div>';
     const card = (title,content) => '<section class="legend-card"><p class="legend-name">'+esc(title)+'</p><div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+content+'</div></section>';
@@ -1749,10 +1901,16 @@
   let statsRequest = 0;
   async function renderStatsPane(force = false) {
     const request = ++statsRequest;
+    lastDelta = null;
     renderAcctSwitch();
     const box = $("stats-box");
-    if (!apexReady()) { needKey(box); return; }
     const accts = getAccounts();
+    if (!apexReady()) {
+      needKey(box);
+      const saved=accts[activeAcct] || accts[0];
+      if (saved) { box.insertAdjacentHTML("beforeend",journalPanel(saved)); bindJournal(saved); }
+      return;
+    }
     if (editingAcct !== null || !accts.length) { renderAcctForm(box, editingAcct !== null ? editingAcct : 0); return; }
     if (activeAcct >= accts.length) activeAcct = 0;
     const acct = accts[activeAcct];
@@ -1775,16 +1933,18 @@
       const dd = dayDelta(acct, d);
       lastDelta = dd;
       if (dd) html += '<p class="meta-src">RP today: ' + esc(dd.rp) + '</p>';
-      html += rpChart(acct);
+      html += journalPanel(acct) + rpChart(acct);
       html += '<button class="link" id="acct-edit">Edit account</button>';
       box.innerHTML = html;
+      bindJournal(acct);
       $("stats-sync").onclick = () => renderStatsPane(true);
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
       return d;
     } catch (e) {
       if (request !== statsRequest) return;
       box.innerHTML = '<div class="meta-card"><p class="meta-title">Couldn\'t find stats</p><p class="meta-empty"></p><button class="link" id="acct-edit">Edit account</button></div>';
-      if (apexProfileLink(acct)) box.insertAdjacentHTML("beforeend",profileButton(acct));
+      box.insertAdjacentHTML("beforeend",profileButton(acct)+journalPanel(acct)+rpChart(acct));
+      bindJournal(acct);
       box.querySelector(".meta-empty").textContent = e.message;
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
     }
@@ -2115,6 +2275,40 @@
 
   // ---------- Apex meta (snapshot from meta.js) ----------
   // Ranked snapshot and loadout notes. Refresh from linked sources as a set.
+  function apexArmory() {
+    return [
+      ["R-99","SMG","1× HCOG · laser sight · standard stock","mag"],
+      ["C.A.R.","SMG","1× HCOG · standard stock · carry a spare ammo type","mag"],
+      ["Alternator","SMG","1× HCOG · light mag · laser sight","stock"],
+      ["Volt","SMG","1× HCOG · energy mag · standard stock","laser"],
+      ["Peacekeeper","Shotgun","Iron sights · highest available shotgun bolt","none"],
+      ["Mozambique","Shotgun","Akimbo · close range · keep both barrels trained on center mass","fixed"],
+      ["R-301","AR","2× Bruiser · light mag · standard stock","barrel"],
+      ["Nemesis","AR","2× Bruiser · energy mag · standard stock","barrel"],
+      ["EVA-8","Shotgun","Iron sights · prioritize the shotgun bolt","none"],
+      ["Havoc","AR","2× Bruiser · standard stock · prefire corners","mag"],
+      ["Hemlok","AR","2× Bruiser · heavy mag · fight from cover","stock"],
+      ["RE-45","Pistol","1× HCOG · prioritize close fights","none"],
+      ["Mastiff","Shotgun","Iron sights · shotgun bolt · aim before firing","none"],
+      ["Prowler","SMG","1× HCOG · purple laser sight · purple standard stock","mag"],
+      ["Flatline","AR","2× Bruiser · heavy mag · short bursts at range","stock"],
+      ["P2020","Pistol","Akimbo · light mag · hipfire up close","laser"],
+      ["Wingman","Pistol","1× HCOG · keep the sight picture clear","mag"],
+      ["L-STAR","LMG","2× Bruiser · standard stock · feather the trigger","none"],
+      ["Devotion","LMG","2× Bruiser · standard stock · hold a lane","mag"],
+      ["Spitfire","LMG","2× Bruiser · light mag · standard stock","barrel"],
+      ["Sentinel","Sniper","4–8× optic · sniper mag · charge behind cover","none"],
+      ["Kraber","Sniper","Integrated scope · take the opening shot","fixed"],
+      ["Rampage","LMG","3× Ranger · heavy mag · carry a Thermite","barrel"],
+      ["Bocek Bow","Marksman","3× Ranger · draw fully before peeking","none"],
+      ["Charge Rifle","Sniper","4–8× optic · sniper stock · hold long angles","none"],
+      ["30-30 Repeater","Marksman","3× Ranger · heavy mag · charge the first shot","none"],
+      ["Triple Take","Marksman","3× Ranger · energy mag · let the choke settle","rapid"],
+      ["G7 Scout","Marksman","3× Ranger · light mag · barrel stabilizer","rapid"],
+      ["Longbow","Sniper","4–8× optic · sniper mag · barrel stabilizer","rapid"]
+    ];
+  }
+
   function mountPros(box,guns,reds) {
     const pane = box.closest(".apex-pane");
     if (!pane) return;
@@ -2185,37 +2379,7 @@
       none:["Keep standard gear","No red upgrade recommended for this setup."],
       fixed:["Keep the supplied kit","Use the package configuration."]
     };
-    const guns = [
-      ["R-99","SMG","1× HCOG · laser sight · standard stock","mag"],
-      ["C.A.R.","SMG","1× HCOG · standard stock · carry a spare ammo type","mag"],
-      ["Alternator","SMG","1× HCOG · light mag · laser sight","stock"],
-      ["Volt","SMG","1× HCOG · energy mag · standard stock","laser"],
-      ["Peacekeeper","Shotgun","Iron sights · highest available shotgun bolt","none"],
-      ["Mozambique","Shotgun","Akimbo · close range · keep both barrels trained on center mass","fixed"],
-      ["R-301","AR","2× Bruiser · light mag · standard stock","barrel"],
-      ["Nemesis","AR","2× Bruiser · energy mag · standard stock","barrel"],
-      ["EVA-8","Shotgun","Iron sights · prioritize the shotgun bolt","none"],
-      ["Havoc","AR","2× Bruiser · standard stock · prefire corners","mag"],
-      ["Hemlok","AR","2× Bruiser · heavy mag · fight from cover","stock"],
-      ["RE-45","Pistol","1× HCOG · prioritize close fights","none"],
-      ["Mastiff","Shotgun","Iron sights · shotgun bolt · aim before firing","none"],
-      ["Prowler","SMG","1× HCOG · purple laser sight · purple standard stock","mag"],
-      ["Flatline","AR","2× Bruiser · heavy mag · short bursts at range","stock"],
-      ["P2020","Pistol","Akimbo · light mag · hipfire up close","laser"],
-      ["Wingman","Pistol","1× HCOG · keep the sight picture clear","mag"],
-      ["L-STAR","LMG","2× Bruiser · standard stock · feather the trigger","none"],
-      ["Devotion","LMG","2× Bruiser · standard stock · hold a lane","mag"],
-      ["Spitfire","LMG","2× Bruiser · light mag · standard stock","barrel"],
-      ["Sentinel","Sniper","4–8× optic · sniper mag · charge behind cover","none"],
-      ["Kraber","Sniper","Integrated scope · take the opening shot","fixed"],
-      ["Rampage","LMG","3× Ranger · heavy mag · carry a Thermite","barrel"],
-      ["Bocek Bow","Marksman","3× Ranger · draw fully before peeking","none"],
-      ["Charge Rifle","Sniper","4–8× optic · sniper stock · hold long angles","none"],
-      ["30-30 Repeater","Marksman","3× Ranger · heavy mag · charge the first shot","none"],
-      ["Triple Take","Marksman","3× Ranger · energy mag · let the choke settle","rapid"],
-      ["G7 Scout","Marksman","3× Ranger · light mag · barrel stabilizer","rapid"],
-      ["Longbow","Sniper","4–8× optic · sniper mag · barrel stabilizer","rapid"]
-    ];
+    const guns = apexArmory();
     const tag = (n,label) => '<div class="ji-tag">'+n+' / '+label+'</div>';
     const link = (url,label) => '<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+label+' ↗</a>';
     const pad = n => String(n).padStart(2,"0");
@@ -4399,9 +4563,9 @@
   const rpKey = (acct) => "rp_hist_" + (acct.uid ? "uid:" + acct.uid : acct.name.toLowerCase()) + "_" + acct.platform;
   function saveRpHist(acct, d) {
     const rp = d && d.global && d.global.rank && d.global.rank.rankScore;
-    if (rp == null) return;
+    if (rp == null || !Number.isFinite(Number(rp))) return;
     const H = loadJ(rpKey(acct), {});
-    H[dayKey()] = rp;
+    H[dayKey()] = Number(rp);
     const ks = Object.keys(H).sort(); while (ks.length > 90) delete H[ks.shift()];
     saveJ(rpKey(acct), H);
   }
@@ -4411,8 +4575,8 @@
     return out;
   }
   function rpChart(acct) {
-    const S = rpSeries(acct);
-    if (S.length < 2) return '<div class="rp-chart empty"><p class="lab-h">RP TRACKER <small>14 days</small></p><p class="hint">I\'ll draw your RP chart once I\'ve seen your stats on two different days.</p></div>';
+    const S = rpSeries(acct,30);
+    if (S.length < 2) return '<div class="rp-chart empty"><p class="lab-h">RP TRACKER <small>30 days</small></p><p class="hint">I\'ll draw your RP chart once I\'ve seen your stats on two different days.</p></div>';
     const W = 320, Hh = 120, pad = 22;
     const min = Math.min(...S.map((x) => x.rp)), max = Math.max(...S.map((x) => x.rp)), span = Math.max(1, max - min);
     const t0 = S[0].d.getTime(), t1 = S[S.length - 1].d.getTime(), tspan = Math.max(1, t1 - t0);
@@ -4421,7 +4585,7 @@
     const area = "M" + X(S[0]).toFixed(1) + "," + (Hh - pad) + " L" + pts.replace(/ /g, " L") + " L" + X(S[S.length - 1]).toFixed(1) + "," + (Hh - pad) + " Z";
     const net = S[S.length - 1].rp - S[0].rp;
     let best = null; for (let i = 1; i < S.length; i++) { const g = S[i].rp - S[i - 1].rp; if (!best || g > best.g) best = { g, d: S[i].d }; }
-    return '<div class="rp-chart"><p class="lab-h">RP TRACKER <small>last ' + S.length + ' days seen</small></p>' +
+    return '<div class="rp-chart"><p class="lab-h">RP TRACKER <small>30 days · ' + S.length + ' days seen</small></p>' +
       '<svg viewBox="0 0 ' + W + ' ' + Hh + '" class="rp-svg" aria-label="RP over time">' +
         '<line x1="' + pad + '" y1="' + (Hh - pad) + '" x2="' + (W - pad) + '" y2="' + (Hh - pad) + '" class="rp-axis"/>' +
         '<path d="' + area + '" class="rp-area"/><polyline points="' + pts + '" class="rp-line"/>' +
@@ -4430,7 +4594,7 @@
         '<text x="' + (W - pad) + '" y="' + (Hh - 6) + '" class="rp-lbl end">' + S[S.length - 1].d.toLocaleDateString([], { month: "short", day: "numeric" }) + '</text>' +
       '</svg>' +
       '<div class="stat-grid session"><div class="stat ' + (net > 0 ? "up" : net < 0 ? "down" : "") + '"><b>' + (net > 0 ? "+" : "") + num(net) + '</b><small>RP over period</small></div>' +
-      '<div class="stat up"><b>' + (best && best.g > 0 ? "+" + num(best.g) : "—") + '</b><small>Best day' + (best && best.g > 0 ? " · " + best.d.toLocaleDateString([], { weekday: "short" }) : "") + '</small></div>' +
+      '<div class="stat up"><b>' + (best && best.g > 0 ? "+" + num(best.g) : "—") + '</b><small>Best change' + (best && best.g > 0 ? " · " + best.d.toLocaleDateString([], { weekday: "short" }) : "") + '</small></div>' +
       '<div class="stat"><b>' + num(max) + '</b><small>Peak RP</small></div></div></div>';
   }
   async function answerRpTrend() {
@@ -4948,7 +5112,7 @@
     ["medal", "XP, levels & badges", ["xp", "xp_hist"]],
     ["smile", "Mood & countdowns", ["mood_log", "countdowns"]],
     ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
-    ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
+    ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/, /^apex_journal_v1_/]],
     ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "meals", "cipher", "map_pins", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
     ["restore", "Subscriptions", ["subs"]],
     ["gear", "AI news: last visit", ["ainews_seen"]],
