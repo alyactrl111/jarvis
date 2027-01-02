@@ -1710,20 +1710,23 @@
 
   // Head-to-head. Only compare rates from a single refresh of the same scope.
   function duelReadings(data) {
-    const rows=journalReadings(data).filter(x=>x.kind!=="other");
-    for (const games of rows.filter(x=>x.metric==="Games played" && x.value>0)) {
-      const damage=rows.find(x=>x.metric==="Damage" && x.who===games.who && x.kind===games.kind && x.season===games.season);
-      if (damage && games.kind!=="weapon") rows.push({...games,id:games.id+":avg",metric:"Damage/game",value:damage.value/games.value});
-    }
-    return rows;
+    return journalReadings(data).filter(x=>x.kind!=="other");
+  }
+  function duelHistory(accounts,now) {
+    const histories=accounts.map(acct=>loadJ(rpKey(acct),{}));
+    const days=Object.keys(histories[0]).filter(k=>k>=historyStart(now,30) && k<=dayKey(new Date(now)) &&
+      /^\d{4}-\d\d-\d\d$/.test(k) && histories.every(h=>Number.isFinite(h[k]) && h[k]>=0)).sort();
+    if (days.length<2) return null;
+    const first=days[0],last=days[days.length-1];
+    return {first,last,n:days.length,net:histories.map(h=>h[last]-h[first]),peak:histories.map(h=>Math.max(...days.map(k=>h[k])))};
   }
   function duelRates(left,right) {
     const common=[];
     for (const a of left) {
-      if (!["Win rate","K/D","Damage/game"].includes(a.metric) || a.kind==="weapon") continue;
+      if (a.kind==="weapon" || !(["Win rate","K/D","KDA","Top 5 rate"].includes(a.metric)||a.metric.endsWith("/game"))) continue;
       const b=right.find(x=>x.id===a.id);
       if (!b) continue;
-      const precision=a.metric==="K/D"?2:1;
+      const precision=["Win rate","Top 5 rate","Damage/game"].includes(a.metric)?1:2;
       common.push({row:a,values:[a,b].map(x=>Number(x.value.toFixed(precision)))});
     }
     return common.sort((a,b)=>Number(b.row.kind==="account")-Number(a.row.kind==="account")||b.row.season-a.row.season);
@@ -1733,12 +1736,15 @@
       .sort((a,b)=>b.at-a.at));
     const n=Math.min(10,sets[0].length,sets[1].length);
     if (n<3) return null;
+    const samples=sets.map(set=>set.slice(0,n));
     const values=sets.map(set=>{
       const games=set.slice(0,n);
       const net=games.reduce((sum,r)=>sum+r.net,0);
       return Math.round(60*net/games.reduce((sum,r)=>sum+r.minutes,0));
     });
-    return {n,values};
+    return {n,values,average:samples.map(s=>Math.round(s.reduce((v,r)=>v+r.net,0)/n)),
+      positive:samples.map(s=>Math.round(100*s.filter(r=>r.net>0).length/n)),
+      best:samples.map(s=>Math.max(...s.map(r=>r.net))) };
   }
   function duelBoard(accounts,profiles,now=Date.now()) {
     const names=accounts.map(a=>a.name);
@@ -1763,23 +1769,41 @@
         (profiles[i]?esc([profiles[i].global?.rank?.rankName,profiles[i].global?.rank?.rankDiv].filter(Boolean).join(" ")||"Profile loaded"):"Refresh unavailable")+'</small></div>').join("")+'</div>'+
       line("Current RP",rank)+'<p>▲ Higher value · A dash means the tracker did not return a value.</p></section>';
     html+='<section class="meta-card"><h3>Recent form</h3>';
+    const signed=v=>(v>0?"+":"")+num(v);
+    const observed=duelHistory(accounts,now);
+    if (observed) {
+      html+=line("RP change",observed.net,signed)+line("Peak RP",observed.peak)+
+        '<p>'+observed.n+' shared dates in the past 30 days · '+observed.first+' to '+observed.last+'. Last reading each day. Rank resets count.</p>';
+    }
     if (pace) {
-      html+=line("RP / hour",pace.values,v=>(v>0?"+":"")+num(v))+
+      html+=line("RP / hour",pace.values,signed)+line("Avg RP / session",pace.average,signed)+
+        line("Positive sessions",pace.positive,v=>v+"%")+line("Best session RP change",pace.best,signed)+
         '<p>'+esc(leader(pace.values)===-1?"Same pace":names[leader(pace.values)]+" has the higher RP pace")+
         ' · Last '+pace.n+' sessions each within 30 days. Includes losses and time between Start and End.</p>';
     } else html+='<p>Log at least three sessions each in Intel on this device to compare RP per hour. Select the right account before starting each session.</p>';
     html+='</section><section class="meta-card"><h3>Performance</h3>';
     if (rates.length) {
-      for (const {row,values} of rates) html+=line(journalTitle(row),values,n=>journalNumber(row,n));
-      html+='<p>Only matching account or legend stats for the same season or lifetime scope. Small samples can skew rates.</p>';
+      const scopes=new Map();
+      for (const {row,values} of rates) {
+        const scope=row.who+(row.season?" · Season "+row.season:" · BR");
+        if (!scopes.has(scope)) scopes.set(scope,[]);
+        scopes.get(scope).push(line(row.metric,values,n=>journalNumber(row,n)));
+      }
+      let first=true;
+      for (const [scope,parts] of scopes) {
+        html+='<details '+(first?"open":"")+'><summary>'+esc(scope)+'</summary>'+parts.join("")+'</details>';
+        first=false;
+      }
+      html+='<p>Only matching account or legend stats for the same season or lifetime scope. KDA = (kills + assists) / deaths. Small samples can skew rates.</p>';
     } else html+='<p>No matching rates yet. Try equipping BR Damage, BR Games Played and BR Wins for the same legend on both accounts, if available. Refresh each profile in the lobby.</p>';
     html+='</section>';
+    html+='<details class="meta-card"><summary>How to unlock more stats</summary><p>On both profiles, select the same legend and equip matching BR trackers. Try Games Played + Kills + Damage for per-game performance, or Kills + Assists + Deaths for KDA if available. Tap Refresh. Jarvis only divides counters from the same profile update.</p></details>';
     const totals=accounts.map((acct,i)=>{
       const all=new Map(journalLoad(acct).map(r=>[r.id,r]));
       for (const r of rows[i]) all.set(r.id,r);
       return all;
     });
-    const shared=[...totals[0].values()].filter(r=>["Kills","Wins","Games played","Damage","Headshots"].includes(r.metric) && totals[1].has(r.id))
+    const shared=[...totals[0].values()].filter(r=>["Kills","Wins","Games played","Damage","Headshots","Assists","Knockdowns","Revives","Respawns","Top 5s"].includes(r.metric) && totals[1].has(r.id))
       .sort((a,b)=>journalTitle(a).localeCompare(journalTitle(b)));
     if (shared.length) {
       html+='<details class="meta-card"><summary>Shared totals ('+shared.length+')</summary><p>Last observed totals reflect playtime. Saved readings may be from different days.</p>';
@@ -1990,6 +2014,8 @@
     const played = [];
     const names = {kills:"Kills", deaths:"Deaths", wins:"Wins", games:"Games played", matches:"Games played",
       gamesplayed:"Games played", matchesplayed:"Games played", headshots:"Headshots", damage:"Damage",
+      assists:"Assists", knocks:"Knockdowns", knockdowns:"Knockdowns", revives:"Revives", alliesrevived:"Revives",
+      respawns:"Respawns", alliesrespawned:"Respawns", top5s:"Top 5s", top5finishes:"Top 5s", top5placements:"Top 5s",
       damagedone:"Damage", damagedealt:"Damage", kd:"K/D", kdr:"K/D", kdratio:"K/D", winrate:"Win rate"};
     const current = selected.LegendName || selected.legendName;
     function read(scope, data) {
@@ -2035,6 +2061,13 @@
       if (r.Deaths>0 && r.Kills!=null) r["K/D"] ??= r.Kills/r.Deaths;
       if (r["Games played"]>0 && r.Wins!=null && r.Wins<=r["Games played"])
         r["Win rate"] ??= 100*r.Wins/r["Games played"];
+      const games=r["Games played"];
+      if (games>0) {
+        for (const k of ["Kills","Damage","Headshots","Assists","Knockdowns","Revives","Respawns"])
+          if (r[k]!=null) r[k+"/game"]=r[k]/games;
+        if (r["Top 5s"]!=null && r["Top 5s"]<=games) r["Top 5 rate"]=100*r["Top 5s"]/games;
+      }
+      if (r.Deaths>0 && r.Kills!=null && r.Assists!=null) r.KDA=(r.Kills+r.Assists)/r.Deaths;
       if (!s && who!=="Account" && r["Games played"]>0) played.push([who,r["Games played"]]);
     }
     played.sort((a,b)=>b[1]-a[1]);
@@ -2132,7 +2165,10 @@
     return r.who+(r.season?" · S"+r.season:"")+" · "+r.metric;
   }
   function journalNumber(r,v) {
-    return r.metric==="Win rate" ? v.toFixed(1)+"%" : r.metric==="K/D" ? v.toFixed(2) : v.toLocaleString();
+    if (["Win rate","Top 5 rate"].includes(r.metric)) return v.toFixed(1)+"%";
+    if (r.metric==="Damage/game") return v.toFixed(1);
+    if (["K/D","KDA"].includes(r.metric)||r.metric.endsWith("/game")) return v.toFixed(2);
+    return v.toLocaleString();
   }
   function journalDate(t) {
     return new Date(t).toLocaleDateString([], {month:"short",day:"numeric"});
@@ -2143,7 +2179,7 @@
       if (!delta) return '<div class="stat"><b>…</b><small>'+label+'</small></div>';
       const v=delta.change;
       return '<div class="stat '+(v>0?"up":v<0?"down":"")+'"><b>'+(v>0?"+":"")+
-        (r.metric==="Win rate"?v.toFixed(1)+" pp":journalNumber(r,v))+'</b><small>'+label+'</small></div>';
+        (["Win rate","Top 5 rate"].includes(r.metric)?v.toFixed(1)+" pp":journalNumber(r,v))+'</b><small>'+label+'</small></div>';
     });
     return '<p class="meta-src">Last seen '+esc(new Date(r.at).toLocaleString())+'</p>'+
       '<div class="stat-grid session">'+blocks.join("")+'</div>'+
@@ -2191,11 +2227,11 @@
   function automaticStatsHtml(data) {
     const {rows,extras:rawExtras,played} = detectedStats(data);
     const extras=cleanExtras(rawExtras);
-    const show = (key,n) => key==="K/D" ? n.toFixed(2) : key==="Win rate" ? n.toFixed(1)+"%" : n.toLocaleString();
+    const show = (metric,n) => journalNumber({metric},n);
     const cell = (name,value) => '<div class="stat" style="overflow-wrap:anywhere"><b>'+esc(value)+'</b><small>'+esc(name)+'</small></div>';
     const card = (title,content) => '<section class="legend-card"><p class="legend-name">'+esc(title)+'</p><div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+content+'</div></section>';
     let html = '<p class="meta-src">AUTO · '+(DEMO ? "Demo data" : "Public Apex stats")+'</p>';
-    const metrics=["K/D","Win rate","Headshots","Kills","Wins","Games played","Deaths","Damage"];
+    const metrics=["K/D","Win rate","Damage/game","Kills/game","KDA","Top 5 rate","Headshots/game","Assists/game","Knockdowns/game","Revives/game","Respawns/game","Headshots","Kills","Wins","Games played","Deaths","Damage","Assists","Knockdowns","Revives","Respawns","Top 5s"];
     const best = new Map(), samples = new Map();
     for (const {who,s,stats} of rows) {
       const cells = metrics.filter(k=>stats[k]!=null).map(k=>{
