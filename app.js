@@ -73,6 +73,8 @@
     document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     window.scrollTo(0, 0);
     document.body.classList.toggle("music-mode", name === "music");
+    $("ix-open").classList.toggle("active", ["lists","shop","subs","ai","lab"].includes(name));
+    if (name === "apex" && apexPane==="intel") intelDraw();
     if (name === "music") { refreshMusic(); renderAddSongs(); }
     if (name === "today") { loadToday(); renderQuote(); try { markQuoteRead(); } catch (_) {} }
     if (name === "lists") switchListPane(listPane);
@@ -1461,6 +1463,7 @@
       $("apex-modes").firstChild.textContent = "Couldn't load Apex maps: " + e.message;
     } finally {
       apexRefreshing = false;
+      if (apexPane==="intel") intelSync();
     }
   }
 
@@ -1482,9 +1485,231 @@
   }
 
   // ---------- Apex sub-tabs ----------
-  let apexPane = "maps";
+  let apexPane = "intel";
+  // Apex Intel · local planning, coaching and session history
+  const intelRoles = {
+    rotate:["Alter","Ash","Axle","Octane","Pathfinder","Valkyrie","Wraith"],
+    scout:["Bloodhound","Crypto","Seer","Sparrow","Vantage"],
+    hold:["Catalyst","Caustic","Rampart","Wattson"],
+    reset:["Conduit","Gibraltar","Lifeline","Loba","Mirage","Newcastle"],
+    pressure:["Ballistic","Bangalore","Fuse","Horizon","Mad Maggie","Revenant"]
+  };
+  const intelPlans = {
+    "Storm Point":["Pathfinder","Bangalore","Loba","Nemesis","Volt","Scout the next ridge before leaving cover. Use smoke to cross open ground, then take height as a trio."],
+    "E-District":["Alter","Mad Maggie","Wattson","Flatline","Prowler","Claim a roof with two exits. Pressure a floor from cover and leave a safe route back upstairs."],
+    "World’s Edge":["Pathfinder","Gibraltar","Mad Maggie","R-301","Peacekeeper","Rotate through the choke early. Save the dome for a reset instead of committing it to the first knock."],
+    "Olympus":["Valkyrie","Bangalore","Newcastle","G7 Scout","Volt","Use cover between buildings. Choose a landing spot before committing to a long rotation."],
+    "Broken Moon":["Catalyst","Sparrow","Pathfinder","Nemesis","C.A.R.","Scout a rail exit before riding. Move off the landing immediately and cover the next approach."],
+    "Kings Canyon":["Wraith","Bloodhound","Gibraltar","Flatline","R-99","Set a retreat route before taking a fight. Reset on the first sign of a third team."],
+    "General":["Pathfinder","Bloodhound","Lifeline","R-301","Volt","Pick a covered route to the next ring. Take a fight only when both teammates can trade."]
+  };
+  // S31 body damage and 200 HP reference times: https://metabot.gg/en/apex-legends/weapons
+  // Preferred range and handling are coaching suggestions, not measured recoil values.
+  const matchupData=[
+    ["Havoc","20",null,"Mid","Hold down on wind-up"],
+    ["Hemlok","21","1.33s","Mid","Reset each burst"],
+    ["Nemesis","17",null,"Mid","Track the burst ramp"],
+    ["R-301","15","0.96s","Mid","Smooth vertical pull"],
+    ["Flatline","20","0.9s","Mid","Correct side drift"],
+    ["Alternator","18","1.1s","Close","Gentle pull"],
+    ["C.A.R.","13","0.97s","Close","Short sprays"],
+    ["Prowler","16","1.12s","Close","Reset each burst"],
+    ["R-99","12","0.89s","Close","Pull down early"],
+    ["Volt","16","1s","Close","Smooth pull"],
+    ["Devotion","16",null,"Close–mid","Pre-aim the ramp"],
+    ["L-STAR","19","1s","Close–mid","Ease off before heat"],
+    ["Spitfire","21","1s","Mid","Track side drift"],
+    ["Rampage","29","1.2s","Mid","Pace your fire"],
+    ["30-30 Repeater","43",null,"Mid–long","Recenter each shot"],
+    ["Bocek Bow","35",null,"Mid–long","Hold full draw"],
+    ["G7 Scout","33","1.46s","Mid–long","Tap in rhythm"],
+    ["Triple Take","22×3","2s","Mid–long","Let spread tighten"],
+    ["Charge Rifle","75",null,"Long","Lead the charge"],
+    ["Kraber","150",null,"Long","Reacquire after bolt"],
+    ["Longbow","60","2.31s","Long","Recenter after recoil"],
+    ["Sentinel","70",null,"Long","Reacquire after bolt"],
+    ["EVA-8","7×8","1.07s","Close","Track between shots"],
+    ["Mastiff","19×5","1.82s","Close","Recenter on pump"],
+    ["Mozambique","17×3","1.07s","Close","Keep spread centered"],
+    ["Peacekeeper","11×9",null,"Close","Reset behind cover"],
+    ["P2020","24","1.14s","Close","Pace each tap"],
+    ["RE-45","14","1.08s","Close","Track the burst"],
+    ["Wingman","45","1.43s","Mid","Let sights settle"]
+  ];
+  const intelNorm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  function intelPlan(name) {
+    return intelPlans[Object.keys(intelPlans).find(m=>intelNorm(m)===intelNorm(name))] || intelPlans.General;
+  }
+  function thirdPick(one,two,map) {
+    if (!one || !two || one===two) return "Choose two different teammates.";
+    const plan=intelPlan(map), selected=[one,two];
+    const needs={rotate:"move the squad through a dangerous rotation",scout:"check a push before committing",hold:"secure the position after rotating",reset:"recover after a knock",pressure:"force enemies out of cover"};
+    const missing=Object.keys(needs).filter(k=>!selected.some(n=>intelRoles[k].includes(n)));
+    const pool=[...new Set([...plan.slice(0,3),"Newcastle","Sparrow","Wattson","Pathfinder","Bangalore"])];
+    const ranked=pool.filter(n=>!selected.includes(n)).map(n=>{
+      const role=missing.find(k=>intelRoles[k].includes(n));
+      return {n,role,score:(role?6:0)+(plan.slice(0,3).includes(n)?3:0)+(role==="rotate"||role==="reset"?1:0)};
+    }).sort((a,b)=>b.score-a.score);
+    return ranked.slice(0,2).map(({n,role},i)=>(i?'Backup: ':'Pick: ')+n+" · "+needs[role]).join("\n");
+  }
+  function intelSnapshot(data,now,map) {
+    const score=data?.global?.rank?.rankScore;
+    if (score==null || String(score).trim()==="" || !Number.isFinite(Number(score))) throw Error("Ranked RP unavailable. Refresh My stats and try again.");
+    const counters=journalReadings(data).filter(r=>["legend","account"].includes(r.kind) && !r.season &&
+      ["Kills","Damage","Wins","Games played","Headshots"].includes(r.metric));
+    return {at:now,map,rp:Number(score),counters};
+  }
+  function finishIntel(start,end) {
+    const changes=[];
+    for (const row of end.counters) {
+      const prev=start.counters.find(old=>old.id===row.id);
+      if (prev && row.value>prev.value) changes.push([row.who+" · "+row.metric,row.value-prev.value]);
+    }
+    return {at:end.at,map:start.map,minutes:Math.max(1,Math.round((end.at-start.at)/60000)),before:start.rp,net:end.rp-start.rp,changes};
+  }
+  function intelForecast(rp,target,reports) {
+    if (!Number.isFinite(rp)) return "Refresh My stats to get a starting RP value.";
+    const gap=target-rp;
+    if (gap<=0) return "Goal reached. Set a higher RP target.";
+    const recent=reports.slice(0,10);
+    const base=num(gap)+" RP to go. ";
+    if (recent.length<2) return base+"Finish two sessions for an estimate.";
+    const average=recent.reduce((n,r)=>n+r.net,0)/recent.length;
+    if (average<=0) return base+"Recent RP is flat or falling. No reliable ETA yet.";
+    return base+"About "+Math.ceil(gap/average)+" sessions at +"+Number(average.toFixed(1))+" RP per session (last "+recent.length+").";
+  }
+  // Local nearest-neighbor model: prefer the same starting map and similar starting RP.
+  function intelCoach(reports,map,rp,rows) {
+    const top=rows.filter(r=>r.kind==="legend"&&!r.season&&r.metric==="Games played"&&r.value>0).sort((a,b)=>b.value-a.value)[0];
+    const note=top?"Most recorded games on "+top.who+" ("+num(top.value)+"). ":"";
+    const history=reports.filter(x=>Number.isFinite(x.before)&&Number.isFinite(x.net));
+    if (history.length<3 || !Number.isFinite(rp)) {
+      const rank=rows.find(r=>r.kind==="rank");
+      const delta=rank && journalDelta(rank,7,Date.now());
+      return note+(delta?"Your recorded 7-day RP change is "+(delta.change>0?"+":"")+num(delta.change)+". ":"")+
+        (delta?.change<0?"Try one early rotation before taking a fight. ":"Set a fallback position before your first push. ")+
+        "Finish three tracked sessions for personalized comparisons.";
+    }
+    const distance=x=>(intelNorm(x.map)===intelNorm(map)?0:2)+Math.abs(x.before-rp)/1000;
+    const close=history.slice().sort((a,b)=>distance(a)-distance(b)).slice(0,3);
+    const avg=Math.round(close.reduce((n,r)=>n+r.net,0)/3);
+    const same=close.filter(x=>intelNorm(x.map)===intelNorm(map)&&map!=="General").length;
+    return note+"Your three closest sessions averaged "+(avg>0?"+":"")+num(avg)+" RP. "+same+" started on this map. "+
+      (avg<0?"For the next three matches, skip contested drops. Take one covered rotation before committing to a fight.":avg===0?"Break the tie by picking a safe exit before each push.":"Keep your opening route consistent. Try one change at a time and compare the next report.");
+  }
+  let intelBusy=false;
+  const intelAcct=()=>getAccounts()[activeAcct] || getAccounts()[0];
+  const intelKey=a=>"intel_sessions_"+journalKey(a);
+  function intelLog(a) {
+    const data=a&&!DEMO?loadJ(intelKey(a),{}):{};
+    const reports=Array.isArray(data?.reports)?data.reports.filter(r=>r && Number.isFinite(r.at) &&
+      Number.isFinite(r.before) && Number.isFinite(r.net) && Number.isFinite(r.minutes) &&
+      typeof r.map==="string" && Array.isArray(r.changes) && r.changes.every(pair=>Array.isArray(pair)&&Number.isFinite(pair[1]))).slice(0,30):[];
+    const log={reports};
+    const s=data?.active;
+    if (s && Number.isFinite(s.at) && Number.isFinite(s.rp) && typeof s.map==="string" && Array.isArray(s.counters)) log.active=s;
+    if (Number.isInteger(data?.target) && data.target>0) log.target=data.target;
+    return log;
+  }
+  function intelMap() {
+    const c=apexData?.ranked?.current;
+    return c?.map && secsLeft(c)>0 ? c.map : "General";
+  }
+  function intelSync() {
+    const live=intelMap();
+    const map=$("ix-map")?.value || live;
+    const p=intelPlan(map);
+    $("ix-title").textContent=map==="General"?"Choose a map":map;
+    $("ix-status").textContent=$("ix-map").value?"PLANNING":live==="General"?"ROTATION UNAVAILABLE":"RANKED · "+formatLeft(secsLeft(apexData.ranked.current));
+    $("ix-plan").textContent=p[5];
+    $("ix-lineup").textContent=p.slice(0,3).join("  /  ");
+    $("ix-pair").textContent=p[3]+" + "+p[4];
+    $("ix-third").textContent=thirdPick($("ix-a").value,$("ix-b").value,map);
+    const acct=intelAcct(), log=intelLog(acct), rows=acct?journalSorted(acct):[];
+    const rp=rows.find(r=>r.kind==="rank")?.value;
+    $("ix-coach").textContent=intelCoach(log.reports,map,rp,rows);
+  }
+  function intelCompare() {
+    const a=matchupData.find(g=>g[0]===$("ix-gun-a").value), b=matchupData.find(g=>g[0]===$("ix-gun-b").value);
+    if (a===b) { $("ix-results").textContent="Select two different weapons."; return; }
+    const kit=g=>apexArmory().find(k=>k[0]===g[0])[2];
+    $("ix-results").innerHTML=[["Body hit",a[1],b[1]],["200 HP",a[2]||"Variable",b[2]||"Variable"],["Range",a[3],b[3]],["Recoil / aim",a[4],b[4]],["Setup",kit(a),kit(b)]].map(([title,x,y])=>
+      '<div class="ix-duel"><small>'+esc(title)+'</small><span>'+esc(x)+'</span><span>'+esc(y)+'</span></div>').join("");
+  }
+  function intelDraw() {
+    const acct=intelAcct(), log=intelLog(acct), rows=acct?journalSorted(acct):[];
+    const rank=rows.find(r=>r.kind==="rank");
+    const label=acct?intelKey(acct):"";
+    if ($("ix-profile").dataset.key!==label) {
+      $("ix-profile").dataset.key=label;
+      $("ix-message").textContent="";
+    }
+    $("ix-profile").textContent=acct?acct.name+" · "+acct.platform:"Set up My stats";
+    $("ix-rp").textContent=rank?num(rank.value)+" RP · "+journalDate(rank.at):"No RP saved";
+    $("ix-session").disabled=intelBusy || !acct || DEMO || !apexReady();
+    $("ix-session").textContent=intelBusy?"Syncing…":log.active?"End session":"Start session";
+    $("ix-summary").textContent=DEMO?"Session logging is off in demo mode.":!acct?"Add an account in My stats to track sessions.":!apexReady()?"Connect Apex to record a session.":log.active?
+      "Started "+new Date(log.active.at).toLocaleString()+" · "+log.active.map+" · "+num(log.active.rp)+" RP":"Start before you queue. End after the lobby stats update.";
+    if (document.activeElement!==$("ix-target")) $("ix-target").value=log.target || 12000;
+    $("ix-eta").textContent=intelForecast(rank?.value,Number($("ix-target").value),log.reports);
+    $("ix-history").innerHTML=log.reports.map((r,i)=>'<details '+(i===0?'open':'')+'><summary>'+esc(journalDate(r.at))+' · '+esc(r.map)+' · '+(r.net>0?"+":"")+num(r.net)+' RP</summary><p>'+num(r.before)+' → '+num(r.before+r.net)+' RP · '+num(r.minutes)+' min</p><p>'+
+      (r.changes.length?r.changes.map(([k,v])=>esc(k)+' +'+num(v)).join(' · '):"No increases in matching public counters.")+'</p></details>').join("") || '<p>Your first report appears when you end a session.</p>';
+    intelSync();
+  }
+  async function toggleIntelSession() {
+    const acct=intelAcct();
+    if (!acct || intelBusy || DEMO || !apexReady()) return;
+    const key=intelKey(acct), start=intelLog(acct).active;
+    intelBusy=true; $("ix-message").textContent=""; intelDraw();
+    try {
+      const data=await fetchStats(acct,true);
+      const snap=intelSnapshot(data,Date.now(),intelMap()), log=intelLog(acct);
+      if (log.active?.at!==start?.at) throw Error("Session changed. Please try again.");
+      if (start) {
+        log.reports=[finishIntel(start,snap),...log.reports].slice(0,30);
+        delete log.active;
+      } else log.active=snap;
+      saveJ(key,log);
+      if (start && intelAcct() && intelKey(intelAcct())===key) $("ix-reports").open=true;
+      $("ix-message").textContent=acct.name+(start?" · Report saved.":" · Session started.");
+    } catch(e) {
+      $("ix-message").textContent=(e.message||"Sync failed.")+" Session unchanged.";
+    } finally { intelBusy=false; intelDraw(); }
+  }
+  function initIntel() {
+    const options=xs=>xs.map(x=>'<option>'+esc(x)+'</option>').join("");
+    $("ix-map").innerHTML='<option value="">Live rotation</option>'+options(Object.keys(intelPlans).filter(k=>k!=="General"));
+    for (const id of ["ix-a","ix-b"]) {
+      $(id).innerHTML='<option value="">Choose legend</option>'+options(Object.values(intelRoles).flat().sort());
+      $(id).onchange=intelSync;
+    }
+    $("ix-map").onchange=intelSync;
+    for (const id of ["ix-gun-a","ix-gun-b"]) {
+      $(id).innerHTML=options(matchupData.map(x=>x[0]).sort());
+      $(id).onchange=intelCompare;
+    }
+    $("ix-gun-a").value="Prowler"; $("ix-gun-b").value="R-99";
+    $("ix-session").onclick=toggleIntelSession;
+    $("ix-profile").onclick=()=>switchApexPane("stats");
+    $("ix-goal").onsubmit=e=>{
+      e.preventDefault();
+      const a=intelAcct(), target=Number($("ix-target").value);
+      if (!a || DEMO) { $("ix-eta").textContent="Choose an account in My stats first."; return; }
+      if (!Number.isInteger(target)||target<1||target>999999) return;
+      try {saveJ(intelKey(a),{...intelLog(a),target}); intelDraw();}
+      catch (_) {$("ix-eta").textContent="Could not save this goal on this device.";}
+    };
+    const more=$("ix-more");
+    $("ix-open").onclick=()=>more.showModal();
+    $("ix-close").onclick=()=>more.close();
+    more.addEventListener("click",e=>{ if (e.target===more || e.target.closest("button")) more.close(); });
+    document.querySelectorAll("[data-ix-pane]").forEach(b=>b.onclick=()=>switchApexPane(b.dataset.ixPane));
+    intelCompare(); intelDraw();
+  }
+
   function switchApexPane(name) {
     apexPane = name;
+    if (name === "intel") intelDraw();
     if (name === "maps") document.querySelector("#meta-box .ji")?.syncMap?.();
     document.querySelectorAll(".seg-btn[data-apex]").forEach((b) => b.classList.toggle("active", b.dataset.apex === name));
     document.querySelectorAll(".apex-pane").forEach((p) => p.classList.toggle("active", p.id === "apex-pane-" + name));
@@ -2062,7 +2287,14 @@
     renderMeta();
     document.querySelectorAll(".seg-btn[data-apex]").forEach((b) => { b.onclick = () => switchApexPane(b.dataset.apex); });
     $("apex-refresh").onclick = () => {
-      if (apexPane === "maps") loadApex();
+      if (apexPane==="intel") {
+        if (apexReady()) {
+          loadApex();
+          const account=intelAcct();
+          if (account) fetchStats(account,true).then(()=>{ $("ix-message").textContent="Stats refreshed."; intelDraw(); }).catch(e=>{ $("ix-message").textContent=e.message; });
+        } else intelDraw();
+      }
+      else if (apexPane === "maps") loadApex();
       else if (apexPane === "stats") renderStatsPane(true);
       else if (apexPane === "servers") loadServers();
       else if (apexPane === "squad") renderSquad();
@@ -2074,6 +2306,7 @@
     if (apexStarted) return;
     apexStarted = true;
     setInterval(tickApex, 1000);
+    setInterval(()=>{if(currentTab==="apex" && apexPane==="intel" && !document.hidden) intelSync();},30000);
     // Refresh when you come back to the app.
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && Date.now() - apexFetchedAt > 60 * 1000) loadApex();
@@ -5212,7 +5445,7 @@
     ["medal", "XP, levels & badges", ["xp", "xp_hist"]],
     ["smile", "Mood & countdowns", ["mood_log", "countdowns"]],
     ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
-    ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/, /^apex_journal_v1_/]],
+    ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/, /^apex_journal_v1_/, /^intel_sessions_apex_journal_v1_/]],
     ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "meals", "cipher", "map_pins", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
     ["restore", "Subscriptions", ["subs"]],
     ["gear", "AI news: last visit", ["ainews_seen"]],
@@ -6250,6 +6483,7 @@
 
   }
   async function init() {
+    initIntel();
     boot();
     demoStates();
     if (!DEMO) setTimeout(() => Promise.all([getLoc() ? loadWeather().catch(() => {}) : null, loadSteamNews().catch(() => {}), loadTodayNews().catch(() => {})]).then(checkThreats).catch(() => {}), 2500);
@@ -6257,7 +6491,7 @@
     $("greet-time").textContent = (hr < 5 && witOn()) ? "Still up?" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
     const sl = $("sys-text"); if (sl) sl.textContent = homeLine();
 
-    document.querySelectorAll(".tabbtn").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+    document.querySelectorAll(".tabbtn[data-tab]").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
     document.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => run(b.dataset.cmd); });
     // Fast-forward / rewind buttons and tap-the-bar to jump.
     document.querySelectorAll("[data-seek]").forEach((b) => { const n = Number(b.dataset.seek); b.onclick = () => run(n > 0 ? "fast forward " + n + " seconds" : "rewind " + -n + " seconds"); });
