@@ -1511,7 +1511,8 @@
   function setAccounts(a) { localStorage.setItem("apex_accounts", JSON.stringify(a)); }
   let activeAcct = Number(localStorage.getItem("apex_active") || 0);
   let editingAcct = null; // index being added/edited, or null
-  const statsCache = {};  // "name|platform" -> { at, data }
+  const statsCache = {};
+  const pendingStats = new Map();
 
   function renderAcctSwitch() {
     const accts = getAccounts();
@@ -1612,17 +1613,22 @@
   async function fetchStats(acct, force = false) {
     const k = apexLookup(acct);
     if (!force && statsCache[k] && Date.now() - statsCache[k].at < 2 * 60 * 1000) return statsCache[k].data;
+    const ticket = {};
+    pendingStats.set(k,ticket);
     let data;
     if (DEMO) {
       data = { global: { name: acct.name, level: 312, rank: { rankName: "Diamond", rankDiv: 3, rankScore: 11240 } },
         realtime: { isOnline: 0, currentStateAsText: "Offline" },
         legends: { selected: { LegendName: "Pathfinder", data: [{ name: "BR Kills", value: 4821 }, { name: "BR Damage", value: 1203344 }, { name: "BR Wins", value: 377 }] } } };
     } else {
-      data = await alsGet(k);
+      try { data = await alsGet(k); }
+      catch (error) { if (pendingStats.get(k)===ticket) pendingStats.delete(k); throw error; }
     }
+    if (pendingStats.get(k)!==ticket) return data;
+    pendingStats.delete(k);
     statsCache[k] = { at: Date.now(), data };
-    trackDay(acct, data);
-    saveRpHist(acct, data);
+    rememberStats(acct,data);
+    try { trackDay(acct, data); saveRpHist(acct, data); } catch (_) { /* live stats still work without storage */ }
     try { const dd = dayDelta(acct, data); if (dd && acct === (getAccounts()[activeAcct] || getAccounts()[0])) logDay((x) => { x.rp = dd.rp; }); } catch (_) {}
     return data;
   }
@@ -1713,8 +1719,154 @@
     return {rows,extras,played};
   }
 
+  // Local tracker journal. Never sum successive readings or combine different scopes.
+  function journalKey(acct) {
+    return "apex_journal_v1_" + acct.platform + "_" + (acct.uid ? "uid:"+acct.uid : "name:"+acct.name.toLowerCase());
+  }
+  function historyStart(now, days) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - days + 1);
+    return dayKey(d);
+  }
+  function cleanExtras(extras) {
+    const result = new Map(), seen = new Set();
+    for (const [who,items] of extras) for (const [label,value] of items) {
+      if (/\b(?:3 strikes|three strikes|arenas?|mixtape|wildcard|control|gun run|team deathmatch|ltm|straight shot|solos?|knockout)\s*[:\-]/i.test(label)) continue;
+      const id = JSON.stringify([label.trim().toLowerCase(),String(value).replace(/,/g,"")]);
+      if (seen.has(id) && (who==="Account" || seen.has("global:"+id))) continue;
+      seen.add(id);
+      if (who==="Account") seen.add("global:"+id);
+      if (!result.has(who)) result.set(who,new Map());
+      result.get(who).set(label,value);
+    }
+    return result;
+  }
+  function journalReadings(d) {
+    const {rows,extras} = detectedStats(d), list = new Map();
+    function put(kind,who,metric,value,season=0) {
+      if (!Number.isFinite(value) || value<0 || !who || who==="Selected legend") return;
+      const id = JSON.stringify([kind,who.toLowerCase(),metric.toLowerCase(),season]);
+      list.set(id,{id,kind,who,metric,value,season});
+    }
+    const rp=d.global?.rank?.rankScore;
+    if (rp!=null && String(rp).trim()) put("rank","Ranked","RP",Number(rp));
+    for (const {who,s,stats} of rows) for (const [key,value] of Object.entries(stats))
+      put(who==="Account" ? "account" : "legend",who,key,value,s);
+    const aliases = new Map();
+    const clean = s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
+    for (const [gun] of apexArmory()) aliases.set(clean(gun),gun);
+    for (const [alias,gun] of [["car","C.A.R."],["3030","30-30 Repeater"],["bocek","Bocek Bow"],["vk47flatline","Flatline"],["m600spitfire","Spitfire"],["longbowdmr","Longbow"],["lstar emg","L-STAR"],["eva8auto","EVA-8"],["kraber50cal","Kraber"]]) aliases.set(clean(alias),gun);
+    for (const [who,items] of cleanExtras(extras)) for (const [label,raw] of items) {
+      const n=Number(raw.replace(/,/g,""));
+      const m=label.match(/^(?:BR\s+)?(.+?)\s*(?:[:\-]\s*|\s+)(kills|games played|matches played|damage(?: dealt)?|headshots|wins)$/i);
+      const gun=m && aliases.get(clean(m[1].replace(/\s+(?:assault rifle|rifle|smg|burst pdw|burst ar|carbine|lmg|shotgun|sniper|pistol)$/i,"")));
+      if (gun) {
+        const k=m[2].toLowerCase();
+        put("weapon",gun,k.endsWith("played")?"Games played":k.startsWith("damage")?"Damage":k[0].toUpperCase()+k.slice(1),n);
+      } else put("other",who,label,n);
+    }
+    return [...list.values()];
+  }
+  function journalLoad(acct) {
+    if (DEMO) return [];
+    const rows=loadJ(journalKey(acct),[]);
+    return Array.isArray(rows) ? rows.filter(r=>r && typeof r.id==="string" && typeof r.who==="string" &&
+      typeof r.metric==="string" && Number.isFinite(r.value) && Number.isFinite(r.peak) &&
+      Number.isFinite(r.at) && Number.isFinite(r.peakAt) && Array.isArray(r.days) &&
+      r.days.every(p=>Array.isArray(p) && /^\d{4}-\d\d-\d\d$/.test(p[0]) && p.slice(1).every(Number.isFinite) && p.length===5)) : [];
+  }
+  const journalErrors = new Set();
+  function rememberStats(acct,d,now=Date.now()) {
+    if (DEMO) return;
+    const key=journalKey(acct);
+    try {
+      const today=dayKey(new Date(now)), cutoff=historyStart(now,90);
+      const db=new Map(journalLoad(acct).map(r=>[r.id,r]));
+      for (const r of db.values()) r.days=r.days.filter(p=>p[0]>=cutoff);
+      for (const item of journalReadings(d)) {
+        const r=db.get(item.id) || {...item,days:[],peak:item.value,peakAt:now};
+        if (r.at>now) continue;
+        r.at=now;
+        r.value=item.value;
+        if (r.value>r.peak) {r.peak=r.value; r.peakAt=now;}
+        const point=r.days.find(p=>p[0]===today);
+        if (point) {point[2]=r.value; point[4]=now;}
+        else r.days.push([today,r.value,r.value,now,now]);
+        db.set(r.id,r);
+      }
+      saveJ(key,[...db.values()]);
+      journalErrors.delete(key);
+    } catch (_) { journalErrors.add(key); }
+  }
+  function journalDelta(r,days,now) {
+    const start=historyStart(now,days);
+    const first=r.days.find(p=>p[0]>=start);
+    if (!first || first[3]>=r.at) return null;
+    return {change:r.value-first[1],from:first[3],to:r.at};
+  }
+  function journalTitle(r) {
+    return r.who+(r.season?" · S"+r.season:"")+" · "+r.metric;
+  }
+  function journalNumber(r,v) {
+    return r.metric==="Win rate" ? v.toFixed(1)+"%" : r.metric==="K/D" ? v.toFixed(2) : v.toLocaleString();
+  }
+  function journalDate(t) {
+    return new Date(t).toLocaleDateString([], {month:"short",day:"numeric"});
+  }
+  function journalProgress(r,now=Date.now()) {
+    const blocks=[[1,"Today"],[7,"7 days"],[30,"30 days"]].map(([days,label])=>{
+      const delta=journalDelta(r,days,now);
+      if (!delta) return '<div class="stat"><b>…</b><small>'+label+'</small></div>';
+      const v=delta.change;
+      return '<div class="stat '+(v>0?"up":v<0?"down":"")+'"><b>'+(v>0?"+":"")+
+        (r.metric==="Win rate"?v.toFixed(1)+" pp":journalNumber(r,v))+'</b><small>'+label+'</small></div>';
+    });
+    return '<p class="meta-src">Last seen '+esc(new Date(r.at).toLocaleString())+'</p>'+
+      '<div class="stat-grid session">'+blocks.join("")+'</div>'+
+      '<p class="meta-src">Latest <b>'+journalNumber(r,r.value)+'</b> · Personal best <b>'+journalNumber(r,r.peak)+'</b> on '+esc(journalDate(r.peakAt))+'</p>'+
+      '<p class="meta-src">Changes compare the first and last readings in each period. … needs two readings. A reset can lower a counter.</p>';
+  }
+  function journalBoard(rows,kind,metric) {
+    const list=rows.filter(r=>r.kind===kind && !r.season && r.metric===metric && r.value>0)
+      .sort((a,b)=>b.value-a.value || a.who.localeCompare(b.who));
+    if (!list.length) return "";
+    return '<p class="lab-h">'+(kind==="legend"?"LEGENDS":"WEAPONS")+' · '+metric.toUpperCase()+'</p>'+
+      list.map((r,i)=>'<div style="margin:10px 0;overflow-wrap:anywhere"><b style="float:right;color:var(--accent)">'+num(r.value)+'</b>'+
+        '<span>'+String(i+1).padStart(2,"0")+' · '+esc(r.who)+'</span> <small>'+esc(journalDate(r.at))+'</small>'+
+        '<div style="height:4px;background:var(--line);margin-top:5px"><div style="height:100%;background:var(--accent);width:'+(100*r.value/list[0].value)+'%"></div></div></div>').join("");
+  }
+  function journalSorted(acct) {
+    return journalLoad(acct).sort((a,b)=>b.at-a.at || Number(b.kind==="rank")-Number(a.kind==="rank") || journalTitle(a).localeCompare(journalTitle(b)));
+  }
+  function journalPanel(acct) {
+    if (DEMO) return "";
+    const rows=journalSorted(acct);
+    const warning=journalErrors.has(journalKey(acct))?'<p role="alert">Could not save this refresh. Check available device storage.</p>':"";
+    if (!rows.length) return warning;
+    const boards=["legend","weapon"].map(kind=>["Games played","Kills"].map(metric=>journalBoard(rows,kind,metric)).join("")).join("");
+    const saved=rows.map(r=>'<p style="overflow-wrap:anywhere"><b style="color:var(--accent)">'+journalNumber(r,r.value)+'</b> · '+esc(journalTitle(r))+' <small> · '+esc(journalDate(r.at))+'</small></p>').join("");
+    return '<section class="legend-card" id="tracker-log">'+warning+
+      '<p class="legend-name">Personal tracker</p><p class="meta-src">Saved on this device · '+rows.length+' counters · Updates when Jarvis fetches this profile.</p>'+
+      '<label for="tracker-choice">Progress &amp; records</label>'+
+      '<select id="tracker-choice" style="display:block;box-sizing:border-box;width:100%;min-height:44px;margin:8px 0;font-size:16px;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px">'+
+      rows.map((r,i)=>'<option value="'+i+'">'+esc(journalTitle(r))+'</option>').join("")+'</select>'+
+      '<div id="tracker-progress" aria-live="polite">'+journalProgress(rows[0])+'</div>'+
+      (boards?'<details open><summary style="padding:12px 0">Legends &amp; weapons</summary><p class="meta-src">Only tracked counters. Kills and games played are ranked separately.</p>'+boards+'</details>':"")+
+      '<details><summary style="padding:12px 0">All saved counters</summary>'+saved+'</details></section>';
+  }
+  function bindJournal(acct) {
+    const choice=$("tracker-choice");
+    if (!choice) return;
+    const rows=journalSorted(acct);
+    choice.onchange=()=>{
+      const r=rows[Number(choice.value)];
+      if (r) $("tracker-progress").innerHTML=journalProgress(r);
+    };
+  }
+
   function automaticStatsHtml(data) {
-    const {rows,extras,played} = detectedStats(data);
+    const {rows,extras:rawExtras,played} = detectedStats(data);
+    const extras=cleanExtras(rawExtras);
     const show = (key,n) => key==="K/D" ? n.toFixed(2) : key==="Win rate" ? n.toFixed(1)+"%" : n.toLocaleString();
     const cell = (name,value) => '<div class="stat" style="overflow-wrap:anywhere"><b>'+esc(value)+'</b><small>'+esc(name)+'</small></div>';
     const card = (title,content) => '<section class="legend-card"><p class="legend-name">'+esc(title)+'</p><div class="stat-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+content+'</div></section>';
@@ -1749,10 +1901,16 @@
   let statsRequest = 0;
   async function renderStatsPane(force = false) {
     const request = ++statsRequest;
+    lastDelta = null;
     renderAcctSwitch();
     const box = $("stats-box");
-    if (!apexReady()) { needKey(box); return; }
     const accts = getAccounts();
+    if (!apexReady()) {
+      needKey(box);
+      const saved=accts[activeAcct] || accts[0];
+      if (saved) { box.insertAdjacentHTML("beforeend",journalPanel(saved)); bindJournal(saved); }
+      return;
+    }
     if (editingAcct !== null || !accts.length) { renderAcctForm(box, editingAcct !== null ? editingAcct : 0); return; }
     if (activeAcct >= accts.length) activeAcct = 0;
     const acct = accts[activeAcct];
@@ -1775,16 +1933,18 @@
       const dd = dayDelta(acct, d);
       lastDelta = dd;
       if (dd) html += '<p class="meta-src">RP today: ' + esc(dd.rp) + '</p>';
-      html += rpChart(acct);
+      html += journalPanel(acct) + rpChart(acct);
       html += '<button class="link" id="acct-edit">Edit account</button>';
       box.innerHTML = html;
+      bindJournal(acct);
       $("stats-sync").onclick = () => renderStatsPane(true);
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
       return d;
     } catch (e) {
       if (request !== statsRequest) return;
       box.innerHTML = '<div class="meta-card"><p class="meta-title">Couldn\'t find stats</p><p class="meta-empty"></p><button class="link" id="acct-edit">Edit account</button></div>';
-      if (apexProfileLink(acct)) box.insertAdjacentHTML("beforeend",profileButton(acct));
+      box.insertAdjacentHTML("beforeend",profileButton(acct)+journalPanel(acct)+rpChart(acct));
+      bindJournal(acct);
       box.querySelector(".meta-empty").textContent = e.message;
       $("acct-edit").onclick = () => { editingAcct = activeAcct; renderStatsPane(); };
     }
@@ -2115,77 +2275,8 @@
 
   // ---------- Apex meta (snapshot from meta.js) ----------
   // Ranked snapshot and loadout notes. Refresh from linked sources as a set.
-  function mountPros(box,guns,reds) {
-    const pane = box.closest(".apex-pane");
-    if (!pane) return;
-    const tab = [...document.querySelectorAll(".seg-btn[data-apex]")].find(b=>"apex-pane-"+b.dataset.apex===pane.id);
-    if (!tab) return;
-    if (!document.querySelector('[data-apex="pros"]')) {
-      const b=document.createElement("button");
-      b.type="button"; b.className="seg-btn"; b.dataset.apex="pros";
-      b.textContent="Pros";
-      tab.after(b);
-      tab.parentElement.style.flexWrap="wrap";
-    }
-    let panel=document.getElementById("apex-pane-pros");
-    if (!panel) {
-      panel=document.createElement("div");
-      panel.id="apex-pane-pros"; panel.className="apex-pane";
-      pane.after(panel);
-    }
-    // ALS Y6 S2 playoffs finals. Unique players with >=60 seconds and share of gun time.
-    const usage=[["Nemesis",59,34.4],["Prowler",57,19.2],["Triple Take",38,10.8],["Hemlok",29,6.2],["C.A.R.",47,5.5],["G7 Scout",18,4.3],["Longbow",20,3.3],["Charge Rifle",8,2.1],["Havoc",12,1.5],["Sentinel",9,1.4],["Volt",11,1.2],["Flatline",13,1.1],["Alternator",12,1.1],["Bocek Bow",7,1],["RE-45",10,0.9],["P2020",10,0.9],["Mastiff",10,0.9],["R-99",14,0.8],["Wingman",4,0.7],["R-301",3,0.7],["Kraber",5,0.6],["Rampage",4,0.4],["Peacekeeper",4,0.3],["30-30 Repeater",4,0.3],["L-STAR",4,0.2],["Mozambique",2,0.2],["EVA-8",1,0.1],["Spitfire",0,0.1]];
-    const legends=[["Wattson",70],["Wraith",61],["Pathfinder",57],["Gibraltar",48],["Rampart",43],["Seer",41],["Alter",35],["Mad Maggie",32],["Sparrow",29],["Fuse",26],["Newcastle",26]];
-    const pros=[["Sikezz","Team Liquid","Prowler","Nemesis"],["Gild","Team Falcons","Nemesis","Triple Take"],["Monsoon","Sentinels","Charge Rifle","Nemesis"],["Blasts","Gaimin Gladiators","Longbow","Prowler"],["Dig","Forged Wolves","Triple Take","Prowler"],["zap","Shopify Rebellion","Prowler","Nemesis"]];
-    function kit(name) {
-      const [, ,setup,red]=guns.find(g=>g[0]===name);
-      return '<div class="ji-role"><b>'+name+'</b><p>'+setup+'</p><b class="'+(["none","fixed"].includes(red)?"ji-num":"ji-red")+'">'+reds[red][0]+'</b><p>'+reds[red][1]+'</p></div>';
-    }
-    const head=(num,title)=>'<div class="ji-tag">ALGS / '+num+'</div><h3>'+title+'</h3>';
-    const rank=i=>'<span class="ji-num">'+String(i+1).padStart(2,"0")+'</span>';
-    panel.innerHTML=`<div class="ji">
-    <section class="meta-card">${head("01","Pro loadouts")}
-    <p>Year 6 · Split 2 Playoffs · Finals · 9 games</p>
-    <p class="ji-foot">Most and second-most held guns per player across the event. They may have been used in different games. Expand for Jarvis setup suggestions.</p>
-    ${pros.map(([name,team,x,y],i)=>'<details><summary>'+rank(i)+'<span><b>'+name+'</b> · '+team+'<br>'+x+' / '+y+'</span></summary><p class="ji-num">Suggested attachments · unverified in play</p>'+kit(x)+kit(y)+'</details>').join("")}
-    <p class="ji-foot"><a href="https://apexlegendsstatus.com/algs/Y6-Split2/ALGS-Playoffs/Global/Finals/Finals" rel="noopener noreferrer" target="_blank">Apex Legends Status · Finals report ↗</a></p></section>
-    <section class="meta-card">${head("02","Legend picks")}
-    <p>Share of 180 team lineups · tied tenth included</p>
-    <div class="ji-chart">${legends.map(([name,n],i)=>'<div class="ji-row">'+rank(Math.min(i,9))+'<b>'+name+'</b><div class="ji-track"><i style="width:'+100*n/70+'%"></i></div><span class="ji-pct">'+(100*n/180).toFixed(1)+'%</span></div>').join("")}</div>
-    <h3>Most played trios</h3>
-    <p>13 picks · Gibraltar / Rampart / Wraith</p><p>12 picks · Seer / Wattson / Wraith</p><p>12 picks · Mad Maggie / Pathfinder / Wattson</p></section>
-    <section class="meta-card">${head("03","Most used guns")}
-    <p>Players who held each gun for at least one minute across the finals. Expand to see its share of total gun time and a suggested build.</p>
-    ${usage.sort((a,b)=>b[1]-a[1]||b[2]-a[2]).map(([name,n,p],i)=>'<details><summary>'+rank(i)+'<b><small>'+n+' players</small>'+name+'</b></summary><p>'+p.toFixed(1)+'% of gun time · Jarvis setup suggestion</p>'+kit(name)+'</details>').join("")}</section>
-    <section class="meta-card">${head("04","Red attachments")}
-    <p>Package contents across 36 drops. The report does not identify who equipped them.</p>
-    ${[["mag",4],["laser",3],["stock",1]].map(([key,n])=>'<div class="ji-role"><b class="ji-red">'+reds[key][0]+' · '+n+'/36</b><p>'+reds[key][1]+'</p></div>').join("")}</section></div>`;
-  }
-
-
-  function renderIntel(box) {
-    const picks = [
-      ["Pathfinder",16.7,15.6,17.7,16.7],["Loba",15.9,15.5,16.1,16.2],
-      ["Revenant",11.2,10.6,11.9,11.2],["Octane",10.8,10.5,11.1,10.9],
-      ["Mad Maggie",5.2,5.8,4.6,5],["Bangalore",3.7,3.5,3.7,3.8],
-      ["Alter",3.4,5,2.4,2.9],["Gibraltar",3.4,3.2,3.5,3.4],
-      ["Conduit",2.9,3,2.7,2.9],["Wraith",2.8,2.8,2.6,3]
-    ];
-    const maps = [
-      ["E-District","Take the rooftops",[[0,"Zip the squad above street level before the push."],[6,"Breach a defended floor through a wall or ceiling."],[4,"Drill enemies out of doorways and tight cover."]]],
-      ["Storm Point","Cross open ground",[[0,"Set a zipline to high ground before the ring moves."],[5,"Smoke the enemy sightline while the squad crosses."],[1,"Restock shields and ammo without leaving cover."]]],
-      ["World’s Edge","Own the choke",[[0,"Secure a roof overlooking the next rotation."],[4,"Force teams off rocks and out of narrow entrances."],[7,"Dome the squad for a reset between buildings."]]]
-    ];
-    const reds = {
-      mag:["Overflowing Magazine","Extra rounds, slower reload. Finish the push before you reload."],
-      laser:["Tactical Laser","Faster reloads and tight hipfire. Expect more recoil when aiming."],
-      stock:["Agile Standard Stock","Faster strafing costs magazine capacity."],
-      barrel:["Headseeker Barrel","More headshot damage at the cost of hipfire accuracy."],
-      rapid:["Rapid Sniper Stock","Faster follow-up shots, fewer rounds per magazine."],
-      none:["Keep standard gear","No red upgrade recommended for this setup."],
-      fixed:["Keep the supplied kit","Use the package configuration."]
-    };
-    const guns = [
+  function apexArmory() {
+    return [
       ["R-99","SMG","1× HCOG · laser sight · standard stock","mag"],
       ["C.A.R.","SMG","1× HCOG · standard stock · carry a spare ammo type","mag"],
       ["Alternator","SMG","1× HCOG · light mag · laser sight","stock"],
@@ -2216,6 +2307,179 @@
       ["G7 Scout","Marksman","3× Ranger · light mag · barrel stabilizer","rapid"],
       ["Longbow","Sniper","4–8× optic · sniper mag · barrel stabilizer","rapid"]
     ];
+  }
+
+  function mountPros(box,guns,reds) {
+    const pane = box.closest(".apex-pane");
+    if (!pane) return;
+    const tab = [...document.querySelectorAll(".seg-btn[data-apex]")].find(b=>"apex-pane-"+b.dataset.apex===pane.id);
+    if (!tab) return;
+    if (!document.querySelector('[data-apex="pros"]')) {
+      const b=document.createElement("button");
+      b.type="button"; b.className="seg-btn"; b.dataset.apex="pros";
+      b.textContent="Pros";
+      tab.after(b);
+      tab.parentElement.style.flexWrap="wrap";
+    }
+    let panel=document.getElementById("apex-pane-pros");
+    if (!panel) {
+      panel=document.createElement("div");
+      panel.id="apex-pane-pros"; panel.className="apex-pane";
+      pane.after(panel);
+    }
+    // ALS Y6 S2 playoffs finals. Unique players with >=60 seconds and share of gun time.
+    const usage=[["Nemesis",59,34.4],["Prowler",57,19.2],["Triple Take",38,10.8],["Hemlok",29,6.2],["C.A.R.",47,5.5],["G7 Scout",18,4.3],["Longbow",20,3.3],["Charge Rifle",8,2.1],["Havoc",12,1.5],["Sentinel",9,1.4],["Volt",11,1.2],["Flatline",13,1.1],["Alternator",12,1.1],["Bocek Bow",7,1],["RE-45",10,0.9],["P2020",10,0.9],["Mastiff",10,0.9],["R-99",14,0.8],["Wingman",4,0.7],["R-301",3,0.7],["Kraber",5,0.6],["Rampage",4,0.4],["Peacekeeper",4,0.3],["30-30 Repeater",4,0.3],["L-STAR",4,0.2],["Mozambique",2,0.2],["EVA-8",1,0.1],["Spitfire",0,0.1]];
+    const legends=[["Wattson",70],["Wraith",61],["Pathfinder",57],["Gibraltar",48],["Rampart",43],["Seer",41],["Alter",35],["Mad Maggie",32],["Sparrow",29],["Fuse",26],["Newcastle",26]];
+    // Team, nine-game composition counts, players' most-held guns, team guns.
+    // Source: https://apexlegendsstatus.com/algs/Y6-Split2/ALGS-Playoffs/Global/Finals/Finals
+    const teams=[
+      ["Team Falcons",[["Seer, Wattson, Wraith",2],["Bangalore, Catalyst, Sparrow",2],["Alter, Crypto, Seer",1],["Alter, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Pathfinder, Sparrow",1]],[["FLCN Gild","Nemesis","Triple Take"],["FLCN ImperialHal","Nemesis","Hemlok"],["FLCN Wxltzy","Bocek","Nemesis"]],["Nemesis","Hemlok"]],
+      ["AG GLOBAL",[["Alter, Crypto, Seer",1],["Alter, Newcastle, Wattson",1],["Newcastle, Rampart, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Gibraltar, Rampart, Valkyrie",1],["Lifeline, Rampart, Valkyrie",1]],[["AG jaguares1","Nemesis","Prowler"],["AG YanYa","Nemesis","Prowler"],["AG Neazul","Nemesis","Triple Take"]],["Nemesis","Prowler"]],
+      ["Alliance",[["Alter, Crypto, Fuse",1],["Alter, Newcastle, Wattson",1],["Newcastle, Pathfinder, Rampart",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Catalyst, Sparrow",1]],[["ALL akku","Nemesis","Prowler"],["ALL Hakis","Nemesis","Prowler"],["ALL Unlucky","Hemlok","Prowler"]],["Nemesis","Prowler"]],
+      ["Aurora",[["Mad Maggie, Pathfinder, Seer",2],["Alter, Crypto, Fuse",1],["Newcastle, Rampart, Valkyrie",1],["Mad Maggie, Pathfinder, Sparrow",1],["Pathfinder, Sparrow, Wattson",1],["Fuse, Pathfinder, Sparrow",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Fuse, Sparrow",1]],[["AURA Effect","Prowler","Triple Take"],["AURA ojrein","Nemesis","C.A.R."],["AURA Kazakh","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Crazy Thieves",[["Mad Maggie, Pathfinder, Seer",2],["Alter, Crypto, Seer",1],["Alter, Mad Maggie, Seer",1],["Mad Maggie, Pathfinder, Sparrow",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Gibraltar, Pathfinder",1],["Gibraltar, Rampart, Wraith",1],["Bangalore, Catalyst, Sparrow",1]],[["CRT Koyful","Nemesis","Prowler"],["CRT Genburten","Nemesis","Prowler"],["CRT Phony","Triple Take","Prowler"]],["Nemesis","Prowler"]],
+      ["Forged Wolves",[["Seer, Wattson, Wraith",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Seer, Wattson",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Rampart, Wraith",1]],[["FWG Dig","Triple Take","Prowler"],["FWG kaydnw","G7 Scout","Nemesis"],["FWG Dark","Nemesis","Triple Take"]],["G7 Scout","Nemesis"]],
+      ["Gaimin Gladiators",[["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Newcastle, Rampart",1],["Newcastle, Pathfinder, Rampart",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Wattson, Wraith",1],["Catalyst, Fuse, Wraith",1]],[["GG Blasts","Longbow","Prowler"],["GG Lufka","Nemesis","Prowler"],["GG Zaine","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Geekay Esports",[["Alter, Crypto, Seer",1],["Alter, Newcastle, Seer",1],["Newcastle, Rampart, Wraith",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Gibraltar, Pathfinder",1],["Bangalore, Gibraltar, Sparrow",1],["Fuse, Sparrow, Wraith",1]],[["GK Deeds","Triple Take","Nemesis"],["GK dooplex","Prowler","Triple Take"],["GK yJely","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["KINOTROPE CLUB",[["Newcastle, Rampart, Wraith",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Catalyst, Fuse, Wraith",1],["Rampart, Sparrow, Wraith",1]],[["KNC chappy","Triple Take","Longbow"],["KNC Moyashii 9","C.A.R.","Nemesis"],["KNC DAMADAO","C.A.R.","Prowler"]],["C.A.R.","Triple Take"]],
+      ["Ninjas in Pyjamas",[["Newcastle, Pathfinder, Seer",2],["Bangalore, Catalyst, Sparrow",2],["Alter, Crypto, Sparrow",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Pathfinder, Sparrow",1]],[["NIP Vein","Hemlok","Prowler"],["NIP Kurev","Nemesis","Longbow"],["NIP cole","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["PVISION",[["Seer, Wattson, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Gibraltar, Pathfinder",1],["Gibraltar, Rampart, Wraith",1],["Bangalore, Catalyst, Sparrow",1]],[["PV KIND4","Triple Take","Prowler"],["PV IHenchman","Triple Take","G7 Scout"],["PV lighT","Nemesis","Hemlok"]],["Triple Take","Nemesis"]],
+      ["REJECT",[["Alter, Catalyst, Crypto",1],["Alter, Mad Maggie, Wattson",1],["Newcastle, Rampart, Wraith",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Gibraltar, Pathfinder",1],["Axle, Fuse, Gibraltar",1],["Axle, Bangalore, Vantage",1]],[["RC Axis","Nemesis","Triple Take"],["RC Euriece","Sentinel","Triple Take"],["RC 4rufa","Nemesis","Sentinel"]],["Nemesis","Sentinel"]],
+      ["Sentinels",[["Catalyst, Crypto, Wraith",1],["Alter, Newcastle, Wattson",1],["Newcastle, Wattson, Wraith",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Pathfinder, Sparrow",1],["Gibraltar, Rampart, Wraith",1],["Fuse, Rampart, Wraith",1]],[["SEN Monsoon","Charge Rifle","Nemesis"],["SEN FunFPS","Nemesis","Hemlok"],["SEN Blinkzr","Nemesis","Prowler"]],["Nemesis","Charge Rifle"]],
+      ["Shopify Rebellion",[["Catalyst, Fuse, Sparrow",2],["Alter, Crypto, Seer",1],["Alter, Newcastle, Rampart",1],["Newcastle, Rampart, Wraith",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Pathfinder, Sparrow",1]],[["SR zap","Prowler","Nemesis"],["SR sauceror","Nemesis","Prowler"],["SR Xynew","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Team Liquid",[["Alter, Crypto, Seer",1],["Alter, Newcastle, Wattson",1],["Newcastle, Pathfinder, Wattson",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Catalyst, Sparrow",1]],[["TL Sikezz","Prowler","Nemesis"],["TL PanicApex","Nemesis","Prowler"],["TL Zer0","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Team RRQ",[["Sparrow, Wattson, Wraith",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Newcastle, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Seer, Wattson, Wraith",1],["Fuse, Rampart, Wraith",1]],[["RRQ Prycyy","Nemesis","Triple Take"],["RRQ EzFlashKIDZ","Nemesis","Triple Take"],["RRQ STRAFINGFLAME","Nemesis","Triple Take"]],["Nemesis","Triple Take"]],
+      ["Team Vision",[["Mad Maggie, Pathfinder, Wattson",2],["Alter, Crypto, Seer",1],["Alter, Newcastle, Seer",1],["Newcastle, Pathfinder, Seer",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Pathfinder, Sparrow",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Fuse, Vantage",1]],[["VSN carter","Nemesis","Prowler"],["VSN LOTR31","Nemesis","Prowler"],["VSN Zachmazer","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Team WaR",[["Mad Maggie, Pathfinder, Wattson",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Seer, Wattson",1],["Mad Maggie, Pathfinder, Seer",1],["Gibraltar, Pathfinder, Wattson",1],["Bangalore, Catalyst, Valkyrie",1]],[["WAR Uxako","Triple Take","Nemesis"],["WAR Albralelie","Nemesis","Prowler"],["WAR Guts","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["White Grim Reaper",[["Alter, Crypto, Mad Maggie",1],["Alter, Newcastle, Rampart",1],["Mad Maggie, Pathfinder, Seer",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Pathfinder, Wattson",1],["Pathfinder, Sparrow, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Fuse, Gibraltar, Valkyrie",1],["Bangalore, Catalyst, Sparrow",1]],[["WGR Lykq8don","Prowler","Nemesis"],["WGR juxo","Triple Take","Prowler"],["WGR AQBAJAPAN","Prowler","Triple Take"]],["Prowler","Triple Take"]],
+      ["Wolves Esports",[["Alter, Crypto, Fuse",1],["Alter, Newcastle, Rampart",1],["Newcastle, Rampart, Wraith",1],["Mad Maggie, Pathfinder, Seer",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Wattson, Wraith",1],["Gibraltar, Pathfinder, Rampart",1],["Bangalore, Fuse, Gibraltar",1],["Bangalore, Rampart, Sparrow",1]],[["WOL Floating","Nemesis","G7 Scout"],["WOL CrazyCong","Nemesis","Charge Rifle"],["WOL QQ","Nemesis","Prowler"]],["Nemesis","Charge Rifle"]]
+    ];
+    // Editorial analysis of ability combinations, separate from observed picks.
+    const tactics={
+      "Seer, Wattson, Wraith": "Seer checks for a push before Wraith commits a portal. Wattson can fence the destination and protect the squad while it resets.",
+      "Bangalore, Catalyst, Sparrow": "Bangalore smokes a crossing and Catalyst cuts off a second sightline. Sparrow’s darts can warn the team when someone follows through the cover.",
+      "Alter, Crypto, Seer": "Crypto scouts the other side of a wall, Seer checks for nearby defenders, and Alter opens an unexpected entry once the squad knows where to push.",
+      "Alter, Seer, Wattson": "Seer watches for pressure while Wattson secures the room. Alter gives the squad a way out if enemies block the doors.",
+      "Mad Maggie, Pathfinder, Wattson": "Pathfinder gets the team onto a roof, Wattson secures the climb routes, and Maggie drills enemies hiding behind cover below.",
+      "Gibraltar, Pathfinder, Wattson": "Pathfinder moves the team to high ground. Gibraltar’s dome buys time to land and set up Wattson’s fences.",
+      "Fuse, Pathfinder, Sparrow": "Sparrow finds a team behind cover and Fuse forces them out. Pathfinder can then move the squad to an angle that catches the retreat.",
+      "Alter, Newcastle, Wattson": "Alter gets the squad inside a building without contesting the main door. Newcastle covers exposed angles while Wattson secures the entrances.",
+      "Newcastle, Rampart, Wraith": "Wraith’s portal moves the squad to a new position. Newcastle blocks incoming fire while Rampart builds firing lanes behind her walls.",
+      "Gibraltar, Wattson, Wraith": "Wraith links two positions, Gibraltar shelters the exit during the move, and Wattson makes it risky for opponents to chase through.",
+      "Mad Maggie, Wattson, Wraith": "Maggie forces a defender off cover. Wraith can portal the team up to the opening or back to Wattson’s protected position.",
+      "Gibraltar, Pathfinder, Rampart": "Pathfinder reaches a ledge, Gibraltar covers the landing, and Rampart turns an exposed perch into a shooting position.",
+      "Gibraltar, Rampart, Valkyrie": "Valkyrie can bypass a dangerous choke. Gibraltar covers the landing while Rampart builds the longer-term defensive position.",
+      "Lifeline, Rampart, Valkyrie": "Valkyrie relocates the squad, Rampart supplies cover after landing, and Lifeline helps recover a teammate without taking another gun out of the fight.",
+      "Alter, Crypto, Fuse": "Crypto locates the defenders and can hit their setup with an EMP. Fuse pressures the doorway while Alter opens a different way in.",
+      "Newcastle, Pathfinder, Rampart": "Pathfinder can reach high ground that lacks cover. Newcastle protects the first few seconds and Rampart sets up a sustained crossfire.",
+      "Pathfinder, Seer, Wattson": "Seer checks whether a destination is occupied before Pathfinder commits the zipline. Wattson can then fence the approach.",
+      "Mad Maggie, Pathfinder, Seer": "Seer helps locate a defender tucked behind cover. Maggie drills that spot while Pathfinder creates a second angle.",
+      "Newcastle, Rampart, Valkyrie": "Valkyrie can move the team over a contested route. Newcastle and Rampart can build cover in a landing zone with little natural protection.",
+      "Mad Maggie, Pathfinder, Sparrow": "Sparrow tags a position, Maggie pushes the defenders off it with her drill, and Pathfinder gives the squad a route to capitalize.",
+      "Pathfinder, Sparrow, Wattson": "Sparrow watches the approach while Pathfinder connects two positions. Wattson can fence the zipline landing to discourage a chase.",
+      "Bangalore, Fuse, Sparrow": "Sparrow identifies pressure from the flank. Bangalore blocks the long angle while Fuse pressures the team in front.",
+      "Alter, Mad Maggie, Seer": "Seer checks which side of a wall is occupied, Maggie pressures that cover, and Alter gives teammates a second entry.",
+      "Fuse, Gibraltar, Pathfinder": "Fuse drives opponents off a choke. Pathfinder creates a route past it, with Gibraltar ready to cover teammates as they arrive.",
+      "Gibraltar, Rampart, Wraith": "Wraith offers a route out of a bad fight. Gibraltar protects a short reset, and Rampart’s walls give the squad an angle to fire back.",
+      "Alter, Catalyst, Crypto": "Crypto checks the building before Alter opens a breach. Catalyst can reinforce doors behind the squad to isolate the fight.",
+      "Fuse, Rampart, Wraith": "Rampart holds the long angle while Fuse clears enemies from cover. Wraith can move the squad up without abandoning its escape route.",
+      "Alter, Newcastle, Rampart": "Alter opens a route past the front door. Newcastle shields teammates as they enter, and Rampart sets up cover facing the likely counterpush.",
+      "Catalyst, Fuse, Wraith": "Fuse pressures one side of a choke. Catalyst blocks vision on the other, and Wraith portals teammates through the safer route.",
+      "Alter, Newcastle, Seer": "Seer checks for a nearby threat before Alter opens a flank. Newcastle can cover an exposed exit or help a downed teammate.",
+      "Bangalore, Gibraltar, Sparrow": "Sparrow watches the route ahead. Bangalore’s smoke hides the approach and Gibraltar’s dome protects the final stretch if the squad gets caught.",
+      "Fuse, Sparrow, Wraith": "Sparrow marks defenders and Fuse pressures their cover. Wraith can open a path to follow up or extract a teammate.",
+      "Rampart, Sparrow, Wraith": "Sparrow scouts the next position, Wraith connects it by portal, and Rampart makes the exit easier to hold.",
+      "Newcastle, Pathfinder, Seer": "Seer checks high ground for defenders. Pathfinder moves the team up, and Newcastle can protect the squad if the landing is contested.",
+      "Alter, Crypto, Sparrow": "Crypto scouts from range while Sparrow’s dart watches a closer approach. Alter can exploit the safer opening without using a doorway.",
+      "Alter, Mad Maggie, Wattson": "Wattson holds a fallback room while Maggie drills a neighboring position. Alter can open a short route to attack or return.",
+      "Axle, Fuse, Gibraltar": "Fuse pressures a defender out of cover. Axle’s speed gate can close the distance, and Gibraltar can shelter the team if the push stalls.",
+      "Axle, Bangalore, Vantage": "Vantage spots a vulnerable target at range. Bangalore blocks the opposing crossfire while Axle helps the squad close the gap.",
+      "Catalyst, Crypto, Wraith": "Crypto checks the rotation before anyone commits. Catalyst blocks sightlines while Wraith connects the old position to the new one.",
+      "Newcastle, Wattson, Wraith": "Wraith can bring the squad to a defensible room. Newcastle covers the exposed side and Wattson locks down doors.",
+      "Catalyst, Fuse, Sparrow": "Sparrow locates a target, Fuse makes the cover uncomfortable, and Catalyst’s wall can isolate that fight from other squads.",
+      "Newcastle, Pathfinder, Wattson": "Pathfinder gets the squad across a gap. Newcastle provides immediate protection, then Wattson sets up to defend the landing.",
+      "Sparrow, Wattson, Wraith": "Sparrow alerts the team to a flank, Wattson makes a chase costly, and Wraith keeps an exit available if pressure builds.",
+      "Bangalore, Fuse, Vantage": "Vantage holds a long angle as Fuse pushes defenders into view. Bangalore can smoke a third party without obscuring that firing lane.",
+      "Bangalore, Catalyst, Valkyrie": "Valkyrie gives the team a route over a choke. If a flight is unsafe, Bangalore and Catalyst can screen a ground rotation instead.",
+      "Alter, Crypto, Mad Maggie": "Crypto’s drone finds the defensive setup. Maggie drills the strongest cover while Alter opens an entry away from the pressure.",
+      "Fuse, Gibraltar, Valkyrie": "Valkyrie offers a way past a blocked route. Fuse can clear the new position and Gibraltar can protect the landing.",
+      "Bangalore, Fuse, Gibraltar": "Bangalore cuts off distant shooters, Fuse drives a nearby team off cover, and Gibraltar gives the squad somewhere to reset.",
+      "Bangalore, Rampart, Sparrow": "Sparrow’s dart watches for a flank as Rampart holds a firing lane. Bangalore can smoke a separate angle to limit incoming fire."
+    };
+    function teamView(index) {
+      const [team,comps,players,favorites]=teams[index];
+      const counts=new Map();
+      for (const [trio,n] of comps) for (const hero of trio.split(", ")) counts.set(hero,(counts.get(hero)||0)+n);
+      const sorted=[...counts].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]));
+      const top=sorted.filter(([,n])=>n>=sorted[2][1]);
+      const pickRow=([name,n])=>'<div style="padding:6px 0"><b style="display:flex;justify-content:space-between;gap:6px">'+esc(name)+'<span class="ji-pct">'+n+'/9 · '+(n*100/9).toFixed(1)+'%</span></b><div class="ji-track" style="margin-top:5px"><i style="width:'+n/9*100+'%"></i></div></div>';
+      const trioRow=([trio,n])=>'<details'+(n===comps[0][1] && n>1?' open':'')+'><summary style="grid-template-columns:auto minmax(0,1fr) auto"><span class="ji-num">'+n+'/9</span><b>'+esc(trio.replaceAll(", "," / "))+'</b></summary><p class="ji-num">Jarvis analysis</p><p>'+esc(tactics[trio])+'</p></details>';
+      return '<p class="ji-tag">'+esc(team)+' · Legend picks</p>'+
+        '<p class="ji-foot">Games played out of nine. These legends were not necessarily picked together.</p>'+
+        top.map(pickRow).join("")+
+        (sorted.length>top.length?'<details><summary><span class="ji-num">#</span><b>All other picks ('+(sorted.length-top.length)+')</b></summary>'+sorted.slice(top.length).map(pickRow).join("")+'</details>':'')+
+        '<p class="ji-tag" style="margin-top:16px">Actual trios · Why they work</p>'+
+        '<p class="ji-foot">'+(comps.length===9?'Nine games, nine different trios. ':'')+'Tap a trio for tactical analysis. These are possible uses of the abilities, not confirmed team calls.</p>'+
+        comps.map(trioRow).join("")+
+        '<p class="ji-tag" style="margin-top:16px">Most held by team</p><h3>'+favorites.map(esc).join(' · ')+'</h3>'+
+        '<p class="ji-tag" style="margin-top:16px">Player weapons</p>'+
+        '<p class="ji-foot">Two most-held guns per player across the finals. They may come from different games. Tap a player for suggested builds.</p>'+
+        players.map(([name,x,y],i)=>'<details><summary>'+rank(i)+'<span><b>'+esc(name)+'</b><br>'+esc(x)+' · '+esc(y)+'</span></summary><p class="ji-num">Jarvis suggestions · attachments unverified</p>'+kit(x)+kit(y)+'</details>').join("");
+    }
+    function kit(name) {
+      const [, ,setup,red]=guns.find(g=>g[0]===(name==='Bocek'?'Bocek Bow':name));
+      return '<div class="ji-role"><b>'+name+'</b><p>'+setup+'</p><b class="'+(["none","fixed"].includes(red)?"ji-num":"ji-red")+'">'+reds[red][0]+'</b><p>'+reds[red][1]+'</p></div>';
+    }
+    const head=(num,title)=>'<div class="ji-tag">ALGS / '+num+'</div><h3>'+title+'</h3>';
+    const rank=i=>'<span class="ji-num">'+String(i+1).padStart(2,"0")+'</span>';
+    panel.innerHTML=`<div class="ji">
+    <section class="meta-card">${head("01","Pro teams")}
+    <p>Year 6 · Split 2 Playoffs · Finals · 9 games</p>
+    <label for="pro-team" class="ji-num">Choose a team · 20 finalists</label>
+    <select id="pro-team" style="display:block;box-sizing:border-box;width:100%;font:600 18px Rajdhani,sans-serif;color:var(--accent);background:var(--panel);min-height:48px;border:1px solid var(--accent);border-radius:10px;padding:8px;margin:6px 0 16px">
+    ${teams.map(([team],i)=>'<option value="'+i+'">'+esc(team)+'</option>').join("")}</select>
+    <div id="pro-team-view" aria-live="polite">${teamView(0)}</div>
+    <p class="ji-foot"><a href="https://apexlegendsstatus.com/algs/Y6-Split2/ALGS-Playoffs/Global/Finals/Finals" rel="noopener noreferrer" target="_blank">Apex Legends Status · Finals report ↗</a></p></section>
+    <section class="meta-card">${head("02","Legend picks")}
+    <p>Share of 180 team lineups · tied tenth included</p>
+    <div class="ji-chart">${legends.map(([name,n],i)=>'<div class="ji-row">'+rank(Math.min(i,9))+'<b>'+name+'</b><div class="ji-track"><i style="width:'+100*n/70+'%"></i></div><span class="ji-pct">'+(100*n/180).toFixed(1)+'%</span></div>').join("")}</div>
+    <h3>Most played trios</h3>
+    <p>13 picks · Gibraltar / Rampart / Wraith</p><p>12 picks · Seer / Wattson / Wraith</p><p>12 picks · Mad Maggie / Pathfinder / Wattson</p></section>
+    <section class="meta-card">${head("03","Most used guns")}
+    <p>Players who held each gun for at least one minute across the finals. Expand to see its share of total gun time and a suggested build.</p>
+    ${usage.sort((a,b)=>b[1]-a[1]||b[2]-a[2]).map(([name,n,p],i)=>'<details><summary>'+rank(i)+'<b><small>'+n+' players</small>'+name+'</b></summary><p>'+p.toFixed(1)+'% of gun time · Jarvis setup suggestion</p>'+kit(name)+'</details>').join("")}</section>
+    <section class="meta-card">${head("04","Red attachments")}
+    <p>Package contents across 36 drops. The report does not identify who equipped them.</p>
+    ${[["mag",4],["laser",3],["stock",1]].map(([key,n])=>'<div class="ji-role"><b class="ji-red">'+reds[key][0]+' · '+n+'/36</b><p>'+reds[key][1]+'</p></div>').join("")}</section></div>`;
+    const picker=panel.querySelector("#pro-team");
+    picker.onchange=()=>{ panel.querySelector("#pro-team-view").innerHTML=teamView(Number(picker.value)); };
+
+  }
+
+
+  function renderIntel(box) {
+    const picks = [
+      ["Pathfinder",16.7,15.6,17.7,16.7],["Loba",15.9,15.5,16.1,16.2],
+      ["Revenant",11.2,10.6,11.9,11.2],["Octane",10.8,10.5,11.1,10.9],
+      ["Mad Maggie",5.2,5.8,4.6,5],["Bangalore",3.7,3.5,3.7,3.8],
+      ["Alter",3.4,5,2.4,2.9],["Gibraltar",3.4,3.2,3.5,3.4],
+      ["Conduit",2.9,3,2.7,2.9],["Wraith",2.8,2.8,2.6,3]
+    ];
+    const maps = [
+      ["E-District","Take the rooftops",[[0,"Zip the squad above street level before the push."],[6,"Breach a defended floor through a wall or ceiling."],[4,"Drill enemies out of doorways and tight cover."]]],
+      ["Storm Point","Cross open ground",[[0,"Set a zipline to high ground before the ring moves."],[5,"Smoke the enemy sightline while the squad crosses."],[1,"Restock shields and ammo without leaving cover."]]],
+      ["World’s Edge","Own the choke",[[0,"Secure a roof overlooking the next rotation."],[4,"Force teams off rocks and out of narrow entrances."],[7,"Dome the squad for a reset between buildings."]]]
+    ];
+    const reds = {
+      mag:["Overflowing Magazine","Extra rounds, slower reload. Finish the push before you reload."],
+      laser:["Tactical Laser","Faster reloads and tight hipfire. Expect more recoil when aiming."],
+      stock:["Agile Standard Stock","Faster strafing costs magazine capacity."],
+      barrel:["Headseeker Barrel","More headshot damage at the cost of hipfire accuracy."],
+      rapid:["Rapid Sniper Stock","Faster follow-up shots, fewer rounds per magazine."],
+      none:["Keep standard gear","No red upgrade recommended for this setup."],
+      fixed:["Keep the supplied kit","Use the package configuration."]
+    };
+    const guns = apexArmory();
     const tag = (n,label) => '<div class="ji-tag">'+n+' / '+label+'</div>';
     const link = (url,label) => '<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+label+' ↗</a>';
     const pad = n => String(n).padStart(2,"0");
@@ -4399,9 +4663,9 @@
   const rpKey = (acct) => "rp_hist_" + (acct.uid ? "uid:" + acct.uid : acct.name.toLowerCase()) + "_" + acct.platform;
   function saveRpHist(acct, d) {
     const rp = d && d.global && d.global.rank && d.global.rank.rankScore;
-    if (rp == null) return;
+    if (rp == null || !Number.isFinite(Number(rp))) return;
     const H = loadJ(rpKey(acct), {});
-    H[dayKey()] = rp;
+    H[dayKey()] = Number(rp);
     const ks = Object.keys(H).sort(); while (ks.length > 90) delete H[ks.shift()];
     saveJ(rpKey(acct), H);
   }
@@ -4411,8 +4675,8 @@
     return out;
   }
   function rpChart(acct) {
-    const S = rpSeries(acct);
-    if (S.length < 2) return '<div class="rp-chart empty"><p class="lab-h">RP TRACKER <small>14 days</small></p><p class="hint">I\'ll draw your RP chart once I\'ve seen your stats on two different days.</p></div>';
+    const S = rpSeries(acct,30);
+    if (S.length < 2) return '<div class="rp-chart empty"><p class="lab-h">RP TRACKER <small>30 days</small></p><p class="hint">I\'ll draw your RP chart once I\'ve seen your stats on two different days.</p></div>';
     const W = 320, Hh = 120, pad = 22;
     const min = Math.min(...S.map((x) => x.rp)), max = Math.max(...S.map((x) => x.rp)), span = Math.max(1, max - min);
     const t0 = S[0].d.getTime(), t1 = S[S.length - 1].d.getTime(), tspan = Math.max(1, t1 - t0);
@@ -4421,7 +4685,7 @@
     const area = "M" + X(S[0]).toFixed(1) + "," + (Hh - pad) + " L" + pts.replace(/ /g, " L") + " L" + X(S[S.length - 1]).toFixed(1) + "," + (Hh - pad) + " Z";
     const net = S[S.length - 1].rp - S[0].rp;
     let best = null; for (let i = 1; i < S.length; i++) { const g = S[i].rp - S[i - 1].rp; if (!best || g > best.g) best = { g, d: S[i].d }; }
-    return '<div class="rp-chart"><p class="lab-h">RP TRACKER <small>last ' + S.length + ' days seen</small></p>' +
+    return '<div class="rp-chart"><p class="lab-h">RP TRACKER <small>30 days · ' + S.length + ' days seen</small></p>' +
       '<svg viewBox="0 0 ' + W + ' ' + Hh + '" class="rp-svg" aria-label="RP over time">' +
         '<line x1="' + pad + '" y1="' + (Hh - pad) + '" x2="' + (W - pad) + '" y2="' + (Hh - pad) + '" class="rp-axis"/>' +
         '<path d="' + area + '" class="rp-area"/><polyline points="' + pts + '" class="rp-line"/>' +
@@ -4430,7 +4694,7 @@
         '<text x="' + (W - pad) + '" y="' + (Hh - 6) + '" class="rp-lbl end">' + S[S.length - 1].d.toLocaleDateString([], { month: "short", day: "numeric" }) + '</text>' +
       '</svg>' +
       '<div class="stat-grid session"><div class="stat ' + (net > 0 ? "up" : net < 0 ? "down" : "") + '"><b>' + (net > 0 ? "+" : "") + num(net) + '</b><small>RP over period</small></div>' +
-      '<div class="stat up"><b>' + (best && best.g > 0 ? "+" + num(best.g) : "—") + '</b><small>Best day' + (best && best.g > 0 ? " · " + best.d.toLocaleDateString([], { weekday: "short" }) : "") + '</small></div>' +
+      '<div class="stat up"><b>' + (best && best.g > 0 ? "+" + num(best.g) : "—") + '</b><small>Best change' + (best && best.g > 0 ? " · " + best.d.toLocaleDateString([], { weekday: "short" }) : "") + '</small></div>' +
       '<div class="stat"><b>' + num(max) + '</b><small>Peak RP</small></div></div></div>';
   }
   async function answerRpTrend() {
@@ -4948,7 +5212,7 @@
     ["medal", "XP, levels & badges", ["xp", "xp_hist"]],
     ["smile", "Mood & countdowns", ["mood_log", "countdowns"]],
     ["brain", "What I've learned about you", ["learn_log", "learn_alias", "pl_counts", "user_name", "mission_log"]],
-    ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/]],
+    ["gamepad", "Apex accounts & squad", ["apex_accounts", "apex_active", "apex_squad", "fav_maps", /^rp_hist_/, /^apex_day_/, /^apex_journal_v1_/]],
     ["gear", "Settings & protocols", ["protocols", "wit", "sounds", "bg_style", "theme", "widget_at", "meals", "cipher", "map_pins", "game_playlist", "shop_goal", "threats_seen", "first_morning", "first_night", "sleep_at", "shop_seen_n", "shop_help_seen"]],
     ["restore", "Subscriptions", ["subs"]],
     ["gear", "AI news: last visit", ["ainews_seen"]],
