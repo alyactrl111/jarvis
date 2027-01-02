@@ -1746,6 +1746,44 @@
       positive:samples.map(s=>Math.round(100*s.filter(r=>r.net>0).length/n)),
       best:samples.map(s=>Math.max(...s.map(r=>r.net))) };
   }
+  function duelBrief(names,rates,pace,rank) {
+    // One shared scope, one measure per dimension. Never count missing data or totals.
+    const groups=new Map();
+    for (const rate of rates) {
+      const r=rate.row, key=JSON.stringify([r.kind,r.who.toLowerCase(),r.season]);
+      if (!groups.has(key)) groups.set(key,{key,r,metrics:new Map()});
+      groups.get(key).metrics.set(r.metric,rate);
+    }
+    const options=[...groups.values()].map(group=>{
+      const get=k=>group.metrics.get(k);
+      const chosen=[get("Win rate")||get("Top 5 rate"),get("Damage/game"),get("K/D")||get("Kills/game")||get("KDA")].filter(Boolean);
+      return {...group,chosen};
+    }).filter(g=>g.chosen.length).sort((a,b)=>
+      Number(b.r.kind==="account")-Number(a.r.kind==="account") ||
+      Number(!b.r.season)-Number(!a.r.season) || b.r.season-a.r.season ||
+      b.chosen.length-a.chosen.length || a.key.localeCompare(b.key));
+    if (!options.length) {
+      if (pace && pace.values[0]!==pace.values[1]) {
+        const i=Number(pace.values[1]>pace.values[0]);
+        return names[i]+" has the better RP pace: "+num(pace.values[i])+" vs "+num(pace.values[1-i])+" RP/hour over "+pace.n+" sessions each. No matching combat rates yet.";
+      }
+      if (rank.every(Number.isFinite)) {
+        const i=Number(rank[1]>rank[0]);
+        return (rank[0]===rank[1]?"Ranked points are tied.":names[i]+" is ahead by "+num(Math.abs(rank[0]-rank[1]))+" RP.")+" No shared performance rates yet to compare how you play.";
+      }
+      return "Too little shared data to call it. Refresh both profiles with matching BR trackers.";
+    }
+    const {r,chosen}=options[0];
+    const scope=r.who+(r.season?" S"+r.season:" BR");
+    const wins=[[],[]];
+    for (const m of chosen) if (m.values[0]!==m.values[1]) wins[Number(m.values[1]>m.values[0])].push(m);
+    const describe=(m,i)=>m.row.metric+" ("+journalNumber(m.row,m.values[i])+" vs "+journalNumber(m.row,m.values[1-i])+")";
+    if (!wins[0].length && !wins[1].length) return scope+" · Tied on "+chosen.map(m=>m.row.metric).join(", ")+".";
+    if (wins[0].length && wins[1].length) return scope+" · Split result. "+names[0]+" leads on "+describe(wins[0][0],0)+" and "+names[1]+" on "+describe(wins[1][0],1)+".";
+    const i=wins[1].length?1:0;
+    return scope+" · "+names[i]+" leads on "+wins[i].slice(0,2).map(m=>describe(m,i)).join(" and ")+(chosen.length===1?". Only one shared measure here.":".");
+  }
+
   function duelBoard(accounts,profiles,now=Date.now()) {
     const names=accounts.map(a=>a.name);
     const ids=profiles.map(d=>d?.global?.uid);
@@ -1764,7 +1802,9 @@
       const side=i=>'<b class="'+(i===lead?'duel-lead':'')+'">'+(vs[i]==null?'—':(i===lead?'▲ ':'')+esc(format(vs[i])))+'</b>';
       return '<div class="duel-row">'+side(0)+'<span>'+esc(label)+'</span>'+side(1)+'</div>';
     }
-    let html='<section class="meta-card"><small class="duel-label">HEAD TO HEAD · '+(DEMO?"DEMO":"RANKED")+'</small><h3>'+esc(title)+'</h3>'+
+    const brief=duelBrief(names,rates,pace,rank);
+    let html='<section class="meta-card"><small class="duel-label">JARVIS · MATCHUP BRIEF</small><p style="font-size:15px;color:var(--text)">'+esc(brief)+'</p></section>'+
+      '<section class="meta-card"><small class="duel-label">HEAD TO HEAD · '+(DEMO?"DEMO":"RANKED")+'</small><h3>'+esc(title)+'</h3>'+
       '<div class="duel-names">'+accounts.map((acct,i)=>'<div><strong>'+esc(acct.name)+'</strong><small>'+esc(acct.platform)+' · '+
         (profiles[i]?esc([profiles[i].global?.rank?.rankName,profiles[i].global?.rank?.rankDiv].filter(Boolean).join(" ")||"Profile loaded"):"Refresh unavailable")+'</small></div>').join("")+'</div>'+
       line("Current RP",rank)+'<p>▲ Higher value · A dash means the tracker did not return a value.</p></section>';
@@ -1826,7 +1866,7 @@
     if (token!==duelRequest || apexPane!=="compare") return;
     const profiles=pair.map((_,i)=>results[i]?.value||null);
     box.innerHTML=duelBoard(pair,profiles);
-    if (profiles.includes(null)) box.insertAdjacentHTML("afterbegin",'<p>Some live stats are unavailable. Check My stats for each account, then tap ↻ to retry both. Saved history stays available.</p>');
+    if (profiles.includes(null)) box.insertAdjacentHTML("beforeend",'<p>Some live stats are unavailable. Check My stats for each account, then tap ↻ to retry both. Saved history stays available.</p>');
   }
 
   function switchApexPane(name) {
