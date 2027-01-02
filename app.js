@@ -2354,21 +2354,74 @@
       ["White Grim Reaper",[["Alter, Crypto, Mad Maggie",1],["Alter, Newcastle, Rampart",1],["Mad Maggie, Pathfinder, Seer",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Pathfinder, Wattson",1],["Pathfinder, Sparrow, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Fuse, Gibraltar, Valkyrie",1],["Bangalore, Catalyst, Sparrow",1]],[["WGR Lykq8don","Prowler","Nemesis"],["WGR juxo","Triple Take","Prowler"],["WGR AQBAJAPAN","Prowler","Triple Take"]],["Prowler","Triple Take"]],
       ["Wolves Esports",[["Alter, Crypto, Fuse",1],["Alter, Newcastle, Rampart",1],["Newcastle, Rampart, Wraith",1],["Mad Maggie, Pathfinder, Seer",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Wattson, Wraith",1],["Gibraltar, Pathfinder, Rampart",1],["Bangalore, Fuse, Gibraltar",1],["Bangalore, Rampart, Sparrow",1]],[["WOL Floating","Nemesis","G7 Scout"],["WOL CrazyCong","Nemesis","Charge Rifle"],["WOL QQ","Nemesis","Prowler"]],["Nemesis","Charge Rifle"]]
     ];
+    // Editorial analysis of ability combinations, separate from observed picks.
+    const tactics={
+      "Seer, Wattson, Wraith": "Seer checks for a push before Wraith commits a portal. Wattson can fence the destination and protect the squad while it resets.",
+      "Bangalore, Catalyst, Sparrow": "Bangalore smokes a crossing and Catalyst cuts off a second sightline. Sparrow’s darts can warn the team when someone follows through the cover.",
+      "Alter, Crypto, Seer": "Crypto scouts the other side of a wall, Seer checks for nearby defenders, and Alter opens an unexpected entry once the squad knows where to push.",
+      "Alter, Seer, Wattson": "Seer watches for pressure while Wattson secures the room. Alter gives the squad a way out if enemies block the doors.",
+      "Mad Maggie, Pathfinder, Wattson": "Pathfinder gets the team onto a roof, Wattson secures the climb routes, and Maggie drills enemies hiding behind cover below.",
+      "Gibraltar, Pathfinder, Wattson": "Pathfinder moves the team to high ground. Gibraltar’s dome buys time to land and set up Wattson’s fences.",
+      "Fuse, Pathfinder, Sparrow": "Sparrow finds a team behind cover and Fuse forces them out. Pathfinder can then move the squad to an angle that catches the retreat.",
+      "Alter, Newcastle, Wattson": "Alter gets the squad inside a building without contesting the main door. Newcastle covers exposed angles while Wattson secures the entrances.",
+      "Newcastle, Rampart, Wraith": "Wraith’s portal moves the squad to a new position. Newcastle blocks incoming fire while Rampart builds firing lanes behind her walls.",
+      "Gibraltar, Wattson, Wraith": "Wraith links two positions, Gibraltar shelters the exit during the move, and Wattson makes it risky for opponents to chase through.",
+      "Mad Maggie, Wattson, Wraith": "Maggie forces a defender off cover. Wraith can portal the team up to the opening or back to Wattson’s protected position.",
+      "Gibraltar, Pathfinder, Rampart": "Pathfinder reaches a ledge, Gibraltar covers the landing, and Rampart turns an exposed perch into a shooting position.",
+      "Gibraltar, Rampart, Valkyrie": "Valkyrie can bypass a dangerous choke. Gibraltar covers the landing while Rampart builds the longer-term defensive position.",
+      "Lifeline, Rampart, Valkyrie": "Valkyrie relocates the squad, Rampart supplies cover after landing, and Lifeline helps recover a teammate without taking another gun out of the fight.",
+      "Alter, Crypto, Fuse": "Crypto locates the defenders and can hit their setup with an EMP. Fuse pressures the doorway while Alter opens a different way in.",
+      "Newcastle, Pathfinder, Rampart": "Pathfinder can reach high ground that lacks cover. Newcastle protects the first few seconds and Rampart sets up a sustained crossfire.",
+      "Pathfinder, Seer, Wattson": "Seer checks whether a destination is occupied before Pathfinder commits the zipline. Wattson can then fence the approach.",
+      "Mad Maggie, Pathfinder, Seer": "Seer helps locate a defender tucked behind cover. Maggie drills that spot while Pathfinder creates a second angle.",
+      "Newcastle, Rampart, Valkyrie": "Valkyrie can move the team over a contested route. Newcastle and Rampart can build cover in a landing zone with little natural protection.",
+      "Mad Maggie, Pathfinder, Sparrow": "Sparrow tags a position, Maggie pushes the defenders off it with her drill, and Pathfinder gives the squad a route to capitalize.",
+      "Pathfinder, Sparrow, Wattson": "Sparrow watches the approach while Pathfinder connects two positions. Wattson can fence the zipline landing to discourage a chase.",
+      "Bangalore, Fuse, Sparrow": "Sparrow identifies pressure from the flank. Bangalore blocks the long angle while Fuse pressures the team in front.",
+      "Alter, Mad Maggie, Seer": "Seer checks which side of a wall is occupied, Maggie pressures that cover, and Alter gives teammates a second entry.",
+      "Fuse, Gibraltar, Pathfinder": "Fuse drives opponents off a choke. Pathfinder creates a route past it, with Gibraltar ready to cover teammates as they arrive.",
+      "Gibraltar, Rampart, Wraith": "Wraith offers a route out of a bad fight. Gibraltar protects a short reset, and Rampart’s walls give the squad an angle to fire back.",
+      "Alter, Catalyst, Crypto": "Crypto checks the building before Alter opens a breach. Catalyst can reinforce doors behind the squad to isolate the fight.",
+      "Fuse, Rampart, Wraith": "Rampart holds the long angle while Fuse clears enemies from cover. Wraith can move the squad up without abandoning its escape route.",
+      "Alter, Newcastle, Rampart": "Alter opens a route past the front door. Newcastle shields teammates as they enter, and Rampart sets up cover facing the likely counterpush.",
+      "Catalyst, Fuse, Wraith": "Fuse pressures one side of a choke. Catalyst blocks vision on the other, and Wraith portals teammates through the safer route.",
+      "Alter, Newcastle, Seer": "Seer checks for a nearby threat before Alter opens a flank. Newcastle can cover an exposed exit or help a downed teammate.",
+      "Bangalore, Gibraltar, Sparrow": "Sparrow watches the route ahead. Bangalore’s smoke hides the approach and Gibraltar’s dome protects the final stretch if the squad gets caught.",
+      "Fuse, Sparrow, Wraith": "Sparrow marks defenders and Fuse pressures their cover. Wraith can open a path to follow up or extract a teammate.",
+      "Rampart, Sparrow, Wraith": "Sparrow scouts the next position, Wraith connects it by portal, and Rampart makes the exit easier to hold.",
+      "Newcastle, Pathfinder, Seer": "Seer checks high ground for defenders. Pathfinder moves the team up, and Newcastle can protect the squad if the landing is contested.",
+      "Alter, Crypto, Sparrow": "Crypto scouts from range while Sparrow’s dart watches a closer approach. Alter can exploit the safer opening without using a doorway.",
+      "Alter, Mad Maggie, Wattson": "Wattson holds a fallback room while Maggie drills a neighboring position. Alter can open a short route to attack or return.",
+      "Axle, Fuse, Gibraltar": "Fuse pressures a defender out of cover. Axle’s speed gate can close the distance, and Gibraltar can shelter the team if the push stalls.",
+      "Axle, Bangalore, Vantage": "Vantage spots a vulnerable target at range. Bangalore blocks the opposing crossfire while Axle helps the squad close the gap.",
+      "Catalyst, Crypto, Wraith": "Crypto checks the rotation before anyone commits. Catalyst blocks sightlines while Wraith connects the old position to the new one.",
+      "Newcastle, Wattson, Wraith": "Wraith can bring the squad to a defensible room. Newcastle covers the exposed side and Wattson locks down doors.",
+      "Catalyst, Fuse, Sparrow": "Sparrow locates a target, Fuse makes the cover uncomfortable, and Catalyst’s wall can isolate that fight from other squads.",
+      "Newcastle, Pathfinder, Wattson": "Pathfinder gets the squad across a gap. Newcastle provides immediate protection, then Wattson sets up to defend the landing.",
+      "Sparrow, Wattson, Wraith": "Sparrow alerts the team to a flank, Wattson makes a chase costly, and Wraith keeps an exit available if pressure builds.",
+      "Bangalore, Fuse, Vantage": "Vantage holds a long angle as Fuse pushes defenders into view. Bangalore can smoke a third party without obscuring that firing lane.",
+      "Bangalore, Catalyst, Valkyrie": "Valkyrie gives the team a route over a choke. If a flight is unsafe, Bangalore and Catalyst can screen a ground rotation instead.",
+      "Alter, Crypto, Mad Maggie": "Crypto’s drone finds the defensive setup. Maggie drills the strongest cover while Alter opens an entry away from the pressure.",
+      "Fuse, Gibraltar, Valkyrie": "Valkyrie offers a way past a blocked route. Fuse can clear the new position and Gibraltar can protect the landing.",
+      "Bangalore, Fuse, Gibraltar": "Bangalore cuts off distant shooters, Fuse drives a nearby team off cover, and Gibraltar gives the squad somewhere to reset.",
+      "Bangalore, Rampart, Sparrow": "Sparrow’s dart watches for a flank as Rampart holds a firing lane. Bangalore can smoke a separate angle to limit incoming fire."
+    };
     function teamView(index) {
-      const [,comps,players,favorites]=teams[index];
+      const [team,comps,players,favorites]=teams[index];
       const counts=new Map();
       for (const [trio,n] of comps) for (const hero of trio.split(", ")) counts.set(hero,(counts.get(hero)||0)+n);
-      const sorted=[...counts].sort((a,b)=>b[1]-a[1]);
-      const trioRow=([trio,n])=>'<div class="ji-role" style="display:flex;gap:10px;align-items:center;justify-content:space-between"><b>'+esc(trio.replaceAll(", "," / "))+'</b><span class="ji-pct" style="flex:none">'+n+'/9</span></div>';
-      const top=comps.filter(c=>c[1]===comps[0][1]);
-      const lead=top.length>3 ? comps.slice(0,2) : top;
-      const detail=comps.slice(lead.length);
-      return '<p class="ji-tag">Most held by team</p><h3>'+favorites.map(esc).join(' · ')+'</h3>'+
-        '<p class="ji-tag" style="margin:16px 0 6px">Legend trios · games</p>'+
-        (top.length===comps.length?'<p>Different trio every game</p>':'')+lead.map(trioRow).join("")+
-        (detail.length?'<details><summary><span class="ji-num">+</span><b>Other trios ('+detail.length+')</b></summary>'+detail.map(trioRow).join("")+'</details>':'')+
-        '<details><summary><span class="ji-num">#</span><b>Legend picks by game count</b></summary>'+
-        sorted.map(([name,n])=>'<div class="ji-role"><b><small>'+n+' / 9</small>'+esc(name)+'</b><div class="ji-track" style="margin:6px 0"><i style="width:'+n/9*100+'%"></i></div></div>').join("")+'</details>'+
+      const sorted=[...counts].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]));
+      const top=sorted.filter(([,n])=>n>=sorted[2][1]);
+      const pickRow=([name,n])=>'<div style="padding:6px 0"><b style="display:flex;justify-content:space-between;gap:6px">'+esc(name)+'<span class="ji-pct">'+n+'/9 · '+(n*100/9).toFixed(1)+'%</span></b><div class="ji-track" style="margin-top:5px"><i style="width:'+n/9*100+'%"></i></div></div>';
+      const trioRow=([trio,n])=>'<details'+(n===comps[0][1] && n>1?' open':'')+'><summary style="grid-template-columns:auto minmax(0,1fr) auto"><span class="ji-num">'+n+'/9</span><b>'+esc(trio.replaceAll(", "," / "))+'</b></summary><p class="ji-num">Jarvis analysis</p><p>'+esc(tactics[trio])+'</p></details>';
+      return '<p class="ji-tag">'+esc(team)+' · Legend picks</p>'+
+        '<p class="ji-foot">Games played out of nine. These legends were not necessarily picked together.</p>'+
+        top.map(pickRow).join("")+
+        (sorted.length>top.length?'<details><summary><span class="ji-num">#</span><b>All other picks ('+(sorted.length-top.length)+')</b></summary>'+sorted.slice(top.length).map(pickRow).join("")+'</details>':'')+
+        '<p class="ji-tag" style="margin-top:16px">Actual trios · Why they work</p>'+
+        '<p class="ji-foot">'+(comps.length===9?'Nine games, nine different trios. ':'')+'Tap a trio for tactical analysis. These are possible uses of the abilities, not confirmed team calls.</p>'+
+        comps.map(trioRow).join("")+
+        '<p class="ji-tag" style="margin-top:16px">Most held by team</p><h3>'+favorites.map(esc).join(' · ')+'</h3>'+
         '<p class="ji-tag" style="margin-top:16px">Player weapons</p>'+
         '<p class="ji-foot">Two most-held guns per player across the finals. They may come from different games. Tap a player for suggested builds.</p>'+
         players.map(([name,x,y],i)=>'<details><summary>'+rank(i)+'<span><b>'+esc(name)+'</b><br>'+esc(x)+' · '+esc(y)+'</span></summary><p class="ji-num">Jarvis suggestions · attachments unverified</p>'+kit(x)+kit(y)+'</details>').join("");
