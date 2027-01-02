@@ -1689,6 +1689,7 @@
       $(id).onchange=intelCompare;
     }
     $("ix-gun-a").value="Prowler"; $("ix-gun-b").value="R-99";
+    $("duel-refresh").onclick=()=>renderDuel(true);
     $("ix-session").onclick=toggleIntelSession;
     $("ix-profile").onclick=()=>switchApexPane("stats");
     $("ix-goal").onsubmit=e=>{
@@ -1707,9 +1708,107 @@
     intelCompare(); intelDraw();
   }
 
+  // Head-to-head. Only compare rates from a single refresh of the same scope.
+  function duelReadings(data) {
+    const rows=journalReadings(data).filter(x=>x.kind!=="other");
+    for (const games of rows.filter(x=>x.metric==="Games played" && x.value>0)) {
+      const damage=rows.find(x=>x.metric==="Damage" && x.who===games.who && x.kind===games.kind && x.season===games.season);
+      if (damage && games.kind!=="weapon") rows.push({...games,id:games.id+":avg",metric:"Damage/game",value:damage.value/games.value});
+    }
+    return rows;
+  }
+  function duelRates(left,right) {
+    const common=[];
+    for (const a of left) {
+      if (!["Win rate","K/D","Damage/game"].includes(a.metric) || a.kind==="weapon") continue;
+      const b=right.find(x=>x.id===a.id);
+      if (!b) continue;
+      const precision=a.metric==="K/D"?2:1;
+      common.push({row:a,values:[a,b].map(x=>Number(x.value.toFixed(precision)))});
+    }
+    return common.sort((a,b)=>Number(b.row.kind==="account")-Number(a.row.kind==="account")||b.row.season-a.row.season);
+  }
+  function duelPace(logs,now) {
+    const sets=logs.map(log=>log.reports.filter(r=>r.at>=now-30*86400000 && r.at<=now && r.minutes>0)
+      .sort((a,b)=>b.at-a.at));
+    const n=Math.min(10,sets[0].length,sets[1].length);
+    if (n<3) return null;
+    const values=sets.map(set=>{
+      const games=set.slice(0,n);
+      const net=games.reduce((sum,r)=>sum+r.net,0);
+      return Math.round(60*net/games.reduce((sum,r)=>sum+r.minutes,0));
+    });
+    return {n,values};
+  }
+  function duelBoard(accounts,profiles,now=Date.now()) {
+    const names=accounts.map(a=>a.name);
+    const ids=profiles.map(d=>d?.global?.uid);
+    if (journalKey(accounts[0])===journalKey(accounts[1]) ||
+        (ids[0] && ids[1] && String(ids[0])===String(ids[1]) && accounts[0].platform===accounts[1].platform))
+      return '<p>Both slots point to the same profile. Choose a different second account in My stats.</p>';
+    const rows=profiles.map(d=>d?duelReadings(d):[]);
+    const rank=rows.map(list=>list.find(r=>r.kind==="rank")?.value);
+    const rates=duelRates(...rows);
+    const pace=duelPace(accounts.map(intelLog),now);
+    const leader=vs=>vs[0]===vs[1]?-1:vs[0]>vs[1]?0:1;
+    const title=rank.every(Number.isFinite) ? leader(rank)<0?"Tied on RP":
+      names[leader(rank)]+" leads by "+num(Math.abs(rank[0]-rank[1]))+" RP":"Rank comparison pending";
+    function line(label,vs,format=num,score=true) {
+      const lead=score && vs.every(Number.isFinite)?leader(vs):-1;
+      const side=i=>'<b class="'+(i===lead?'duel-lead':'')+'">'+(vs[i]==null?'—':(i===lead?'▲ ':'')+esc(format(vs[i])))+'</b>';
+      return '<div class="duel-row">'+side(0)+'<span>'+esc(label)+'</span>'+side(1)+'</div>';
+    }
+    let html='<section class="meta-card"><small class="duel-label">HEAD TO HEAD · '+(DEMO?"DEMO":"RANKED")+'</small><h3>'+esc(title)+'</h3>'+
+      '<div class="duel-names">'+accounts.map((acct,i)=>'<div><strong>'+esc(acct.name)+'</strong><small>'+esc(acct.platform)+' · '+
+        (profiles[i]?esc([profiles[i].global?.rank?.rankName,profiles[i].global?.rank?.rankDiv].filter(Boolean).join(" ")||"Profile loaded"):"Refresh unavailable")+'</small></div>').join("")+'</div>'+
+      line("Current RP",rank)+'<p>▲ Higher value · A dash means the tracker did not return a value.</p></section>';
+    html+='<section class="meta-card"><h3>Recent form</h3>';
+    if (pace) {
+      html+=line("RP / hour",pace.values,v=>(v>0?"+":"")+num(v))+
+        '<p>'+esc(leader(pace.values)===-1?"Same pace":names[leader(pace.values)]+" has the higher RP pace")+
+        ' · Last '+pace.n+' sessions each within 30 days. Includes losses and time between Start and End.</p>';
+    } else html+='<p>Log at least three sessions each in Intel on this device to compare RP per hour. Select the right account before starting each session.</p>';
+    html+='</section><section class="meta-card"><h3>Performance</h3>';
+    if (rates.length) {
+      for (const {row,values} of rates) html+=line(journalTitle(row),values,n=>journalNumber(row,n));
+      html+='<p>Only matching account or legend stats for the same season or lifetime scope. Small samples can skew rates.</p>';
+    } else html+='<p>No matching rates yet. Try equipping BR Damage, BR Games Played and BR Wins for the same legend on both accounts, if available. Refresh each profile in the lobby.</p>';
+    html+='</section>';
+    const totals=accounts.map((acct,i)=>{
+      const all=new Map(journalLoad(acct).map(r=>[r.id,r]));
+      for (const r of rows[i]) all.set(r.id,r);
+      return all;
+    });
+    const shared=[...totals[0].values()].filter(r=>["Kills","Wins","Games played","Damage","Headshots"].includes(r.metric) && totals[1].has(r.id))
+      .sort((a,b)=>journalTitle(a).localeCompare(journalTitle(b)));
+    if (shared.length) {
+      html+='<details class="meta-card"><summary>Shared totals ('+shared.length+')</summary><p>Last observed totals reflect playtime. Saved readings may be from different days.</p>';
+      for (const r of shared) {
+        const pair=totals.map(m=>m.get(r.id));
+        html+=line(journalTitle(r),pair.map(x=>x.value),num,false);
+        if (pair.some(x=>x.at)) html+='<p>'+pair.map(x=>x.at?'Saved '+esc(journalDate(x.at)):'Profile').join(" / ")+'</p>';
+      }
+      html+='</details>';
+    }
+    return html+'<p>Rank, pace and performance measure different things. Jarvis keeps them separate. <a href="https://apexlegendsstatus.com" target="_blank" rel="noopener">Data provided by Apex Legends Status</a></p>';
+  }
+  let duelRequest=0;
+  async function renderDuel(force=false) {
+    const token=++duelRequest, box=$("duel-content"), all=getAccounts();
+    if (all.length<2) {box.innerHTML="<p>Add a second profile in My stats to compare.</p>";return;}
+    const pair=activeAcct===1?[all[1],all[0]]:[all[0],all[1]];
+    box.textContent="Checking both profiles…";
+    const results=apexReady()?await Promise.allSettled(pair.map(a=>fetchStats(a,force))):[];
+    if (token!==duelRequest || apexPane!=="compare") return;
+    const profiles=pair.map((_,i)=>results[i]?.value||null);
+    box.innerHTML=duelBoard(pair,profiles);
+    if (profiles.includes(null)) box.insertAdjacentHTML("afterbegin",'<p>Some live stats are unavailable. Check My stats for each account, then tap ↻ to retry both. Saved history stays available.</p>');
+  }
+
   function switchApexPane(name) {
     apexPane = name;
     if (name === "intel") intelDraw();
+    if (name === "compare") renderDuel();
     if (name === "maps") document.querySelector("#meta-box .ji")?.syncMap?.();
     document.querySelectorAll(".seg-btn[data-apex]").forEach((b) => b.classList.toggle("active", b.dataset.apex === name));
     document.querySelectorAll(".apex-pane").forEach((p) => p.classList.toggle("active", p.id === "apex-pane-" + name));
@@ -2296,6 +2395,7 @@
       }
       else if (apexPane === "maps") loadApex();
       else if (apexPane === "stats") renderStatsPane(true);
+      else if (apexPane === "compare") renderDuel(true);
       else if (apexPane === "servers") loadServers();
       else if (apexPane === "squad") renderSquad();
       else if (apexPane === "news") { loadNews(); loadSteamNews(true).then(renderSteamNews); }
