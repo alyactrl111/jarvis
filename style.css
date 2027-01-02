@@ -2016,7 +2016,20 @@ body.undo-on #toast, body.undo-on .xp-chip, body.undo-on .holo { bottom: calc(14
 .news-list[hidden] { display: none; }
 
 /* v1.042 | Intel and compact navigation */
-#tab-apex #ix-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+#tab-apex #ix-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+#tab-apex #ix-nav .seg-btn{min-height:44px;letter-spacing:0;white-space:normal}
+#duel-content{display:grid;gap:12px;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+#duel-content .meta-card{padding:15px;background-image:linear-gradient(110deg,rgba(var(--c),.08),transparent 60%)}
+#duel-content h3{margin:5px 0 10px;font:700 23px Rajdhani,sans-serif}
+#duel-content p,.duel-names small{display:block;font-size:13px;line-height:1.5;color:var(--muted);margin:6px 0}
+.duel-names,.duel-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;padding:11px 0}
+.duel-row{grid-template-columns:1fr 1.35fr 1fr;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.duel-names>div:last-child,.duel-row b:last-child{text-align:right}
+.duel-row span{text-align:center;font-size:13px}
+.duel-label,.duel-lead,#duel-content a{color:var(--accent)}
+.duel-label{letter-spacing:.1em;font:12px "IBM Plex Mono",monospace}
+#duel-content summary{cursor:pointer;padding:8px 0}
+@media(max-width:390px){#tab-apex #ix-nav .seg-btn{font-size:12px;padding-inline:0}}
 #ix-nav .seg-btn,.ix-tools button{min-height:44px}
 #apex-pane-intel{gap:9px;--ix:var(--accent)}
 #apex-pane-intel .ix-card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:0 15px;min-width:0;overflow-wrap:anywhere}
