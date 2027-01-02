@@ -2330,18 +2330,62 @@
     // ALS Y6 S2 playoffs finals. Unique players with >=60 seconds and share of gun time.
     const usage=[["Nemesis",59,34.4],["Prowler",57,19.2],["Triple Take",38,10.8],["Hemlok",29,6.2],["C.A.R.",47,5.5],["G7 Scout",18,4.3],["Longbow",20,3.3],["Charge Rifle",8,2.1],["Havoc",12,1.5],["Sentinel",9,1.4],["Volt",11,1.2],["Flatline",13,1.1],["Alternator",12,1.1],["Bocek Bow",7,1],["RE-45",10,0.9],["P2020",10,0.9],["Mastiff",10,0.9],["R-99",14,0.8],["Wingman",4,0.7],["R-301",3,0.7],["Kraber",5,0.6],["Rampage",4,0.4],["Peacekeeper",4,0.3],["30-30 Repeater",4,0.3],["L-STAR",4,0.2],["Mozambique",2,0.2],["EVA-8",1,0.1],["Spitfire",0,0.1]];
     const legends=[["Wattson",70],["Wraith",61],["Pathfinder",57],["Gibraltar",48],["Rampart",43],["Seer",41],["Alter",35],["Mad Maggie",32],["Sparrow",29],["Fuse",26],["Newcastle",26]];
-    const pros=[["Sikezz","Team Liquid","Prowler","Nemesis"],["Gild","Team Falcons","Nemesis","Triple Take"],["Monsoon","Sentinels","Charge Rifle","Nemesis"],["Blasts","Gaimin Gladiators","Longbow","Prowler"],["Dig","Forged Wolves","Triple Take","Prowler"],["zap","Shopify Rebellion","Prowler","Nemesis"]];
+    // Team, nine-game composition counts, players' most-held guns, team guns.
+    // Source: https://apexlegendsstatus.com/algs/Y6-Split2/ALGS-Playoffs/Global/Finals/Finals
+    const teams=[
+      ["Team Falcons",[["Seer, Wattson, Wraith",2],["Bangalore, Catalyst, Sparrow",2],["Alter, Crypto, Seer",1],["Alter, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Pathfinder, Sparrow",1]],[["FLCN Gild","Nemesis","Triple Take"],["FLCN ImperialHal","Nemesis","Hemlok"],["FLCN Wxltzy","Bocek","Nemesis"]],["Nemesis","Hemlok"]],
+      ["AG GLOBAL",[["Alter, Crypto, Seer",1],["Alter, Newcastle, Wattson",1],["Newcastle, Rampart, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Gibraltar, Rampart, Valkyrie",1],["Lifeline, Rampart, Valkyrie",1]],[["AG jaguares1","Nemesis","Prowler"],["AG YanYa","Nemesis","Prowler"],["AG Neazul","Nemesis","Triple Take"]],["Nemesis","Prowler"]],
+      ["Alliance",[["Alter, Crypto, Fuse",1],["Alter, Newcastle, Wattson",1],["Newcastle, Pathfinder, Rampart",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Catalyst, Sparrow",1]],[["ALL akku","Nemesis","Prowler"],["ALL Hakis","Nemesis","Prowler"],["ALL Unlucky","Hemlok","Prowler"]],["Nemesis","Prowler"]],
+      ["Aurora",[["Mad Maggie, Pathfinder, Seer",2],["Alter, Crypto, Fuse",1],["Newcastle, Rampart, Valkyrie",1],["Mad Maggie, Pathfinder, Sparrow",1],["Pathfinder, Sparrow, Wattson",1],["Fuse, Pathfinder, Sparrow",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Fuse, Sparrow",1]],[["AURA Effect","Prowler","Triple Take"],["AURA ojrein","Nemesis","C.A.R."],["AURA Kazakh","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Crazy Thieves",[["Mad Maggie, Pathfinder, Seer",2],["Alter, Crypto, Seer",1],["Alter, Mad Maggie, Seer",1],["Mad Maggie, Pathfinder, Sparrow",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Gibraltar, Pathfinder",1],["Gibraltar, Rampart, Wraith",1],["Bangalore, Catalyst, Sparrow",1]],[["CRT Koyful","Nemesis","Prowler"],["CRT Genburten","Nemesis","Prowler"],["CRT Phony","Triple Take","Prowler"]],["Nemesis","Prowler"]],
+      ["Forged Wolves",[["Seer, Wattson, Wraith",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Seer, Wattson",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Rampart, Wraith",1]],[["FWG Dig","Triple Take","Prowler"],["FWG kaydnw","G7 Scout","Nemesis"],["FWG Dark","Nemesis","Triple Take"]],["G7 Scout","Nemesis"]],
+      ["Gaimin Gladiators",[["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Newcastle, Rampart",1],["Newcastle, Pathfinder, Rampart",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Wattson, Wraith",1],["Catalyst, Fuse, Wraith",1]],[["GG Blasts","Longbow","Prowler"],["GG Lufka","Nemesis","Prowler"],["GG Zaine","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Geekay Esports",[["Alter, Crypto, Seer",1],["Alter, Newcastle, Seer",1],["Newcastle, Rampart, Wraith",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Gibraltar, Pathfinder",1],["Bangalore, Gibraltar, Sparrow",1],["Fuse, Sparrow, Wraith",1]],[["GK Deeds","Triple Take","Nemesis"],["GK dooplex","Prowler","Triple Take"],["GK yJely","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["KINOTROPE CLUB",[["Newcastle, Rampart, Wraith",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Catalyst, Fuse, Wraith",1],["Rampart, Sparrow, Wraith",1]],[["KNC chappy","Triple Take","Longbow"],["KNC Moyashii 9","C.A.R.","Nemesis"],["KNC DAMADAO","C.A.R.","Prowler"]],["C.A.R.","Triple Take"]],
+      ["Ninjas in Pyjamas",[["Newcastle, Pathfinder, Seer",2],["Bangalore, Catalyst, Sparrow",2],["Alter, Crypto, Sparrow",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Pathfinder, Sparrow",1]],[["NIP Vein","Hemlok","Prowler"],["NIP Kurev","Nemesis","Longbow"],["NIP cole","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["PVISION",[["Seer, Wattson, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Gibraltar, Pathfinder",1],["Gibraltar, Rampart, Wraith",1],["Bangalore, Catalyst, Sparrow",1]],[["PV KIND4","Triple Take","Prowler"],["PV IHenchman","Triple Take","G7 Scout"],["PV lighT","Nemesis","Hemlok"]],["Triple Take","Nemesis"]],
+      ["REJECT",[["Alter, Catalyst, Crypto",1],["Alter, Mad Maggie, Wattson",1],["Newcastle, Rampart, Wraith",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Gibraltar, Pathfinder",1],["Axle, Fuse, Gibraltar",1],["Axle, Bangalore, Vantage",1]],[["RC Axis","Nemesis","Triple Take"],["RC Euriece","Sentinel","Triple Take"],["RC 4rufa","Nemesis","Sentinel"]],["Nemesis","Sentinel"]],
+      ["Sentinels",[["Catalyst, Crypto, Wraith",1],["Alter, Newcastle, Wattson",1],["Newcastle, Wattson, Wraith",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Pathfinder, Sparrow",1],["Gibraltar, Rampart, Wraith",1],["Fuse, Rampart, Wraith",1]],[["SEN Monsoon","Charge Rifle","Nemesis"],["SEN FunFPS","Nemesis","Hemlok"],["SEN Blinkzr","Nemesis","Prowler"]],["Nemesis","Charge Rifle"]],
+      ["Shopify Rebellion",[["Catalyst, Fuse, Sparrow",2],["Alter, Crypto, Seer",1],["Alter, Newcastle, Rampart",1],["Newcastle, Rampart, Wraith",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Gibraltar, Wattson, Wraith",1],["Fuse, Pathfinder, Sparrow",1]],[["SR zap","Prowler","Nemesis"],["SR sauceror","Nemesis","Prowler"],["SR Xynew","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Team Liquid",[["Alter, Crypto, Seer",1],["Alter, Newcastle, Wattson",1],["Newcastle, Pathfinder, Wattson",1],["Pathfinder, Seer, Wattson",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Catalyst, Sparrow",1]],[["TL Sikezz","Prowler","Nemesis"],["TL PanicApex","Nemesis","Prowler"],["TL Zer0","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Team RRQ",[["Sparrow, Wattson, Wraith",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Newcastle, Wattson, Wraith",1],["Mad Maggie, Wattson, Wraith",1],["Seer, Wattson, Wraith",1],["Fuse, Rampart, Wraith",1]],[["RRQ Prycyy","Nemesis","Triple Take"],["RRQ EzFlashKIDZ","Nemesis","Triple Take"],["RRQ STRAFINGFLAME","Nemesis","Triple Take"]],["Nemesis","Triple Take"]],
+      ["Team Vision",[["Mad Maggie, Pathfinder, Wattson",2],["Alter, Crypto, Seer",1],["Alter, Newcastle, Seer",1],["Newcastle, Pathfinder, Seer",1],["Gibraltar, Pathfinder, Wattson",1],["Fuse, Pathfinder, Sparrow",1],["Gibraltar, Rampart, Valkyrie",1],["Bangalore, Fuse, Vantage",1]],[["VSN carter","Nemesis","Prowler"],["VSN LOTR31","Nemesis","Prowler"],["VSN Zachmazer","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["Team WaR",[["Mad Maggie, Pathfinder, Wattson",2],["Gibraltar, Rampart, Wraith",2],["Alter, Catalyst, Crypto",1],["Alter, Seer, Wattson",1],["Mad Maggie, Pathfinder, Seer",1],["Gibraltar, Pathfinder, Wattson",1],["Bangalore, Catalyst, Valkyrie",1]],[["WAR Uxako","Triple Take","Nemesis"],["WAR Albralelie","Nemesis","Prowler"],["WAR Guts","Nemesis","Prowler"]],["Nemesis","Prowler"]],
+      ["White Grim Reaper",[["Alter, Crypto, Mad Maggie",1],["Alter, Newcastle, Rampart",1],["Mad Maggie, Pathfinder, Seer",1],["Seer, Wattson, Wraith",1],["Mad Maggie, Pathfinder, Wattson",1],["Pathfinder, Sparrow, Wattson",1],["Gibraltar, Pathfinder, Rampart",1],["Fuse, Gibraltar, Valkyrie",1],["Bangalore, Catalyst, Sparrow",1]],[["WGR Lykq8don","Prowler","Nemesis"],["WGR juxo","Triple Take","Prowler"],["WGR AQBAJAPAN","Prowler","Triple Take"]],["Prowler","Triple Take"]],
+      ["Wolves Esports",[["Alter, Crypto, Fuse",1],["Alter, Newcastle, Rampart",1],["Newcastle, Rampart, Wraith",1],["Mad Maggie, Pathfinder, Seer",1],["Mad Maggie, Pathfinder, Wattson",1],["Gibraltar, Wattson, Wraith",1],["Gibraltar, Pathfinder, Rampart",1],["Bangalore, Fuse, Gibraltar",1],["Bangalore, Rampart, Sparrow",1]],[["WOL Floating","Nemesis","G7 Scout"],["WOL CrazyCong","Nemesis","Charge Rifle"],["WOL QQ","Nemesis","Prowler"]],["Nemesis","Charge Rifle"]]
+    ];
+    function teamView(index) {
+      const [,comps,players,favorites]=teams[index];
+      const counts=new Map();
+      for (const [trio,n] of comps) for (const hero of trio.split(", ")) counts.set(hero,(counts.get(hero)||0)+n);
+      const sorted=[...counts].sort((a,b)=>b[1]-a[1]);
+      const trioRow=([trio,n])=>'<div class="ji-role" style="display:flex;gap:10px;align-items:center;justify-content:space-between"><b>'+esc(trio.replaceAll(", "," / "))+'</b><span class="ji-pct" style="flex:none">'+n+'/9</span></div>';
+      const top=comps.filter(c=>c[1]===comps[0][1]);
+      const lead=top.length>3 ? comps.slice(0,2) : top;
+      const detail=comps.slice(lead.length);
+      return '<p class="ji-tag">Most held by team</p><h3>'+favorites.map(esc).join(' · ')+'</h3>'+
+        '<p class="ji-tag" style="margin:16px 0 6px">Legend trios · games</p>'+
+        (top.length===comps.length?'<p>Different trio every game</p>':'')+lead.map(trioRow).join("")+
+        (detail.length?'<details><summary><span class="ji-num">+</span><b>Other trios ('+detail.length+')</b></summary>'+detail.map(trioRow).join("")+'</details>':'')+
+        '<details><summary><span class="ji-num">#</span><b>Legend picks by game count</b></summary>'+
+        sorted.map(([name,n])=>'<div class="ji-role"><b><small>'+n+' / 9</small>'+esc(name)+'</b><div class="ji-track" style="margin:6px 0"><i style="width:'+n/9*100+'%"></i></div></div>').join("")+'</details>'+
+        '<p class="ji-tag" style="margin-top:16px">Player weapons</p>'+
+        '<p class="ji-foot">Two most-held guns per player across the finals. They may come from different games. Tap a player for suggested builds.</p>'+
+        players.map(([name,x,y],i)=>'<details><summary>'+rank(i)+'<span><b>'+esc(name)+'</b><br>'+esc(x)+' · '+esc(y)+'</span></summary><p class="ji-num">Jarvis suggestions · attachments unverified</p>'+kit(x)+kit(y)+'</details>').join("");
+    }
     function kit(name) {
-      const [, ,setup,red]=guns.find(g=>g[0]===name);
+      const [, ,setup,red]=guns.find(g=>g[0]===(name==='Bocek'?'Bocek Bow':name));
       return '<div class="ji-role"><b>'+name+'</b><p>'+setup+'</p><b class="'+(["none","fixed"].includes(red)?"ji-num":"ji-red")+'">'+reds[red][0]+'</b><p>'+reds[red][1]+'</p></div>';
     }
     const head=(num,title)=>'<div class="ji-tag">ALGS / '+num+'</div><h3>'+title+'</h3>';
     const rank=i=>'<span class="ji-num">'+String(i+1).padStart(2,"0")+'</span>';
     panel.innerHTML=`<div class="ji">
-    <section class="meta-card">${head("01","Pro loadouts")}
+    <section class="meta-card">${head("01","Pro teams")}
     <p>Year 6 · Split 2 Playoffs · Finals · 9 games</p>
-    <p class="ji-foot">Most and second-most held guns per player across the event. They may have been used in different games. Expand for Jarvis setup suggestions.</p>
-    ${pros.map(([name,team,x,y],i)=>'<details><summary>'+rank(i)+'<span><b>'+name+'</b> · '+team+'<br>'+x+' / '+y+'</span></summary><p class="ji-num">Suggested attachments · unverified in play</p>'+kit(x)+kit(y)+'</details>').join("")}
+    <label for="pro-team" class="ji-num">Choose a team · 20 finalists</label>
+    <select id="pro-team" style="display:block;box-sizing:border-box;width:100%;font:600 18px Rajdhani,sans-serif;color:var(--accent);background:var(--panel);min-height:48px;border:1px solid var(--accent);border-radius:10px;padding:8px;margin:6px 0 16px">
+    ${teams.map(([team],i)=>'<option value="'+i+'">'+esc(team)+'</option>').join("")}</select>
+    <div id="pro-team-view" aria-live="polite">${teamView(0)}</div>
     <p class="ji-foot"><a href="https://apexlegendsstatus.com/algs/Y6-Split2/ALGS-Playoffs/Global/Finals/Finals" rel="noopener noreferrer" target="_blank">Apex Legends Status · Finals report ↗</a></p></section>
     <section class="meta-card">${head("02","Legend picks")}
     <p>Share of 180 team lineups · tied tenth included</p>
@@ -2354,6 +2398,9 @@
     <section class="meta-card">${head("04","Red attachments")}
     <p>Package contents across 36 drops. The report does not identify who equipped them.</p>
     ${[["mag",4],["laser",3],["stock",1]].map(([key,n])=>'<div class="ji-role"><b class="ji-red">'+reds[key][0]+' · '+n+'/36</b><p>'+reds[key][1]+'</p></div>').join("")}</section></div>`;
+    const picker=panel.querySelector("#pro-team");
+    picker.onchange=()=>{ panel.querySelector("#pro-team-view").innerHTML=teamView(Number(picker.value)); };
+
   }
 
 
