@@ -13,9 +13,9 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>Jarvis</title>
-  <link rel="stylesheet" href="fonts/fonts.css?v=41">
-  <script src="start.js?v=41"></script>
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="fonts/fonts.css?v=42">
+  <script src="start.js?v=42"></script>
+  <link rel="stylesheet" href="style.css?v=42">
 </head>
 <body class="hud">
   <div class="hud-bg" aria-hidden="true"></div>
@@ -23,7 +23,7 @@
   <div class="noir-rain" aria-hidden="true"><i></i><i></i></div>
   <div class="noir-lens" aria-hidden="true"><b class="flare"></b><b class="drops"></b><b class="grain"></b></div>
   <div id="boot" class="boot">
-    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.041</b></div>
+    <div class="boot-corner tl">JARVIS OS <b id="boot-build">// BUILD 1.042</b></div>
     <div class="boot-corner tr" id="boot-clock">00:00:00</div>
     <div class="boot-corner bl" id="boot-hex">0x0000 0000</div>
     <div class="boot-corner br">SECURE LINK</div>
@@ -306,7 +306,7 @@
         <input id="text-input" type="text" placeholder="Type a command…" autocomplete="off" enterkeyhint="go">
         <button type="submit" aria-label="Send">➤</button>
       </form>
-      <p class="version">Jarvis v1.041</p>
+      <p class="version">Jarvis v1.042</p>
     </section>
 
     <!-- ===== Today ===== -->
@@ -516,17 +516,55 @@
 
       <div id="apex-key-box"></div>
 
-      <div class="seg" role="tablist" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:auto">
-        <button class="seg-btn active" data-apex="maps">Maps</button>
-        <button type="button" class="seg-btn" data-apex="pros">Pro teams</button>
+      <div class="seg" id="ix-nav" role="group" aria-label="Apex navigation">
+        <button class="seg-btn active" data-apex="intel">Intel</button>
+        <button class="seg-btn" data-apex="maps">Maps</button>
         <button class="seg-btn" data-apex="stats">My stats</button>
-        <button class="seg-btn" data-apex="servers">Servers</button>
-        <button class="seg-btn" data-apex="squad">Squad</button>
-        <button class="seg-btn" data-apex="news">News</button>
+        <button class="seg-btn" data-apex="pros">Pro teams</button>
+      </div>
+      <div class="apex-pane active" id="apex-pane-intel">
+        <div class="ix-tools">
+          <button type="button" data-ix-pane="squad">Friends</button>
+          <button type="button" data-ix-pane="servers">Servers</button>
+          <button type="button" data-ix-pane="news">News</button>
+        </div>
+        <section class="ix-card ix-hero">
+          <small id="ix-status"></small>
+          <h3 id="ix-title">Pre-match briefing</h3>
+          <p id="ix-plan"></p>
+          <b id="ix-lineup"></b><p id="ix-pair"></p>
+          <select id="ix-map" aria-label="Briefing map"></select>
+        </section>
+        <section class="ix-card">
+          <div class="ix-pair"><button id="ix-profile" type="button"></button><button id="ix-session" type="button"></button></div>
+          <p id="ix-summary"></p><p id="ix-message" role="status"></p>
+        </section>
+        <details class="ix-card" name="apex-intel"><summary>AI coach</summary>
+          <p id="ix-coach"></p><small>Local model · compares sessions by starting map and RP. No match footage or private game data.</small>
+        </details>
+        <details class="ix-card" name="apex-intel"><summary>Squad builder</summary>
+          <p>Choose your teammates. The suggestions cover missing roles on the briefing map.</p>
+          <div class="ix-pair"><select aria-label="First teammate" id="ix-a"></select><select aria-label="Second teammate" id="ix-b"></select></div>
+          <p id="ix-third" aria-live="polite"></p>
+        </details>
+        <details class="ix-card" name="apex-intel"><summary>Rank predictor</summary>
+          <p id="ix-rp"></p><form id="ix-goal"><label for="ix-target">Target RP · enter the threshold shown in Apex</label>
+          <div class="ix-pair"><input id="ix-target" type="number" min="1" max="999999" step="1" inputmode="numeric" required><button>Set goal</button></div></form>
+          <p id="ix-eta" role="status"></p><small>12,000 is an editable goal. Estimates include losses and assume no rank reset.</small>
+        </details>
+        <details class="ix-card" id="ix-reports" name="apex-intel"><summary>Session reports</summary>
+          <small>Last 30 on this device · Starting map, RP change and increases visible at both refreshes. Tracker updates may lag.</small>
+          <div id="ix-history"></div>
+        </details>
+        <details class="ix-card" name="apex-intel"><summary>Weapon comparison</summary>
+          <div class="ix-pair"><select aria-label="First gun" id="ix-gun-a"></select><select aria-label="Second gun" id="ix-gun-b"></select></div>
+          <div id="ix-results" aria-live="polite"></div>
+          <small>Season 31 · Body hits, all pellets landed. Variable timings depend on charge, burst or rechamber. Range and handling are suggestions. <a href="https://metabot.gg/en/apex-legends/weapons" target="_blank" rel="noopener noreferrer">MetaBot weapon data ↗</a></small>
+        </details>
       </div>
 
       <!-- Maps -->
-      <div class="apex-pane active" id="apex-pane-maps">
+      <div class="apex-pane" id="apex-pane-maps">
         <div id="apex-modes" class="apex-modes"></div>
         <h3 class="sub-title">Map timeline <small class="tl-hint">tap a map to ★ it, and I'll flag it on Today</small></h3>
         <div id="map-timeline" class="map-timeline"></div>
@@ -822,25 +860,28 @@
   <div id="guard" class="guard" hidden role="dialog" aria-modal="true"></div>
 
   <!-- Bottom tab bar -->
-  <nav class="tabbar">
+  <nav class="tabbar" aria-label="Main">
     <button class="tabbtn active" data-tab="jarvis"><span class="ti">◉</span>Jarvis</button>
     <button class="tabbtn" data-tab="today"><span class="ti">☀︎</span>Today</button>
-    <button class="tabbtn" data-tab="music"><span class="ti">♫</span>Music</button>
-    <button class="tabbtn" data-tab="lists"><span class="ti">☑︎</span>Lists</button>
     <button class="tabbtn" data-tab="apex"><span class="ti">▲</span>Apex</button>
+    <button class="tabbtn" data-tab="music"><span class="ti">♫</span>Music</button>
+    <button class="tabbtn" id="ix-open" type="button" aria-haspopup="dialog"><span class="ti">•••</span>More</button>
+  </nav>
+  <dialog id="ix-more" aria-labelledby="ix-more-title"><h3 id="ix-more-title">More</h3><div class="ix-pair">
+    <button class="tabbtn" data-tab="lists"><span class="ti">☑︎</span>Lists</button>
     <button class="tabbtn" data-tab="lab"><span class="ti">⬡</span>Lab</button>
     <button class="tabbtn" data-tab="shop"><span class="ti">$</span>Shop</button>
     <button class="tabbtn" data-tab="subs"><span class="ti">↻</span>Subs</button>
     <button class="tabbtn" data-tab="ai"><span class="ti">◈</span>AI</button>
-  </nav>
+  </div><button type="button" id="ix-close">Close</button></dialog>
 
-  <script src="config.js?v=41"></script>
-  <script src="meta.js?v=41"></script>
-  <script src="shop.js?v=41"></script>
-  <script src="subs.js?v=41"></script>
-  <script src="ainews.js?v=41"></script>
-  <script src="gtanews.js?v=41"></script>
-  <script src="app.js?v=41"></script>
+  <script src="config.js?v=42"></script>
+  <script src="meta.js?v=42"></script>
+  <script src="shop.js?v=42"></script>
+  <script src="subs.js?v=42"></script>
+  <script src="ainews.js?v=42"></script>
+  <script src="gtanews.js?v=42"></script>
+  <script src="app.js?v=42"></script>
 <div id="cave" class="cave" hidden><canvas id="cave-cv"></canvas><div class="cave-hud"><span id="cave-title">THE CAVE</span><small>drag to look · pinch to zoom</small></div><button id="cave-close" class="cave-close" type="button" aria-label="Close">✕</button></div>
 </body>
 </html>
