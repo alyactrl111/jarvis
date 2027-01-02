@@ -516,8 +516,9 @@
 
       <div id="apex-key-box"></div>
 
-      <div class="seg" role="tablist">
+      <div class="seg" role="tablist" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:auto">
         <button class="seg-btn active" data-apex="maps">Maps</button>
+        <button type="button" class="seg-btn" data-apex="pros">Pro teams</button>
         <button class="seg-btn" data-apex="stats">My stats</button>
         <button class="seg-btn" data-apex="servers">Servers</button>
         <button class="seg-btn" data-apex="squad">Squad</button>
@@ -535,6 +536,8 @@
           📊 Pick rates by rank <span>↗</span>
         </a>
       </div>
+
+      <div class="apex-pane" id="apex-pane-pros"></div>
 
       <!-- My stats -->
       <div class="apex-pane" id="apex-pane-stats">
