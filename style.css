@@ -2014,3 +2014,53 @@ body.undo-on #toast, body.undo-on .xp-chip, body.undo-on .holo { bottom: calc(14
 .gta-new { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .gta .news-more { min-height: 40px; font-size: 15px; }
 .news-list[hidden] { display: none; }
+
+/* v1.042 | Intel and compact navigation */
+#tab-apex #ix-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+#tab-apex #ix-nav .seg-btn{min-height:44px;letter-spacing:0;white-space:normal}
+#duel-content{display:grid;gap:12px;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+#duel-content .meta-card{padding:15px;background-image:linear-gradient(110deg,rgba(var(--c),.08),transparent 60%)}
+#duel-content h3{margin:5px 0 10px;font:700 23px Rajdhani,sans-serif}
+#duel-content p,.duel-names small{display:block;font-size:13px;line-height:1.5;color:var(--muted);margin:6px 0}
+.duel-names,.duel-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;padding:11px 0}
+.duel-row{grid-template-columns:1fr 1.35fr 1fr;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.duel-names>div:last-child,.duel-row b:last-child{text-align:right}
+.duel-row span{text-align:center;font-size:13px}
+.duel-label,.duel-lead,#duel-content a{color:var(--accent)}
+.duel-label{letter-spacing:.1em;font:12px "IBM Plex Mono",monospace}
+#duel-content summary{cursor:pointer;padding:8px 0}
+@media(max-width:390px){#tab-apex #ix-nav .seg-btn{font-size:12px;padding-inline:0}}
+#ix-nav .seg-btn,.ix-tools button{min-height:44px}
+#apex-pane-intel{gap:9px;--ix:var(--accent)}
+#apex-pane-intel .ix-card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:0 15px;min-width:0;overflow-wrap:anywhere}
+#apex-pane-intel section.ix-card{padding-block:14px}
+#apex-pane-intel .ix-hero{position:relative;background:linear-gradient(120deg,rgba(var(--c),.13),transparent 90%),var(--panel);border-left:3px solid var(--ix)}
+.ix-hero h3{font:700 32px/1.1 Rajdhani,sans-serif;letter-spacing:.015em;margin:5px 0 7px}
+.ix-hero b,#ix-third{color:var(--ix);white-space:pre-line;line-height:1.6}
+#ix-status{color:var(--ix);font:12px "IBM Plex Mono",monospace;letter-spacing:.08em}
+.ix-card summary{display:flex;justify-content:space-between;align-items:center;min-height:50px;list-style:none;cursor:pointer;font-size:16px;font-weight:600;gap:12px}
+.ix-card summary::-webkit-details-marker{display:none}
+.ix-card summary:after{content:"+";color:var(--ix);font-size:20px}
+.ix-card[open]>summary:after,.ix-card details[open]>summary:after{content:"−"}
+#apex-pane-intel details.ix-card[open]{padding-bottom:14px}
+.ix-card p,.ix-card label,.ix-card small{margin:6px 0 10px;font-size:14px;line-height:1.5}
+.ix-card small,.ix-card label,.ix-card #ix-summary{display:block;color:var(--muted);font-size:13px}
+.ix-card p:empty{display:none}
+.ix-card a{color:var(--ix)}
+.ix-pair,.ix-tools,.ix-duel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ix-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ix-duel{border-bottom:1px solid var(--line);padding:10px 0;line-height:1.4;font-size:14px}
+.ix-duel small{grid-column:1/-1;margin:0}
+.ix-card :is(button,select,input),.ix-tools button,#ix-more button{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;width:100%;min-width:0;padding:8px;color:var(--text);font:inherit;font-size:16px;text-overflow:ellipsis}
+.ix-tools button{font-size:14px;border:0;color:var(--muted);background:transparent}
+.ix-card #ix-session,.ix-card form button{color:var(--ix);border-color:var(--ix);background:rgba(var(--c),.08);font-weight:bold}
+.ix-card button:disabled{opacity:.55}
+#ix-history details{border-top:1px solid var(--line)}
+#ix-more{width:min(91vw,430px);max-height:80dvh;position:fixed;inset:0;margin:auto;border-radius:20px;border:1px solid var(--line);padding:18px;background:var(--bg,#101923);color:var(--text)}
+#ix-more::backdrop{background:#000a;backdrop-filter:blur(6px)}
+#ix-more h3{margin:0 0 14px}
+#ix-more .tabbtn{min-height:68px;gap:7px}
+#ix-more button.active{color:var(--accent);border-color:var(--accent)}
+#ix-close{margin-top:10px}
+#ix-open{color:var(--muted)}
+#ix-open.active{color:var(--accent)}
